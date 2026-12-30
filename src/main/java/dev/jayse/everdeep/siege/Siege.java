@@ -25,6 +25,7 @@ public final class Siege {
     public static final int DEFENCE_RADIUS = 64;
     public static final long NO_BATTLE = 0;
     public static final long FIRST_BATTLE = 1;
+    public static final float OBSERVER_HEALTH = 1;
     private static final int CORE_HEALTH = 1000;
 
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
@@ -54,6 +55,7 @@ public final class Siege {
         }
     }
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
+    public enum ObserverLoss { NONE, DISCARD, RESPAWN }
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
                        Set<UUID> defenders, Set<UUID> fallen, int deployed,
@@ -115,7 +117,9 @@ public final class Siege {
                                                         double equippedExtra, boolean entityAlive) {
             if (stage != Stage.PREPARATION && stage != Stage.DEFEAT && !defenders.contains(id)
                     && !revivals.containsKey(id)) return Optional.empty();
-            return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive);
+            return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive)
+                    .map(next -> admission(id) == Admission.OBSERVER
+                            ? new WaveRewards.Health(OBSERVER_HEALTH, next.extra()) : next);
         }
 
         public boolean canAttackCore(UUID enemy, UUID target) {
@@ -162,6 +166,7 @@ public final class Siege {
     private final Set<UUID> reviving = new HashSet<>();
     private final Map<UUID, Revival> completedRevivals = new HashMap<>();
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
+    private final Set<UUID> fallenAtDefeat = new HashSet<>();
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
@@ -184,8 +189,10 @@ public final class Siege {
         pendingReturns.addAll(awaitingReturn);
         returnDefeats.putAll(returns);
         awaitingReturn.forEach(id -> returnDefeats.putIfAbsent(id, history.defeats));
-        if (saved != null && saved.stage == Stage.DEFEAT) lastDefeat = saved;
-        else current = saved;
+        if (saved != null && saved.stage == Stage.DEFEAT) {
+            lastDefeat = saved;
+            fallenAtDefeat.addAll(saved.fallen);
+        } else current = saved;
         this.battleId = battleId;
         this.history = history;
     }
@@ -261,6 +268,23 @@ public final class Siege {
 
     public Map<UUID, Integer> returnDefeats() {
         return Map.copyOf(returnDefeats);
+    }
+
+    public Set<UUID> fallenAtDefeat() {
+        return Set.copyOf(fallenAtDefeat);
+    }
+
+    public void restoreFallenAtDefeat(Set<UUID> fallen) {
+        fallenAtDefeat.addAll(fallen);
+    }
+
+    public ObserverLoss observerLoss(UUID id, Observation saved, int settled) {
+        int defeat = returnDefeats.getOrDefault(id, 0);
+        if (defeat > settled && fallenAtDefeat.contains(id)) return ObserverLoss.RESPAWN;
+        if (!saved.lost(history)) return ObserverLoss.NONE;
+        // An observer who missed victory may still be absent when a later wave is lost.
+        if (saved.fallen && saved.defeats >= defeat && saved.defeats >= settled) return ObserverLoss.RESPAWN;
+        return ObserverLoss.DISCARD;
     }
 
     public boolean reconcileReturn(UUID id, int savedByPlayer) {
@@ -682,6 +706,8 @@ public final class Siege {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
             pendingReturns.addAll(current.defenders);
+            fallenAtDefeat.removeAll(current.defenders);
+            fallenAtDefeat.addAll(current.fallen);
             current.defenders.forEach(id -> returnDefeats.put(id, history.defeats + 1));
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
             storage.clear();
@@ -720,9 +746,17 @@ public final class Siege {
         return new Revival(battleId, false, previous.sequence + 1);
     }
 
+    public boolean observing(UUID id) {
+        return current != null && current.stage == Stage.BATTLE && current.fallen.contains(id);
+    }
+
+    public boolean alreadyRevived(UUID id, Observation saved) {
+        return saved.canClaimItems(history) && saved.event.covers(nextRevival(id));
+    }
+
     public boolean reconcileRevival(UUID id, Observation player) {
         if (current == null || current.defeatPending()) return false;
-        if (current.stage == Stage.BATTLE && current.fallen.contains(id)) return false;
+        if (observing(id)) return false;
         // World and player saves can each be ahead of the other by a completed return.
         var completed = completedRevivals.getOrDefault(id, Revival.NONE);
         var event = player.event;

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -40,6 +41,8 @@ public final class SiegeData extends SavedData {
     private static final String REVIVED = "everdeep_revived_after_battle";
     private static final String ROLLBACK = "everdeep_recovered_after_rollback";
     private static final String REVIVAL_SEQUENCE = "everdeep_revival_sequence";
+    private static final String OBSERVER_LOSS = "everdeep_settled_observer_loss";
+    private static final String REVIVED_HEALTH = "everdeep_health_after_revival";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
@@ -122,6 +125,7 @@ public final class SiegeData extends SavedData {
             }
             data.siege = new Siege(last, battleId, history, awaitingReturn, returns);
         }
+        data.siege.restoreFallenAtDefeat(readIds(tag, "fallenAtDefeat"));
         if (tag.contains("miningGeneration") || tag.contains("miningExit", Tag.TAG_LONG)) {
             var entries = new HashMap<UUID, Cell>();
             var list = tag.getList("miningEntrances", Tag.TAG_COMPOUND);
@@ -177,23 +181,28 @@ public final class SiegeData extends SavedData {
         saved.putLong(REVIVED, fallen ? Siege.NO_BATTLE : event.battle());
         saved.putBoolean(ROLLBACK, event.rollback());
         saved.putLong(REVIVAL_SEQUENCE, event.sequence());
+        saved.remove(REVIVED_HEALTH);
         saved.putLong(OBSERVED, event.battle());
         saved.putInt(OBSERVED_DEFEATS, siege.history().defeats());
         player.put(Player.PERSISTED_NBT_TAG, saved);
         setDirty();
     }
 
-    void settleObserverLoss(CompoundTag player, Runnable respawn) {
+    void settleObserverLoss(UUID id, CompoundTag player, Runnable respawn) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        var observation = observation(saved);
-        if (!observation.lost(siege.history())) return;
+        int settled = Math.max(saved.getInt(OBSERVER_LOSS), saved.getInt(RETURNED));
+        var loss = siege.observerLoss(id, observation(saved), settled);
+        if (loss == Siege.ObserverLoss.NONE) return;
         saved.remove(OBSERVED);
         saved.remove(OBSERVED_DEFEATS);
         saved.remove(REVIVED);
         saved.remove(ROLLBACK);
         saved.remove(REVIVAL_SEQUENCE);
+        saved.remove(REVIVED_HEALTH);
         ObserverItems.discard(saved);
-        if (observation.fallen()) respawn.run();
+        saved.putInt(OBSERVER_LOSS, siege.history().defeats());
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+        if (loss == Siege.ObserverLoss.RESPAWN) respawn.run();
     }
 
     boolean canClaimItems(CompoundTag saved) {
@@ -216,6 +225,24 @@ public final class SiegeData extends SavedData {
     void reconcileRevival(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
         if (siege.reconcileRevival(id, observation(saved))) setDirty();
+    }
+
+    void restoreObserver(UUID id, CompoundTag player, float health, Consumer<Float> setHealth) {
+        reconcileRevival(id, player);
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (siege.observing(id)) {
+            if (siege.alreadyRevived(id, observation(saved))) {
+                // Preserve both the receipt and actual health while the older battle catches up.
+                if (!saved.contains(REVIVED_HEALTH)) saved.putFloat(REVIVED_HEALTH, health);
+            } else {
+                recordObserver(id, player);
+            }
+            setHealth.accept(Siege.OBSERVER_HEALTH);
+        } else if (saved.contains(REVIVED_HEALTH)) {
+            float previous = saved.getFloat(REVIVED_HEALTH);
+            saved.remove(REVIVED_HEALTH);
+            setHealth.accept(previous);
+        }
     }
 
     void recordReturn(UUID id, CompoundTag player) {
@@ -382,6 +409,7 @@ public final class SiegeData extends SavedData {
             tag.put("miningEntrances", entries);
         }
         tag.put("returns", writeIds(siege.pendingReturns()));
+        tag.put("fallenAtDefeat", writeIds(siege.fallenAtDefeat()));
         var records = new ListTag();
         siege.returnDefeats().forEach((id, defeat) -> {
             var entry = new CompoundTag();

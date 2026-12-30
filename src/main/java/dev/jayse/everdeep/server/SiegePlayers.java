@@ -45,7 +45,7 @@ public final class SiegePlayers {
         if (!data.readable()) return;
         boolean fell = interceptDeath(event, data.siege(), member(player));
         if (!event.isCanceled()) return;
-        player.setHealth(1);
+        player.setHealth(Siege.OBSERVER_HEALTH);
         player.stopUsingItem();
         player.clearFire();
         if (fell) ObserverReturn.watch(player, data);
@@ -92,8 +92,8 @@ public final class SiegePlayers {
                 player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
             }
         }
-        data.settleObserverLoss(player.getPersistentData(), () -> ObserverReturn.resetCondition(player));
-        data.reconcileRevival(player.getUUID(), player.getPersistentData());
+        data.settleObserverLoss(player.getUUID(), player.getPersistentData(), () -> ObserverReturn.resetCondition(player));
+        data.restoreObserver(player.getUUID(), player.getPersistentData(), player.getHealth(), player::setHealth);
         WaitingMode.login(player, data.siege());
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player));
@@ -136,7 +136,7 @@ public final class SiegePlayers {
     private static void announce(ServerPlayer player, Siege.View view) {
         applyHearts(player, player, view);
         if (view.stage() == Siege.Stage.DEFEAT) {
-            SiegeData.get(player.server).settleObserverLoss(player.getPersistentData(),
+            SiegeData.get(player.server).settleObserverLoss(player.getUUID(), player.getPersistentData(),
                     () -> ObserverReturn.resetCondition(player));
             player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
             return;

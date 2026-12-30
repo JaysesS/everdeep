@@ -42,7 +42,7 @@ final class ObserverReturn {
         if (before == null || !before.revivals().containsKey(id) || !player.isAlive()
                 || player.isRemoved() || player.wonGame) return false;
         // A world saved before victory can be loaded alongside an already returned player.
-        data.reconcileRevival(id, player.getPersistentData());
+        data.restoreObserver(id, player.getPersistentData(), player.getHealth(), player::setHealth);
         var pending = siege.view().orElseThrow().revivals().get(id);
         if (pending == null) {
             WaitingMode.apply(player, siege);

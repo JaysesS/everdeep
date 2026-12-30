@@ -283,6 +283,9 @@ class ObserverTest {
         siege.onJoin(builder);
         var view = left.getLast().view();
         assertTrue(view.watchOnly(first));
+        var restoredHearts = view.applyHearts(first, 1, 0, 0, true).orElseThrow();
+        assertEquals(4, restoredHearts.extra());
+        assertEquals(1, restoredHearts.health());
         assertFalse(view.watchOnly(second));
         assertFalse(siege.openStorage(builder, core, first));
         assertTrue(siege.offerRepair(builder, core, first, false).isEmpty());

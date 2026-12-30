@@ -368,6 +368,69 @@ class SiegeSaveTest {
     }
 
     @Test
+    void aCompletedReturnSurvivesLoadingTheBattleBeforeVictory() {
+        var defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var team = List.of(defender, ally);
+        var data = placed();
+        var player = new CompoundTag();
+        var original = data.siege();
+        assertTrue(original.advance(original.view().orElseThrow().ticksLeft(), team));
+        assertTrue(original.defenderDied(defender));
+        data.recordObserver(DEFENDER, player);
+        var beforeVictory = data.save(new CompoundTag(), null);
+        clearWave(original, team);
+        revive(data, player);
+        var recovered = SiegeData.load(beforeVictory, null);
+        var health = new ArrayList<Float>();
+        recovered.restoreObserver(DEFENDER, player, 13f, health::add);
+        assertEquals(List.of(1f), health);
+        player = player.copy();
+        recovered.restoreObserver(DEFENDER, player, 1f, health::add);
+        assertEquals(Siege.Admission.OBSERVER, recovered.siege().view().orElseThrow().admission(DEFENDER));
+        clearWave(recovered.siege(), team);
+        recovered.restoreObserver(DEFENDER, player, 1f, health::add);
+        recovered.restoreObserver(DEFENDER, player, 12f, health::add);
+        assertEquals(List.of(1f, 1f, 13f), health);
+        assertFalse(recovered.siege().revive(DEFENDER, new Cell(0, 64, 0), p -> fail("already returned"), c -> fail(), p -> fail()));
+        assertTrue(recovered.siege().openVote(team));
+    }
+
+    @Test
+    void defeatOfTheLastAllyRestoresTheObserverWithAnOlderPlayerRecord() {
+        var defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var team = List.of(defender, ally);
+        var data = placed();
+        var beforeDeath = new CompoundTag();
+        var original = data.siege();
+        assertTrue(original.advance(original.view().orElseThrow().ticksLeft(), team));
+        assertTrue(original.defenderDied(defender));
+        data.recordObserver(DEFENDER, beforeDeath.copy());
+        assertTrue(original.pauseIfNeeded(List.of()));
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var siege = restored.siege();
+        var player = beforeDeath.copy();
+        restored.settleObserverLoss(DEFENDER, player, () -> fail("no outcome yet"));
+        var health = new ArrayList<Float>();
+        restored.restoreObserver(DEFENDER, player, 14f, health::add);
+        assertEquals(List.of(1f), health);
+        restored.restoreObserver(ally.id(), new CompoundTag(), 14f, hp -> fail("living ally"));
+        assertEquals(Siege.Admission.OBSERVER, siege.view().orElseThrow().admission(DEFENDER));
+        assertTrue(siege.resume(ally.id(), siege.battleId(), team));
+        assertTrue(siege.defenderDied(ally));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team));
+        var conditions = new ArrayList<UUID>();
+        restored.settleObserverLoss(DEFENDER, player, () -> conditions.add(DEFENDER));
+        restored.settleObserverLoss(DEFENDER, player.copy(), () -> fail("already restored"));
+        assertEquals(List.of(DEFENDER), conditions);
+        var missed = SiegeData.load(restored.save(new CompoundTag(), null), null);
+        missed.settleObserverLoss(DEFENDER, beforeDeath, () -> conditions.add(DEFENDER));
+        missed.settleObserverLoss(DEFENDER, beforeDeath.copy(), () -> fail("already applied on login"));
+        assertEquals(List.of(DEFENDER, DEFENDER), conditions);
+    }
+
+    @Test
     void defeatRestoresOnlyTheFallenPlayersConditionOnceEvenOnRelog() {
         var saved = battle(4);
         var ally = new UUID(3, 5);
@@ -382,13 +445,13 @@ class SiegeSaveTest {
         assertTrue(siege.defenderDied(DEFENDER));
         data.recordObserver(DEFENDER, dead);
         var conditions = new ArrayList<UUID>();
-        data.settleObserverLoss(dead, () -> fail("the battle is not over"));
+        data.settleObserverLoss(DEFENDER, dead, () -> fail("the battle is not over"));
         assertFalse(siege.strikeCore(20, List.of(new CoreAttack(ENEMY, 0.5, 1, 0.5, p -> true)), List.of()).isEmpty());
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of()));
         var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
-        restored.settleObserverLoss(dead, () -> conditions.add(DEFENDER));
-        restored.settleObserverLoss(living, () -> conditions.add(ally));
-        restored.settleObserverLoss(dead.copy(), () -> fail("already restored"));
+        restored.settleObserverLoss(DEFENDER, dead, () -> conditions.add(DEFENDER));
+        restored.settleObserverLoss(ally, living, () -> conditions.add(ally));
+        restored.settleObserverLoss(DEFENDER, dead.copy(), () -> fail("already restored"));
         assertEquals(List.of(DEFENDER), conditions);
     }
 
