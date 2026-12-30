@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public final class Siege {
     public static final int BASE_RADIUS = 32;
@@ -65,7 +66,8 @@ public final class Siege {
         return Optional.ofNullable(current);
     }
 
-    public Placement placeCore(Target target, Dimension dimension, boolean confirming, Target preview, Site site, int participants) {
+    public Placement placeCore(Target target, Dimension dimension, boolean confirming, Target preview,
+                               Site site, List<Participant> online) {
         if (current != null) return Placement.ALREADY_PLACED;
         if (dimension != Dimension.OVERWORLD) return Placement.WRONG_WORLD;
         if (confirming && !target.equals(preview)) return Placement.NEED_PREVIEW;
@@ -81,17 +83,32 @@ public final class Siege {
         }
         if (!confirming) return Placement.PREVIEW;
         if (!site.install(parts)) return Placement.UNSUITABLE;
+        int participants = (int) online.stream().filter(member -> !member.spectator()).count();
         current = View.preparation(center, CORE_HEALTH, Wave.announce(1, participants, center));
+        online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
     }
 
-    public boolean advance(int ticks, Set<UUID> living) {
+    public void onJoin(Participant member) {
+        if (current != null) member.send(current, true);
+    }
+
+    public Optional<DefenceArea> activeArea(List<Participant> online) {
+        return online.isEmpty() ? Optional.empty() : view().map(View::defenceArea);
+    }
+
+    public boolean advance(int ticks, List<Participant> online) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
         if (current == null || current.stage != Stage.PREPARATION) return false;
+        if (online.isEmpty()) return false;
         int remaining = Math.max(0, current.ticksLeft - ticks);
+        Set<UUID> living = remaining == 0 ? online.stream()
+                .filter(player -> player.alive() && !player.spectator())
+                .map(Participant::id).collect(Collectors.toSet()) : Set.of();
         boolean start = remaining == 0 && !living.isEmpty();
         current = new View(current.center, current.health, current.wave, remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), 0);
+        if (start || remaining % 20 == 0) online.forEach(member -> member.send(current, start));
         return start;
     }
 

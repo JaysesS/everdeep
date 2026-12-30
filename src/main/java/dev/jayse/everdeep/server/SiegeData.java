@@ -12,11 +12,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 public final class SiegeData extends SavedData {
     private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
@@ -38,38 +35,12 @@ public final class SiegeData extends SavedData {
         return unsupported == null;
     }
 
-    public static int participants(MinecraftServer server) {
-        return (int) server.getPlayerList().getPlayers().stream().filter(p -> !p.isSpectator()).count();
-    }
-
     public static Cell cell(BlockPos pos) {
         return new Cell(pos.getX(), pos.getY(), pos.getZ());
     }
 
     public static BlockPos pos(Cell cell) {
         return new BlockPos(cell.x(), cell.y(), cell.z());
-    }
-
-    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            get(player.server).showStatus(player);
-        }
-    }
-
-    public void showStatus(ServerPlayer player) {
-        if (!readable()) {
-            player.sendSystemMessage(Component.translatable("everdeep.save.unsupported"));
-            return;
-        }
-        siege.view().ifPresent(view -> {
-            var center = view.center();
-            player.sendSystemMessage(Component.translatable("everdeep.core.status",
-                    center.x(), center.y(), center.z(), view.health()));
-            player.sendSystemMessage(SiegeMessages.phase(view));
-            for (var group : view.wave().groups()) {
-                player.sendSystemMessage(SiegeMessages.group(group));
-            }
-        });
     }
 
     private static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {

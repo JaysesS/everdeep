@@ -13,6 +13,12 @@ final class SiegeMessages {
                 view.wave().number(), view.wave().count(), time);
     }
 
+    static Component banner(Siege.View view) {
+        var message = Component.empty().append(phase(view)).append(" · ♥ " + view.health());
+        for (var group : view.wave().groups()) message.append(" · ").append(group(group));
+        return message;
+    }
+
     static Component group(Wave.Group group) {
         var enemy = WaveAttack.type(group.enemy());
         return Component.translatable("everdeep.siege.group",

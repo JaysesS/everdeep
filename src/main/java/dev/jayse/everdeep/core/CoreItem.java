@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.core;
 
 import dev.jayse.everdeep.server.SiegeData;
+import dev.jayse.everdeep.server.SiegePlayers;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.ArrayList;
@@ -18,7 +19,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -45,17 +45,16 @@ public final class CoreItem extends Item {
         if (!(context.getPlayer() instanceof ServerPlayer player)) return InteractionResult.FAIL;
         var data = SiegeData.get(player.server);
         if (!data.readable()) {
-            data.showStatus(player);
+            SiegePlayers.unsupported(player);
             return InteractionResult.FAIL;
         }
         var center = context.getClickedPos().relative(context.getClickedFace());
         var target = new Siege.Target(SiegeData.cell(center), SiegeData.cell(context.getClickedPos()));
-        var result = data.siege().placeCore(target, dimension(player.level()), player.isShiftKeyDown(),
+        var result = data.siege().placeCore(target, SiegePlayers.dimension(player.level()), player.isShiftKeyDown(),
                 preview(stack, player), new Site(player, stack, block.get()),
-                SiegeData.participants(player.server));
+                SiegePlayers.online(player.server));
         if (result == Siege.Placement.PLACED) {
             data.setDirty();
-            player.server.getPlayerList().getPlayers().forEach(data::showStatus);
         } else {
             CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
                 if (result == Siege.Placement.PREVIEW) {
@@ -72,14 +71,6 @@ public final class CoreItem extends Item {
                     "everdeep.core." + result.name().toLowerCase(Locale.ROOT), Siege.BASE_RADIUS), true);
         }
         return InteractionResult.CONSUME;
-    }
-
-    private static Siege.Dimension dimension(Level level) {
-        if (level.dimension() == Level.OVERWORLD) return Siege.Dimension.OVERWORLD;
-        if (level.dimension() == Level.NETHER) return Siege.Dimension.NETHER;
-        if (level.dimension() == Level.END) return Siege.Dimension.END;
-        if (level.dimension().location().toString().equals("everdeep:mining")) return Siege.Dimension.MINING;
-        return Siege.Dimension.OTHER;
     }
 
     private record Site(ServerPlayer player, ItemStack stack, CoreBlock block) implements Siege.Site {

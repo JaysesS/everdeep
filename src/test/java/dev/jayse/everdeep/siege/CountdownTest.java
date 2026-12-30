@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,6 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,13 +20,22 @@ class CountdownTest {
 
     @ParameterizedTest
     @CsvSource({"1,36000", "2,18000", "6,18000", "11,36000"})
-    void oneAnnouncedAttackAfterTheLastActiveTick(int number, int duration) {
+    void firstModelPreparationTimes(int number, int duration) {
+        var center = new Cell(-7, 69, 8);
+        var siege = new Siege(Siege.View.preparation(center, 1000, Wave.announce(number, 2, center)));
+        assertEquals(duration, siege.view().orElseThrow().ticksLeft());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 6, 11})
+    void oneAnnouncedAttackAfterTheLastActiveTick(int number) {
         var center = new Cell(-7, 69, 8);
         var wave = Wave.announce(number, 2, center);
         var siege = new Siege(Siege.View.preparation(center, 1000, wave));
-        assertEquals(duration, siege.view().orElseThrow().ticksLeft());
-        assertFalse(siege.advance(1, Set.of(builder, miner)));
-        var team = Set.of(builder, miner, newcomer);
+        int duration = siege.view().orElseThrow().ticksLeft();
+        assertFalse(siege.advance(1, List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING))));
+        var team = List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING),
+                player(newcomer, Siege.Dimension.END));
         assertFalse(siege.advance(duration - 2, team));
 
         var remaining = siege.view().orElseThrow();
@@ -40,27 +51,78 @@ class CountdownTest {
         var attack = restored.view().orElseThrow();
         assertEquals(Siege.Stage.BATTLE, attack.stage());
         assertEquals(wave, attack.wave());
-        assertEquals(team, attack.defenders());
+        assertEquals(Set.of(builder, miner, newcomer), attack.defenders());
         assertEquals(0, attack.ticksLeft());
         assertFalse(restored.advance(duration, team));
         assertFalse(new Siege(attack).advance(1, team));
     }
 
-    @Test
-    void movingBothDefendersToTheEndDoesNotReleaseTheOverworldApproaches() {
+    private final Map<UUID, List<Participant.Notice>> received = new HashMap<>();
+
+    private Participant player(UUID id, Siege.Dimension world) {
+        return new Participant(id, world, true, false,
+                notice -> received.computeIfAbsent(id, key -> new ArrayList<>()).add(notice));
+    }
+
+    private Siege placeWithTwoPlayers() {
+        var siege = new Siege();
+        var home = player(builder, Siege.Dimension.OVERWORLD);
+        var away = player(miner, Siege.Dimension.MINING);
+        var first = List.of(home, away);
         var center = new Cell(-7, 69, 8);
-        var preparation = Siege.View.preparation(center, 1000, Wave.announce(1, 2, center));
-        var siege = new Siege(preparation);
-        var initial = Map.of(builder, Siege.Dimension.OVERWORLD, miner, Siege.Dimension.MINING);
-        assertFalse(siege.advance(1, initial.keySet()));
-        var distant = Map.of(builder, Siege.Dimension.END, miner, Siege.Dimension.END);
-        assertTrue(siege.advance(35_999, distant.keySet()));
-        var area = siege.view().orElseThrow().defenceArea();
-        assertEquals(-5, area.minChunkX());
-        assertEquals(3, area.maxChunkX());
-        assertEquals(-4, area.minChunkZ());
-        assertEquals(4, area.maxChunkZ());
-        assertEquals(preparation.defenceArea(), area);
+        var target = new Siege.Target(center, new Cell(-7, 68, 8));
+        var plot = new Siege.Site() {
+            public boolean freeAndSupported(Cell part) { return true; }
+            public boolean install(List<Cell> parts) { return true; }
+        };
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, home.dimension(), true, target, plot, first));
+        return siege;
+    }
+
+    @Test
+    void firstModelAnnouncesTwelveZombiesForTwoPlayersInDifferentWorlds() {
+        placeWithTwoPlayers();
+        var group = new Wave.Group(Wave.Enemy.ZOMBIE, 12, Wave.From.NORTH);
+        assertEquals(List.of(group), received.get(builder).getFirst().view().wave().groups());
+        assertEquals(List.of(group), received.get(miner).getFirst().view().wave().groups());
+    }
+
+    @Test
+    void announcementAndCountdownFollowAllPlayersBetweenWorlds() {
+        var siege = placeWithTwoPlayers();
+        var announcement = received.get(builder).getFirst();
+        assertTrue(announcement.announcement());
+        assertEquals(List.of(announcement), received.get(miner));
+        assertEquals(2, announcement.view().wave().participants());
+        assertEquals(1, announcement.view().wave().number());
+        int duration = announcement.view().ticksLeft();
+        var group = announcement.view().wave().groups().getFirst();
+        var first = List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING));
+        assertFalse(siege.advance(20, first));
+        var late = player(newcomer, Siege.Dimension.NETHER);
+        siege.onJoin(late);
+        var countdown = received.get(builder).getLast();
+        assertEquals(duration - 20, countdown.view().ticksLeft());
+        assertEquals(countdown, received.get(miner).getLast());
+        assertEquals(countdown.view(), received.get(newcomer).getFirst().view());
+        assertEquals(announcement.view().wave(), countdown.view().wave());
+
+        var distant = List.of(player(builder, Siege.Dimension.END), player(miner, Siege.Dimension.END),
+                player(newcomer, Siege.Dimension.END));
+        var area = siege.activeArea(distant).orElseThrow();
+        assertEquals(new Siege.DefenceArea(-5, 3, -4, 4), area);
+        assertTrue(siege.advance(duration - 20, distant));
+        assertEquals(area, siege.activeArea(distant).orElseThrow());
+        for (var participant : distant) {
+            var battle = received.get(participant.id()).getLast();
+            assertEquals(Siege.Stage.BATTLE, battle.view().stage());
+            assertEquals(announcement.view().wave(), battle.view().wave());
+            assertEquals(0, battle.view().ticksLeft());
+        }
+        var deployed = new ArrayList<Wave.Group>();
+        siege.deploy(deployed::add);
+        siege.deploy(deployed::add);
+        assertEquals(java.util.Collections.nCopies(group.count(), group), deployed);
     }
 
     @Test
@@ -74,7 +136,7 @@ class CountdownTest {
         siege.deploy(spawned::add);
         assertTrue(spawned.isEmpty());
 
-        siege.advance(36_000, Set.of(builder, miner));
+        siege.advance(wave.preparationTicks(), List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING)));
         siege.deploy(group -> spawned.size() < 2 && spawned.add(group));
         assertEquals(List.of(north, north), spawned);
         siege = new Siege(siege.view().orElseThrow());

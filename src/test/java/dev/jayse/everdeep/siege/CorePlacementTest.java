@@ -4,6 +4,7 @@ import dev.jayse.everdeep.client.CoreInput;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
@@ -12,6 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CorePlacementTest {
     private final Siege siege = new Siege();
+    private final List<Participant> online = List.of(
+            new Participant(new UUID(1, 1), OVERWORLD, true, false, notice -> {}),
+            new Participant(new UUID(1, 2), MINING, true, false, notice -> {}));
     private final Cell center = new Cell(1, 65, -30);
     private final Siege.Target site = new Siege.Target(center, new Cell(1, 64, -30));
     private final Set<Cell> blocks = new HashSet<>();
@@ -22,7 +26,7 @@ class CorePlacementTest {
         Siege.Target preview;
 
         Siege.Placement click(Siege.Target target, boolean shift) {
-            var result = siege.placeCore(target, OVERWORLD, shift, preview, this, 2);
+            var result = siege.placeCore(target, OVERWORLD, shift, preview, this, online);
             preview = result == PREVIEW ? target : null;
             return result;
         }
@@ -79,7 +83,7 @@ class CorePlacementTest {
     void onlyTheOverworldCanHostTheCore() {
         var builder = new Builder();
         for (var dimension : List.of(MINING, NETHER, END, OTHER)) {
-            assertEquals(WRONG_WORLD, siege.placeCore(site, dimension, true, site, builder, 2));
+            assertEquals(WRONG_WORLD, siege.placeCore(site, dimension, true, site, builder, online));
         }
         assertTrue(blocks.isEmpty());
         assertTrue(siege.view().isEmpty());
@@ -110,7 +114,7 @@ class CorePlacementTest {
     @Test
     void ordinaryBreakingAndMovingStayForbiddenAcrossReload() {
         new Builder().place();
-        siege.advance(100, Set.of());
+        siege.advance(100, online);
         var saved = siege.view().orElseThrow();
         var loaded = new Siege(saved);
         for (var part : blocks) {
@@ -118,7 +122,7 @@ class CorePlacementTest {
         }
         assertTrue(loaded.canRemoveOrMove(new Cell(1, 64, -30)));
         assertTrue(loaded.canRemoveOrMove(new Cell(3, 65, -30)));
-        assertEquals(ALREADY_PLACED, loaded.placeCore(site, OVERWORLD, true, site, new Builder(), 2));
+        assertEquals(ALREADY_PLACED, loaded.placeCore(site, OVERWORLD, true, site, new Builder(), online));
         assertEquals(saved, loaded.view().orElseThrow());
     }
 
@@ -161,7 +165,7 @@ class CorePlacementTest {
         var input = new CoreInput();
         if (input.allowUse(true, false)) builder.click(site, false);
         assertNull(builder.preview);
-        siege.advance(4, Set.of());
+        siege.advance(4, online);
         if (input.allowUse(true, true)) builder.click(site, true);
         assertTrue(blocks.isEmpty());
         assertEquals(1, builder.cores);
