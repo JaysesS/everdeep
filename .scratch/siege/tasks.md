@@ -70,7 +70,7 @@
 ### 03 · [Цикл осады и совместная игра](../siege-cycle/spec.md)
 
 - [x] [03.01 · Начать объявленную волну по таймеру](../siege-cycle/issues/01-countdown.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
-- [ ] [03.02 · Запустить бой по общей готовности](../siege-cycle/issues/02-ready.md) · [№2, 43](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [x] [03.02 · Запустить бой по общей готовности](../siege-cycle/issues/02-ready.md) · [№2, 43](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [x] [03.03 · Отличить конец подкреплений от паузы между группами](../siege-cycle/issues/03-clear.md) · [№11](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.04 · Продолжить сохранённую осаду вручную](../siege-cycle/issues/04-pause.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.05 · Дождаться следующей волны при первом входе в бой](../siege-cycle/issues/05-admission.md) · [№3](../siege-cycle/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
@@ -259,6 +259,8 @@
 - [02.04](../core/issues/04-repair.md) · Одна оплата при одновременном ремонте с 950 до 1000. Удержание ПКМ и восстановление противников старого боя сохраняют первое подтверждение. Проверены все 12 сочетаний платы и эффективности.
 
 - [02.05](../core/issues/05-storage.md) · Оба игрока делят 100 на 64 и 36. Повтор не тратит запас. Проверены частичная выдача, оба исхода и Shift + ПКМ с блоком во второй руке.
+
+- [03.02](../siege-cycle/issues/02-ready.md) · Команда из двух миров может начать бой досрочно. На последнем тике старт один, после выхода и смерти нужно подтвердить готовность снова.
 
 ### История обсуждений
 

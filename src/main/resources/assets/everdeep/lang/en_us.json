@@ -44,5 +44,10 @@
   "everdeep.storage.received": "Received · %s × %s",
   "everdeep.storage.empty": "Storage is empty",
   "everdeep.storage.closed": "Storage unavailable",
-  "everdeep.storage.unavailable": "Inventory full or material unavailable"
+  "everdeep.storage.unavailable": "Inventory full or material unavailable",
+  "everdeep.ready.ready": "[Ready]",
+  "everdeep.ready.unready": "[Withdraw]",
+  "everdeep.ready.confirmed": "%s is ready · Ready players %s",
+  "everdeep.ready.withdrawn": "%s is no longer ready · Ready players %s",
+  "everdeep.ready.unchanged": "Readiness unchanged. Check the current wave and siege phase."
 }

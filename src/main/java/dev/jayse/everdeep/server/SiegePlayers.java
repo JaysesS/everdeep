@@ -42,6 +42,12 @@ public final class SiegePlayers {
         if (data.readable() && data.siege().defenderDied(player.getUUID())) data.setDirty();
     }
 
+    static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable()) data.siege().disconnected(player.getUUID());
+    }
+
     static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
@@ -92,6 +98,9 @@ public final class SiegePlayers {
         player.sendSystemMessage(SiegeMessages.phase(view));
         if (view.stage() != Siege.Stage.REWARD) {
             for (var group : view.wave().groups()) player.sendSystemMessage(SiegeMessages.group(group));
+        }
+        if (view.stage() == Siege.Stage.PREPARATION && view.ticksLeft() > 0) {
+            player.sendSystemMessage(ReadyCommands.controls(SiegeData.get(player.server).siege().battleId()));
         }
     }
 

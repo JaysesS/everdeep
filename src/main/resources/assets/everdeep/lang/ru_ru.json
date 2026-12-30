@@ -44,5 +44,10 @@
   "everdeep.storage.received": "Получено · %s × %s",
   "everdeep.storage.empty": "Хранилище пусто",
   "everdeep.storage.closed": "Хранилище сейчас недоступно",
-  "everdeep.storage.unavailable": "Нет места в инвентаре или материал закончился"
+  "everdeep.storage.unavailable": "Нет места в инвентаре или материал закончился",
+  "everdeep.ready.ready": "[Готов]",
+  "everdeep.ready.unready": "[Отозвать]",
+  "everdeep.ready.confirmed": "%s подтверждает готовность · Готовы %s",
+  "everdeep.ready.withdrawn": "%s отзывает готовность · Готовы %s",
+  "everdeep.ready.unchanged": "Готовность не изменилась. Проверьте текущую волну и этап осады."
 }

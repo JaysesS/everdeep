@@ -27,7 +27,9 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(MiningWorlds::onLoad);
         NeoForge.EVENT_BUS.addListener(PortalSite::frameDrops);
         NeoForge.EVENT_BUS.addListener(MiningGate::keepSpawn);
+        NeoForge.EVENT_BUS.addListener(ReadyCommands::register);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
+        NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogout);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
         NeoForge.EVENT_BUS.addListener(CoreRepairs::logout);
         NeoForge.EVENT_BUS.addListener(CoreStorage::logout);

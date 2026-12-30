@@ -102,6 +102,7 @@ public final class Siege {
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
+    private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private History history = new History(0, 0);
@@ -146,7 +147,7 @@ public final class Siege {
 
     public boolean canStayInMine(long generation) {
         return !expeditions.changing() && expeditions.generation() == generation
-                && (current == null || current.stage == Stage.PREPARATION);
+                && (current == null || current.stage == Stage.PREPARATION && current.ticksLeft > 0);
     }
 
     public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
@@ -258,7 +259,7 @@ public final class Siege {
         if (current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
         if (!player.alive() || player.spectator() || player.dimension() != Dimension.OVERWORLD
                 || pendingReturns.contains(player.id())) return false;
-        return current.stage == Stage.PREPARATION || current.stage == Stage.REWARD
+        return current.stage == Stage.PREPARATION && current.ticksLeft > 0 || current.stage == Stage.REWARD
                 || current.stage == Stage.BATTLE && current.livingDefender(player.id());
     }
 
@@ -386,18 +387,50 @@ public final class Siege {
         return online.isEmpty() ? Optional.empty() : view().map(View::defenceArea);
     }
 
+    public void disconnected(UUID player) {
+        ready.remove(player);
+    }
+
+    public Set<UUID> readyPlayers() {
+        return Set.copyOf(ready);
+    }
+
+    public boolean ready(UUID player, long battle, boolean confirm, List<Participant> online) {
+        if (battle != battleId || current == null || current.stage != Stage.PREPARATION
+                || current.ticksLeft <= 0 || expeditions.changing()) return false;
+        var living = livingPlayers(online);
+        if (!living.contains(player)) return false;
+        ready.retainAll(living);
+        boolean changed = confirm ? ready.add(player) : ready.remove(player);
+        if (!changed) return false;
+        countdown(current.ticksLeft, living, online, true);
+        return true;
+    }
+
+    private static Set<UUID> livingPlayers(List<Participant> online) {
+        return online.stream().filter(player -> player.alive() && !player.spectator())
+                .map(Participant::id).collect(Collectors.toSet());
+    }
+
     public boolean advance(int ticks, List<Participant> online) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
         if (current == null || current.stage != Stage.PREPARATION || expeditions.changing()) return false;
-        if (online.isEmpty()) return false;
+        if (online.isEmpty()) {
+            ready.clear();
+            return false;
+        }
         int remaining = Math.max(0, current.ticksLeft - ticks);
-        Set<UUID> living = remaining == 0 ? online.stream()
-                .filter(player -> player.alive() && !player.spectator())
-                .map(Participant::id).collect(Collectors.toSet()) : Set.of();
-        boolean start = remaining == 0 && !living.isEmpty();
-        current = new View(current.center, current.health, current.wave, remaining,
+        var living = remaining == 0 || !ready.isEmpty() ? livingPlayers(online) : Set.<UUID>of();
+        boolean changed = ready.retainAll(living);
+        return countdown(remaining, living, online, changed || remaining % 20 == 0);
+    }
+
+    private boolean countdown(int remaining, Set<UUID> living, List<Participant> online, boolean notify) {
+        boolean start = !living.isEmpty() && (remaining == 0 || ready.containsAll(living));
+        if (start) ready.clear();
+        current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets);
-        if (start || remaining % 20 == 0) online.forEach(member -> member.send(current, start));
+        if (start || notify) online.forEach(member -> member.send(current, start));
         return start;
     }
 
@@ -471,6 +504,7 @@ public final class Siege {
     }
 
     public boolean defenderDied(UUID id) {
+        ready.remove(id);
         if (current == null || current.stage != Stage.BATTLE || !current.livingDefender(id)) return false;
         var fallen = new HashSet<>(current.fallen);
         fallen.add(id);
