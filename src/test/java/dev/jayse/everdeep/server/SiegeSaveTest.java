@@ -367,17 +367,99 @@ class SiegeSaveTest {
         assertEquals(fresh.getExhaustionLevel(), hungry.getExhaustionLevel());
     }
 
+    private final Participant defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
+    private final Participant ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
+    private final List<Participant> team = List.of(defender, ally);
+
+    private SiegeData defendingAlone(CompoundTag observer) {
+        var data = placed();
+        var siege = data.siege();
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        assertTrue(siege.defenderDied(defender));
+        data.recordObserver(DEFENDER, observer);
+        return data;
+    }
+
+    private void lose(Siege siege) {
+        assertTrue(siege.defenderDied(ally));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of(ally)));
+    }
+
+    private SiegeData missVictoryThenDefeat(SiegeData data) {
+        var siege = data.siege();
+        var solo = List.of(ally);
+        clearWave(siege, solo);
+        assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, solo, n -> fail()));
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), solo));
+        lose(siege);
+        return SiegeData.load(data.save(new CompoundTag(), null), null);
+    }
+
+    private float login(SiegeData world, CompoundTag player, float health) {
+        float[] actual = {health};
+        world.settleObserverLoss(DEFENDER, player, () -> actual[0] = 20);
+        world.restoreObserver(DEFENDER, player, actual[0], hp -> actual[0] = hp);
+        return actual[0];
+    }
+
+    @Test
+    void defeatReplayedAfterRespawnRestoresTheSavedWoundWithoutAnotherHeal() {
+        var player = new CompoundTag();
+        var data = defendingAlone(player);
+        var earlier = SiegeData.load(data.save(new CompoundTag(), null), null);
+        lose(data.siege());
+        assertEquals(20, login(data, player, 1));
+        assertEquals(1, login(earlier, player, 17));
+        lose(earlier.siege());
+        assertEquals(17, login(earlier, player, 1));
+        assertEquals(15, login(earlier, player.copy(), 15));
+    }
+
+    @Test
+    void defeatAfterMissedVictoryRestoresEvenThePlayerSavedBeforeFalling() {
+        var player = new CompoundTag();
+        var before = player.copy();
+        var after = missVictoryThenDefeat(defendingAlone(player));
+        assertEquals(20, login(after, player, 1));
+        assertEquals(20, login(after, before, 14));
+        assertEquals(9, login(after, before.copy(), 9));
+    }
+
+    @Test
+    void defeatAfterReplayedVictoryPreservesHealthFromAnAlreadyCompletedReturn() {
+        var player = new CompoundTag();
+        var data = defendingAlone(player);
+        var before = data.save(new CompoundTag(), null);
+        clearWave(data.siege(), team);
+        revive(data, player);
+        var earlier = SiegeData.load(before, null);
+        assertEquals(1, login(earlier, player, 13));
+        var after = missVictoryThenDefeat(earlier);
+        assertEquals(13, login(after, player, 1));
+        assertEquals(10, login(after, player.copy(), 10));
+    }
+
+    @Test
+    void defeatFromAnOlderFormatFiveWorldStillRestoresTheObserverAfterRebuilding() {
+        var player = new CompoundTag();
+        var data = defendingAlone(player);
+        lose(data.siege());
+        var old = data.save(new CompoundTag(), null);
+        var rebuilt = placed().save(new CompoundTag(), null);
+        for (var key : List.of("defeats", "returns", "returnDefeats", "battleId")) rebuilt.put(key, old.get(key));
+        assertFalse(rebuilt.contains("lastDefeat"));
+        rebuilt.remove("observerOutcomes");
+        var after = SiegeData.load(rebuilt, null);
+        assertEquals(20, login(after, player, 1));
+        assertEquals(12, login(after, player.copy(), 12));
+    }
+
     @Test
     void aCompletedReturnSurvivesLoadingTheBattleBeforeVictory() {
-        var defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var team = List.of(defender, ally);
-        var data = placed();
         var player = new CompoundTag();
+        var data = defendingAlone(player);
         var original = data.siege();
-        assertTrue(original.advance(original.view().orElseThrow().ticksLeft(), team));
-        assertTrue(original.defenderDied(defender));
-        data.recordObserver(DEFENDER, player);
         var beforeVictory = data.save(new CompoundTag(), null);
         clearWave(original, team);
         revive(data, player);
@@ -398,15 +480,9 @@ class SiegeSaveTest {
 
     @Test
     void defeatOfTheLastAllyRestoresTheObserverWithAnOlderPlayerRecord() {
-        var defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var team = List.of(defender, ally);
-        var data = placed();
         var beforeDeath = new CompoundTag();
+        var data = defendingAlone(beforeDeath.copy());
         var original = data.siege();
-        assertTrue(original.advance(original.view().orElseThrow().ticksLeft(), team));
-        assertTrue(original.defenderDied(defender));
-        data.recordObserver(DEFENDER, beforeDeath.copy());
         assertTrue(original.pauseIfNeeded(List.of()));
         var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
         var siege = restored.siege();
@@ -501,9 +577,6 @@ class SiegeSaveTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void previousRemainderIsAvailableOnceAfterTwoVictoriesWithAnOlderPlayerRecord(boolean beforeFirstReturn) {
-        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var team = List.of(defender, ally);
         var data = placed();
         var player = new CompoundTag();
         var firstDeath = new CompoundTag();
@@ -560,9 +633,6 @@ class SiegeSaveTest {
         var data = placed();
         var siege = data.siege();
         var before = data.save(new CompoundTag(), null);
-        var defender = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var team = List.of(defender, ally);
         var tag = new CompoundTag();
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
         assertTrue(siege.defenderDied(defender));

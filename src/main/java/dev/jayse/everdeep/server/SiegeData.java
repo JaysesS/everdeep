@@ -125,7 +125,7 @@ public final class SiegeData extends SavedData {
             }
             data.siege = new Siege(last, battleId, history, awaitingReturn, returns);
         }
-        data.siege.restoreFallenAtDefeat(readIds(tag, "fallenAtDefeat"));
+        data.siege.restoreObserverOutcomes(readObserverOutcomes(tag, returns));
         if (tag.contains("miningGeneration") || tag.contains("miningExit", Tag.TAG_LONG)) {
             var entries = new HashMap<UUID, Cell>();
             var list = tag.getList("miningEntrances", Tag.TAG_COMPOUND);
@@ -155,16 +155,34 @@ public final class SiegeData extends SavedData {
         return pending;
     }
 
+    private static Map<UUID, Siege.ObserverOutcome> readObserverOutcomes(CompoundTag tag, Map<UUID, Integer> returns) {
+        var outcomes = new HashMap<UUID, Siege.ObserverOutcome>();
+        if (tag.contains("fallenAtDefeat")) {
+            var fallen = readIds(tag, "fallenAtDefeat");
+            returns.forEach((id, defeat) -> outcomes.put(id,
+                    new Siege.ObserverOutcome(defeat, fallen.contains(id), Siege.Revival.NONE)));
+        }
+        for (var item : tag.getList("observerOutcomes", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            var cancelled = revival(entry.getLong("battle"), entry.getBoolean("rollback"), entry.getLong("sequence"));
+            outcomes.put(entry.getUUID("player"), new Siege.ObserverOutcome(entry.getInt("defeat"),
+                    entry.getBoolean("fallen"), cancelled));
+        }
+        return outcomes;
+    }
+
+    private static CompoundTag writeRevival(UUID id, Siege.Revival revival) {
+        var entry = new CompoundTag();
+        entry.putUUID("player", id);
+        entry.putLong("battle", revival.battle());
+        entry.putBoolean("rollback", revival.rollback());
+        entry.putLong("sequence", revival.sequence());
+        return entry;
+    }
+
     private static ListTag writeRevivals(Map<UUID, Siege.Revival> records) {
         var result = new ListTag();
-        records.forEach((id, revival) -> {
-            var entry = new CompoundTag();
-            entry.putUUID("player", id);
-            entry.putLong("battle", revival.battle());
-            entry.putBoolean("rollback", revival.rollback());
-            entry.putLong("sequence", revival.sequence());
-            result.add(entry);
-        });
+        records.forEach((id, revival) -> result.add(writeRevival(id, revival)));
         return result;
     }
 
@@ -188,21 +206,26 @@ public final class SiegeData extends SavedData {
         setDirty();
     }
 
+    private static int settledDefeat(CompoundTag saved) {
+        return Math.max(saved.getInt(OBSERVER_LOSS), saved.getInt(RETURNED));
+    }
+
     void settleObserverLoss(UUID id, CompoundTag player, Runnable respawn) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        int settled = Math.max(saved.getInt(OBSERVER_LOSS), saved.getInt(RETURNED));
-        var loss = siege.observerLoss(id, observation(saved), settled);
+        var loss = siege.observerLoss(id, observation(saved), settledDefeat(saved));
         if (loss == Siege.ObserverLoss.NONE) return;
         saved.remove(OBSERVED);
         saved.remove(OBSERVED_DEFEATS);
         saved.remove(REVIVED);
         saved.remove(ROLLBACK);
         saved.remove(REVIVAL_SEQUENCE);
-        saved.remove(REVIVED_HEALTH);
         ObserverItems.discard(saved);
-        saved.putInt(OBSERVER_LOSS, siege.history().defeats());
+        saved.putInt(OBSERVER_LOSS, Math.max(settledDefeat(saved), siege.history().defeats()));
         player.put(Player.PERSISTED_NBT_TAG, saved);
-        if (loss == Siege.ObserverLoss.RESPAWN) respawn.run();
+        if (loss == Siege.ObserverLoss.RESPAWN) {
+            saved.remove(REVIVED_HEALTH);
+            respawn.run();
+        }
     }
 
     boolean canClaimItems(CompoundTag saved) {
@@ -230,19 +253,22 @@ public final class SiegeData extends SavedData {
     void restoreObserver(UUID id, CompoundTag player, float health, Consumer<Float> setHealth) {
         reconcileRevival(id, player);
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        if (siege.observing(id)) {
-            if (siege.alreadyRevived(id, observation(saved))) {
+        switch (siege.observerMode(id, observation(saved), settledDefeat(saved))) {
+            case REPLAY -> {
                 // Preserve both the receipt and actual health while the older battle catches up.
                 if (!saved.contains(REVIVED_HEALTH)) saved.putFloat(REVIVED_HEALTH, health);
-            } else {
-                recordObserver(id, player);
             }
-            setHealth.accept(Siege.OBSERVER_HEALTH);
-        } else if (saved.contains(REVIVED_HEALTH)) {
-            float previous = saved.getFloat(REVIVED_HEALTH);
-            saved.remove(REVIVED_HEALTH);
-            setHealth.accept(previous);
+            case WATCH -> recordObserver(id, player);
+            case INACTIVE -> {
+                if (saved.contains(REVIVED_HEALTH)) {
+                    float previous = saved.getFloat(REVIVED_HEALTH);
+                    saved.remove(REVIVED_HEALTH);
+                    setHealth.accept(previous);
+                }
+                return;
+            }
         }
+        setHealth.accept(Siege.OBSERVER_HEALTH);
     }
 
     void recordReturn(UUID id, CompoundTag player) {
@@ -409,7 +435,14 @@ public final class SiegeData extends SavedData {
             tag.put("miningEntrances", entries);
         }
         tag.put("returns", writeIds(siege.pendingReturns()));
-        tag.put("fallenAtDefeat", writeIds(siege.fallenAtDefeat()));
+        var outcomes = new ListTag();
+        siege.observerOutcomes().forEach((id, outcome) -> {
+            var entry = writeRevival(id, outcome.cancelled());
+            entry.putInt("defeat", outcome.defeat());
+            entry.putBoolean("fallen", outcome.fallen());
+            outcomes.add(entry);
+        });
+        tag.put("observerOutcomes", outcomes);
         var records = new ListTag();
         siege.returnDefeats().forEach((id, defeat) -> {
             var entry = new CompoundTag();

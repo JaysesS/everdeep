@@ -92,11 +92,15 @@ public final class SiegePlayers {
                 player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
             }
         }
-        data.settleObserverLoss(player.getUUID(), player.getPersistentData(), () -> ObserverReturn.resetCondition(player));
-        data.restoreObserver(player.getUUID(), player.getPersistentData(), player.getHealth(), player::setHealth);
+        restoreCondition(player, data);
         WaitingMode.login(player, data.siege());
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player));
+    }
+
+    private static void restoreCondition(ServerPlayer player, SiegeData data) {
+        data.settleObserverLoss(player.getUUID(), player.getPersistentData(), () -> ObserverReturn.resetCondition(player));
+        data.restoreObserver(player.getUUID(), player.getPersistentData(), player.getHealth(), player::setHealth);
     }
 
     public static void unsupported(ServerPlayer player) {
@@ -136,8 +140,7 @@ public final class SiegePlayers {
     private static void announce(ServerPlayer player, Siege.View view) {
         applyHearts(player, player, view);
         if (view.stage() == Siege.Stage.DEFEAT) {
-            SiegeData.get(player.server).settleObserverLoss(player.getUUID(), player.getPersistentData(),
-                    () -> ObserverReturn.resetCondition(player));
+            restoreCondition(player, SiegeData.get(player.server));
             player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
             return;
         }
