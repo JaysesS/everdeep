@@ -45,11 +45,11 @@ class MiningRenewalTest {
         assertEquals(Siege.Outcome.UNDECIDED, finish());
     }
 
-    private Cell create(long generation) {
+    private MiningPortals.Platform create(long generation) {
         opened.add(generation);
         mining = new HashMap<>(Map.of(tunnel, "stone", exit, "gate"));
         ground.clear();
-        return exit;
+        return new MiningPortals.Platform(exit, MiningPortalsTest.READY);
     }
 
     private void checkBothEntrances(long expectedGeneration) {

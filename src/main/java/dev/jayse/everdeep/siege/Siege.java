@@ -145,7 +145,7 @@ public final class Siege {
     }
 
     public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
-                             LongFunction<Cell> prepare) {
+                             LongFunction<MiningPortals.Platform> prepare) {
         if (!expeditions.changing() || !present.isEmpty()) return false;
         for (var player : online) {
             if (player.dimension() != Dimension.MINING) continue;
@@ -155,9 +155,9 @@ public final class Siege {
             if (player.dimension() != Dimension.OVERWORLD) return false;
         }
         long next = expeditions.next();
-        var exit = prepare.apply(next);
-        if (exit == null) return false;
-        expeditions = new Expeditions(next, next, exit, expeditions.entrances());
+        var platform = prepare.apply(next);
+        if (platform == null || !MiningPortals.repair(platform.exit(), platform.site())) return false;
+        expeditions = new Expeditions(next, next, platform.exit(), expeditions.entrances());
         return true;
     }
 

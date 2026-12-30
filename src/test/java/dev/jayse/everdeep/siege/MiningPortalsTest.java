@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
     static final MiningPortals.Site READY = new MiningPortals.Site() {
+        public boolean inside(Cell cell) { return true; }
         public boolean matches(Cell cell, Part part) { return true; }
         public boolean place(Cell cell, Part part) { return fail(); }
     };
@@ -20,6 +21,7 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
     private final Siege siege = new Siege();
     private final Cell exit = new Cell(4, 100, -7);
     private final Map<Cell, Part> blocks = new HashMap<>();
+    private int radius = 10;
     private int writes;
     private boolean blocked;
     private int arrivals;
@@ -28,9 +30,12 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
 
     @Override public Cell preparePlatform() { return exit; }
     @Override public MiningPortals.Site portals() { return this; }
+    @Override public boolean inside(Cell cell) {
+        return Math.abs(cell.x() - exit.x()) < radius && Math.abs(cell.z() - exit.z()) < radius;
+    }
     @Override public boolean matches(Cell cell, Part part) { return blocks.get(cell) == part; }
     @Override public boolean place(Cell cell, Part part) {
-        if (blocked) return false;
+        if (!inside(cell) || blocked) return false;
         writes++;
         blocks.put(cell, part);
         return true;
@@ -95,7 +100,7 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
     void bothPlayersUseBothPermanentDimensionsAndTheSeparateReturnGateAcrossTwoOutcomes() {
         var nether = new Cell(exit.x() - 4, exit.y(), exit.z());
         var end = new Cell(exit.x() + 5, exit.y(), exit.z());
-        var permanent = Map.of(Siege.Dimension.NETHER, "fort", Siege.Dimension.END, "bridge");
+        var vanilla = Map.of(nether, Part.NETHER, end, Part.END);
         var online = List.of(new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, n -> {}),
                 new Participant(new UUID(1, 2), Siege.Dimension.OVERWORLD, true, false, n -> {}));
         for (int generation = 0; generation <= 2; generation++) {
@@ -104,9 +109,7 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
                 for (var portal : List.of(nether, end)) {
                     assertEquals(Expeditions.Result.ENTERED, enter(player));
                     assertEquals(Siege.Dimension.MINING, position.dimension());
-                    var destination = blocks.get(portal).destination();
-                    position = new ReturnPoint(destination, portal);
-                    assertEquals(portal.equals(nether) ? "fort" : "bridge", permanent.get(position.dimension()));
+                    assertEquals(vanilla.get(portal), blocks.get(portal));
                 }
                 assertEquals(Expeditions.Result.ENTERED, enter(player));
                 assertEquals(Expeditions.Result.RETURNED, siege.useGate(new UUID(1, player),
@@ -141,10 +144,13 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
                             this::inspect, () -> null, this::move));
                 }
             }
-            assertTrue(siege.renewMine(Set.of(), List.of(), n -> {
-                blocks.clear();
-                return MiningPortals.repair(exit, this) ? exit : null;
-            }));
+            blocks.clear();
+            blocked = true;
+            var platform = new MiningPortals.Platform(exit, this);
+            assertFalse(siege.renewMine(Set.of(), List.of(), n -> platform));
+            assertTrue(siege.expeditions().changing());
+            blocked = false;
+            assertTrue(siege.renewMine(Set.of(), List.of(), n -> platform));
             assertEquals(41, blocks.size());
         }
     }
@@ -162,5 +168,17 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
     void onlyTheSelfRestoringFrameIsExcludedFromObsidianDrops() {
         assertTrue(MiningPortals.frame(exit, new Cell(exit.x() - 4, exit.y() + 3, exit.z())));
         assertFalse(MiningPortals.frame(exit, new Cell(exit.x() - 4, exit.y() + 4, exit.z())));
+    }
+
+    @Test
+    void shrinkingTheWorldBorderMakesIntactButUnreachablePortalsUnavailable() {
+        assertEquals(Expeditions.Result.ENTERED, enter(1));
+        radius = 3;
+        assertEquals(Expeditions.Result.BLOCKED, enter(2));
+        assertEquals(1, arrivals);
+        assertEquals(41, writes);
+        radius = 10;
+        assertEquals(Expeditions.Result.ENTERED, enter(2));
+        assertEquals(41, writes);
     }
 }

@@ -85,8 +85,7 @@ public final class MiningGate extends Block {
             }
             if (!level.setBlock(exit, block.defaultBlockState(), UPDATE_ALL)) return null;
         }
-        var gate = SiegeData.cell(exit);
-        return MiningPortals.repair(gate, new PortalSite(level)) ? gate : null;
+        return SiegeData.cell(exit);
     }
 
     record Request(ServerPlayer player, ResourceKey<Level> source, BlockPos gate,

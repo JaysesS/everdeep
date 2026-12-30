@@ -5,18 +5,13 @@ import java.util.Map;
 
 public final class MiningPortals {
     public enum Part {
-        OBSIDIAN, NETHER, EYE_EAST, EYE_WEST, EYE_SOUTH, EYE_NORTH, END;
-
-        public Siege.Dimension destination() {
-            return switch (this) {
-                case NETHER -> Siege.Dimension.NETHER;
-                case END -> Siege.Dimension.END;
-                default -> null;
-            };
-        }
+        OBSIDIAN, NETHER, EYE_EAST, EYE_WEST, EYE_SOUTH, EYE_NORTH, END
     }
 
+    public record Platform(Cell exit, Site site) {}
+
     public interface Site {
+        boolean inside(Cell cell);
         boolean matches(Cell cell, Part part);
         boolean place(Cell cell, Part part);
     }
@@ -66,6 +61,7 @@ public final class MiningPortals {
         for (var entry : PAIR.entrySet()) {
             var offset = entry.getKey();
             var cell = new Cell(exit.x() + offset.x(), exit.y() + offset.y(), exit.z() + offset.z());
+            if (!site.inside(cell)) return false;
             var part = entry.getValue();
             if (!site.matches(cell, part) && !site.place(cell, part)) return false;
         }

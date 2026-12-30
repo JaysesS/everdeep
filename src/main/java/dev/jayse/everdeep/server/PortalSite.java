@@ -4,6 +4,10 @@ import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.MiningPortals;
 import dev.jayse.everdeep.siege.MiningPortals.Part;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -22,6 +26,11 @@ record PortalSite(ServerLevel level) implements MiningPortals.Site {
     }
 
     @Override
+    public boolean inside(Cell cell) {
+        return level != null && level.getWorldBorder().isWithinBounds(SiegeData.pos(cell));
+    }
+
+    @Override
     public boolean matches(Cell cell, Part part) {
         return level != null && level.getBlockState(SiegeData.pos(cell)) == state(part);
     }
@@ -35,23 +44,29 @@ record PortalSite(ServerLevel level) implements MiningPortals.Site {
         return matches(cell, part);
     }
 
+    static ResourceKey<Block> blockKey(Part part) {
+        var name = switch (part) {
+            case OBSIDIAN -> "obsidian";
+            case NETHER -> "nether_portal";
+            case END -> "end_portal";
+            case EYE_EAST, EYE_WEST, EYE_SOUTH, EYE_NORTH -> "end_portal_frame";
+        };
+        return ResourceKey.create(Registries.BLOCK, ResourceLocation.withDefaultNamespace(name));
+    }
+
     private static BlockState state(Part part) {
+        var state = BuiltInRegistries.BLOCK.getOrThrow(blockKey(part)).defaultBlockState();
         return switch (part) {
-            case OBSIDIAN -> Blocks.OBSIDIAN.defaultBlockState();
-            case NETHER, END -> switch (part.destination()) {
-                case NETHER -> Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.Z);
-                case END -> Blocks.END_PORTAL.defaultBlockState();
-                default -> throw new IllegalStateException("Unknown portal destination");
-            };
-            case EYE_EAST -> eye(Direction.EAST);
-            case EYE_WEST -> eye(Direction.WEST);
-            case EYE_SOUTH -> eye(Direction.SOUTH);
-            case EYE_NORTH -> eye(Direction.NORTH);
+            case OBSIDIAN, END -> state;
+            case NETHER -> state.setValue(NetherPortalBlock.AXIS, Direction.Axis.Z);
+            case EYE_EAST -> eye(state, Direction.EAST);
+            case EYE_WEST -> eye(state, Direction.WEST);
+            case EYE_SOUTH -> eye(state, Direction.SOUTH);
+            case EYE_NORTH -> eye(state, Direction.NORTH);
         };
     }
 
-    private static BlockState eye(Direction direction) {
-        return Blocks.END_PORTAL_FRAME.defaultBlockState().setValue(EndPortalFrameBlock.FACING, direction)
-                .setValue(EndPortalFrameBlock.HAS_EYE, true);
+    private static BlockState eye(BlockState frame, Direction direction) {
+        return frame.setValue(EndPortalFrameBlock.FACING, direction).setValue(EndPortalFrameBlock.HAS_EYE, true);
     }
 }

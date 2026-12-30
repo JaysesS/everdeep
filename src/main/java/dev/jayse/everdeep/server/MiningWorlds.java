@@ -118,11 +118,16 @@ public final class MiningWorlds {
         }
     }
 
+    private static MiningPortals.Platform platform(ServerLevel level) {
+        var exit = MiningGate.prepare(level);
+        return exit == null ? null : new MiningPortals.Platform(exit, new PortalSite(level));
+    }
+
     // Called at the end of the server tick, outside the loop over the level array.
     @SuppressWarnings("deprecation")
-    private static Cell replace(MinecraftServer server, SiegeData data, ServerLevel old, long next) {
+    private static MiningPortals.Platform replace(MinecraftServer server, SiegeData data, ServerLevel old, long next) {
         var storage = storage(server);
-        if (storage.everdeep$selected() == next) return MiningGate.prepare(old);
+        if (storage.everdeep$selected() == next) return platform(old);
         var chunks = old.getChunkSource();
         chunks.removeTicketsOnClosing();
         if (chunks.chunkMap.hasWork()) {
@@ -155,6 +160,6 @@ public final class MiningWorlds {
         server.forgeGetWorldMap().put(WORLD, mine);
         server.markWorldsDirty();
         NeoForge.EVENT_BUS.post(new LevelEvent.Load(mine));
-        return MiningGate.prepare(mine);
+        return platform(mine);
     }
 }
