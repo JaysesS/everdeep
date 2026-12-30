@@ -1,0 +1,10 @@
+{
+  "block.everdeep.base_core": "Base Core",
+  "item.everdeep.base_core": "Base Core",
+  "everdeep.core.preview": "Base radius is %s blocks. Shift + right-click the same face to place the core",
+  "everdeep.core.already_placed": "This world already has a base core",
+  "everdeep.core.unsuitable": "Clear a 3×3 area with solid support under each block",
+  "everdeep.core.wrong_world": "You can only place a core in the Overworld",
+  "everdeep.core.status": "Base core (%s, %s, %s) · Health %s · Preparing for wave %s · %s min",
+  "everdeep.save.unsupported": "This version of Everdeep cannot read the saved siege format"
+}
