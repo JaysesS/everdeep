@@ -23,9 +23,17 @@ class MiningRenewalTest {
     private final Wave wave = new Wave(1, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
     private final Siege siege = new Siege(Siege.View.preparation(core, 1000, wave));
     private final List<Long> opened = new ArrayList<>();
-    private final Map<Cell, String> world = new HashMap<>(Map.of(entrance, "house"));
+    private final Cell wall = new Cell(5, 68, -40);
+    private final Map<Cell, String> world = new HashMap<>(Map.of(entrance, "house", core, "core", wall, "wall"));
     private Map<Cell, String> mining = new HashMap<>(Map.of(tunnel, "air", exit, "chest"));
     private final List<String> ground = new ArrayList<>(List.of("ore"));
+
+    private final Construction buildings = new Construction(Map.of(entrance, "house", wall, "wall"));
+
+    private Siege.Outcome finish() {
+        return siege.finishBattle(players, world::remove,
+                center -> buildings.losses(center, world::get).forEach(world::remove));
+    }
 
     private void win() {
         siege.restoreExpeditions(new Expeditions(exit, Map.of(one, entrance, two, core)));
@@ -33,8 +41,8 @@ class MiningRenewalTest {
         var enemy = new UUID(3, 3);
         siege.deploy(group -> enemy);
         siege.enemyDied(enemy, players);
-        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(players));
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(players));
+        assertEquals(Siege.Outcome.VICTORY, finish());
+        assertEquals(Siege.Outcome.UNDECIDED, finish());
     }
 
     private Cell create(long generation) {
@@ -82,14 +90,15 @@ class MiningRenewalTest {
         assertFalse(siege.canStayInMine(1L));
         siege.advanceVote(1200, players, n -> 0);
         assertTrue(siege.canStayInMine(1L));
+        assertEquals(Map.of(entrance, "house", core, "core", wall, "wall"), world);
         checkBothEntrances(1);
         mining.put(tunnel, "air");
         ground.add("coal");
         siege.advance(siege.view().orElseThrow().ticksLeft(), players);
         siege.defenderDied(one);
         siege.defenderDied(two);
-        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(players));
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(players));
+        assertEquals(Siege.Outcome.DEFEAT, finish());
+        assertEquals(Siege.Outcome.UNDECIDED, finish());
         assertTrue(siege.renewMine(Set.of(), this::create));
         assertFalse(siege.renewMine(Set.of(), this::create));
         assertEquals(List.of(1L, 2L), opened);

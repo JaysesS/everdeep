@@ -7,6 +7,7 @@ import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -96,9 +97,17 @@ public final class MiningWorlds {
         var present = new HashSet<UUID>();
         mine.players().forEach(player -> present.add(player.getUUID()));
         for (var player : server.getPlayerList().getPlayers()) {
-            if (player.level() == mine) present.add(player.getUUID());
+            if (player.level() != mine) continue;
+            countMiner(present, player.getUUID(), player.isDeadOrDying(), player.isRemoved(),
+                    () -> player.setServerLevel(server.overworld()));
         }
         if (siege.renewMine(present, next -> replace(server, data, mine, next))) data.setDirty();
+    }
+
+    static void countMiner(Set<UUID> present, UUID id, boolean dead, boolean removed, Runnable detach) {
+        // PlayerList keeps ticking this connection until the vanilla respawn request.
+        if (dead && removed && !present.contains(id)) detach.run();
+        else present.add(id);
     }
 
     // Called at the end of the server tick, outside the loop over the level array.
