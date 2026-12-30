@@ -2,7 +2,9 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -56,14 +58,17 @@ final class WaveAttack {
                 if (!level.areEntitiesLoaded(ChunkPos.asLong(x, z))) return;
             }
         }
-        var enemies = new HashSet<UUID>();
-        for (var entity : level.getAllEntities()) {
-            if (entity instanceof Mob && entity.isAlive() && entity.getTags().contains(WAVE)
-                    && entity.getPersistentData().getInt(WAVE) == battle.wave().number()) {
-                enemies.add(entity.getUUID());
+        var loaded = new EnumMap<Siege.Dimension, Set<UUID>>(Siege.Dimension.class);
+        for (var world : level.getServer().getAllLevels()) {
+            var enemies = loaded.computeIfAbsent(SiegePlayers.dimension(world), ignored -> new HashSet<>());
+            for (var entity : world.getAllEntities()) {
+                if (entity instanceof Mob && entity.isAlive() && entity.getTags().contains(WAVE)
+                        && entity.getPersistentData().getInt(WAVE) == battle.wave().number()) {
+                    enemies.add(entity.getUUID());
+                }
             }
         }
-        data.restoreEnemies(enemies);
+        data.restoreEnemies(loaded, SiegePlayers.online(level.getServer()));
     }
 
     static void keepWaveMobs(MobDespawnEvent event) {

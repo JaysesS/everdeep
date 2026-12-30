@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class RewardScreen extends Screen {
+    private static boolean dismissed;
     private Choice choice;
 
     private RewardScreen(Choice choice) {
@@ -20,12 +21,20 @@ public final class RewardScreen extends Screen {
 
     public static void update(Choice choice) {
         var client = Minecraft.getInstance();
+        if (choice.open()) dismissed = false;
         if (client.screen instanceof RewardScreen screen && screen.choice.wave() == choice.wave()) {
-            if (choice.options().isEmpty()) screen.onClose();
+            if (choice.options().isEmpty()) client.setScreen(null);
             else screen.choice = choice;
-        } else if (choice.open()) {
+        } else if (choice.shouldShow(client.screen == null && client.player != null
+                && client.player.isAlive() && !client.player.isRemoved(), dismissed)) {
             client.setScreen(new RewardScreen(choice));
         }
+    }
+
+    @Override
+    public void onClose() {
+        dismissed = true;
+        super.onClose();
     }
 
     @Override

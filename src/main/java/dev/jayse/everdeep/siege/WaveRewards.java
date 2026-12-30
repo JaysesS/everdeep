@@ -4,6 +4,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
@@ -28,6 +29,13 @@ public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonu
 
     public int extraHealth() {
         return count(Bonus.HEART) * 2;
+    }
+
+    public record Health(double health, int extra) {}
+
+    public Optional<Health> applyHearts(double health, double previousExtra, double equippedExtra) {
+        if (equippedExtra == extraHealth()) return Optional.empty();
+        return Optional.of(new Health(health + extraHealth() - previousExtra, extraHealth()));
     }
 
     public double attackMultiplier() {

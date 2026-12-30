@@ -18,6 +18,7 @@ public final class SiegeServer {
                 Set.copyOf(helper.getBlockTickets().keySet()).forEach(helper::removeAllTickets));
         modBus.addListener((RegisterTicketControllersEvent event) -> event.register(tickets));
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
+        NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);
         NeoForge.EVENT_BUS.addListener(true, WaveAttack::onDeath);
         NeoForge.EVENT_BUS.addListener(WaveAttack::onDamage);

@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.WaveRewards;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -10,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
@@ -31,7 +33,7 @@ public final class SiegePlayers {
     static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable()) data.siege().onJoin(member(player));
+        if (data.readable()) data.onJoin(member(player));
         else unsupported(player);
     }
 
@@ -51,7 +53,7 @@ public final class SiegePlayers {
 
     private static void announce(ServerPlayer player, Siege.View view) {
         if (view.stage() == Siege.Stage.PREPARATION || view.defenders().contains(player.getUUID())) {
-            applyHearts(player, view.rewards().extraHealth());
+            applyHearts(player, player, view.rewards());
         }
         if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
             player.sendSystemMessage(SiegeMessages.result(view));
@@ -65,15 +67,29 @@ public final class SiegePlayers {
         }
     }
 
-    private static void applyHearts(ServerPlayer player, int extra) {
+    static void onClone(PlayerEvent.Clone event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var data = SiegeData.get(player.server);
+        if (!data.readable()) return;
+        data.siege().view().ifPresent(view -> {
+            if (view.stage() == Siege.Stage.PREPARATION || view.defenders().contains(player.getUUID())) {
+                applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), view.rewards());
+            }
+        });
+    }
+
+    private static void applyHearts(ServerPlayer player, Player source, WaveRewards rewards) {
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
-        if (attribute == null) return;
-        var previous = attribute.getModifier(HEARTS);
+        var original = source.getAttribute(Attributes.MAX_HEALTH);
+        if (attribute == null || original == null) return;
+        var previous = original.getModifier(HEARTS);
         double was = previous == null ? 0 : previous.amount();
-        if (was == extra) return;
-        if (extra == 0) attribute.removeModifier(HEARTS);
-        else attribute.addOrReplacePermanentModifier(
-                new AttributeModifier(HEARTS, extra, AttributeModifier.Operation.ADD_VALUE));
-        if (player.isAlive()) player.setHealth((float) (player.getHealth() + extra - was));
+        var equipped = attribute.getModifier(HEARTS);
+        rewards.applyHearts(source.getHealth(), was, equipped == null ? 0 : equipped.amount()).ifPresent(next -> {
+            if (next.extra() == 0) attribute.removeModifier(HEARTS);
+            else attribute.addOrReplacePermanentModifier(
+                    new AttributeModifier(HEARTS, next.extra(), AttributeModifier.Operation.ADD_VALUE));
+            if (player.isAlive()) player.setHealth((float) next.health());
+        });
     }
 }

@@ -1,6 +1,12 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -40,12 +46,12 @@ class SiegeSaveTest {
         var saved = SiegeData.load(battle(2), null);
         assertTrue(saved.awaitingEnemies());
         assertEquals(2, saved.save(new CompoundTag(), null).getInt("format"));
-        saved.restoreEnemies(java.util.Set.of(ENEMY));
+        saved.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), List.of());
         assertFalse(saved.awaitingEnemies());
         var reloaded = SiegeData.load(saved.save(new CompoundTag(), null), null);
         assertFalse(reloaded.awaitingEnemies());
         assertEquals(1, reloaded.siege().view().orElseThrow().remaining());
-        assertTrue(reloaded.siege().enemyDied(ENEMY, java.util.List.of()));
+        assertTrue(reloaded.siege().enemyDied(ENEMY, List.of()));
     }
 
     @Test
@@ -64,7 +70,31 @@ class SiegeSaveTest {
         var after = SiegeData.load(data.save(new CompoundTag(), null), null).siege().view().orElseThrow();
         assertEquals(144, after.ticksLeft());
         assertEquals(WaveRewards.Bonus.DAMAGE, after.rewards().votes().get(DEFENDER));
-        assertEquals(2, after.rewards().extraHealth());
+        assertEquals(1, after.rewards().count(WaveRewards.Bonus.HEART));
         assertEquals(data.siege().view().orElseThrow(), after);
+    }
+
+    @Test
+    void aZombieThroughAPortalStillPreventsVictoryWhenLoadingAnOlderBattle() {
+        for (var world : List.of(Siege.Dimension.NETHER, Siege.Dimension.END)) {
+            var data = SiegeData.load(battle(2), null);
+            data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(), world, Set.of(ENEMY)), List.of());
+            var siege = data.siege();
+            assertEquals(1, siege.view().orElseThrow().remaining());
+            assertTrue(siege.enemyDied(ENEMY, List.of()));
+        }
+    }
+
+    @Test
+    void theFirstPlayerReceivesOnlyTheRecoveredCount() {
+        var data = SiegeData.load(battle(2), null);
+        var notices = new ArrayList<Participant.Notice>();
+        var member = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notices::add);
+        data.onJoin(member);
+        assertTrue(notices.isEmpty());
+        data.restoreEnemies(Map.of(Siege.Dimension.END, Set.of(ENEMY)), List.of(member));
+        assertEquals(1, notices.size());
+        assertTrue(notices.getFirst().announcement());
+        assertEquals(1, notices.getFirst().view().remaining());
     }
 }

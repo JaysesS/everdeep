@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards;
@@ -9,6 +10,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -70,12 +73,19 @@ public final class SiegeData extends SavedData {
         return awaitingEnemies;
     }
 
-    void restoreEnemies(Set<UUID> enemies) {
+    void onJoin(Participant member) {
+        if (!awaitingEnemies) siege.onJoin(member);
+    }
+
+    void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
+        var enemies = new HashSet<UUID>();
+        loaded.values().forEach(enemies::addAll);
         var v = siege.view().orElseThrow();
         siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
                 v.defenders(), v.deployed(), enemies, v.rewards()));
         awaitingEnemies = false;
         setDirty();
+        online.forEach(siege::onJoin);
     }
 
     private static WaveRewards readRewards(CompoundTag tag) {

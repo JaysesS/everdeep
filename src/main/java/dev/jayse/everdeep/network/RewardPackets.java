@@ -19,6 +19,10 @@ public final class RewardPackets {
             implements CustomPacketPayload {
         private static final Type<Choice> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("everdeep", "wave_choice"));
 
+        public boolean shouldShow(boolean free, boolean dismissed) {
+            return free && !options.isEmpty() && !dismissed;
+        }
+
         @Override
         public Type<Choice> type() { return TYPE; }
     }

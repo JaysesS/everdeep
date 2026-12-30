@@ -15,7 +15,7 @@ class ClearanceTest {
     private final List<Participant.Notice> otherMessages = new ArrayList<>();
     private final List<Participant> team = List.of(
             new Participant(first, Siege.Dimension.OVERWORLD, true, false, messages::add),
-            new Participant(second, Siege.Dimension.END, true, false, otherMessages::add));
+            new Participant(second, Siege.Dimension.MINING, true, false, otherMessages::add));
     private final UUID front = new UUID(2, 1);
     private final UUID reserve = new UUID(2, 2);
     private final UUID ordinary = new UUID(3, 1);
@@ -65,6 +65,7 @@ class ClearanceTest {
         siege.enemyDied(reserve, team);
         assertTrue(siege.finishBattle(team));
         var choice = messages.getLast().view();
+        assertTrue(messages.getLast().announcement());
         assertEquals(Siege.Stage.REWARD, choice.stage());
         assertEquals(messages, otherMessages);
         assertTrue(choice.rewards().options().contains(WaveRewards.Bonus.CORE));
@@ -82,7 +83,9 @@ class ClearanceTest {
         assertEquals(next.wave().preparationTicks(), next.ticksLeft());
         assertEquals(1, next.rewards().count(WaveRewards.Bonus.CORE));
         assertEquals(WaveRewards.Bonus.CORE, next.rewards().last());
-        assertEquals(next.maxHealth() - 100, next.health());
+        assertTrue(next.maxHealth() > choice.maxHealth());
+        assertEquals(choice.maxHealth() - choice.health(), next.maxHealth() - next.health());
+        assertTrue(messages.getLast().announcement());
         assertEquals(next, messages.getLast().view());
         assertEquals(messages, otherMessages);
         assertFalse(siege.vote(1, second, WaveRewards.Bonus.CORE, team, i -> 0));
@@ -125,7 +128,10 @@ class ClearanceTest {
         assertEquals(Siege.Stage.REWARD, siege.view().orElseThrow().stage());
         siege.advanceVote(1, team, i -> 0);
         siege.advanceVote(remaining, team, i -> 0);
-        assertEquals(2, messages.getLast().view().rewards().extraHealth());
+        var rewards = messages.getLast().view().rewards();
+        assertEquals(WaveRewards.Bonus.HEART, rewards.last());
+        assertEquals(1, rewards.count(WaveRewards.Bonus.HEART));
+        assertTrue(rewards.extraHealth() > 0);
         assertEquals(messages, otherMessages);
     }
 
@@ -137,7 +143,7 @@ class ClearanceTest {
         siege.advanceVote(choice.ticksLeft(), team, i -> choice.rewards().options().indexOf(WaveRewards.Bonus.DAMAGE));
         siege.advance(siege.view().orElseThrow().ticksLeft(), team);
         siege.deploy(ignored -> front);
-        assertEquals(11, siege.damageToEnemy(front, 10), 0.0001);
+        assertTrue(siege.damageToEnemy(front, 10) > 10);
         assertEquals(10, siege.damageToEnemy(ordinary, 10));
     }
 
@@ -168,5 +174,19 @@ class ClearanceTest {
         });
         assertEquals(WaveRewards.Bonus.DAMAGE, messages.getLast().view().rewards().last());
         assertEquals(messages, otherMessages);
+    }
+
+    @Test
+    void firstModelHasOneHeartTenPercentDamageAndTenPercentCoreHealth() {
+        var siege = cleared();
+        siege.finishBattle(team);
+        siege.vote(1, first, WaveRewards.Bonus.CORE, team, i -> 0);
+        siege.vote(1, second, WaveRewards.Bonus.CORE, team, i -> 0);
+        assertEquals(1100, siege.view().orElseThrow().maxHealth());
+
+        var rewards = new WaveRewards(java.util.Map.of(WaveRewards.Bonus.HEART, 1, WaveRewards.Bonus.DAMAGE, 1),
+                WaveRewards.Bonus.DAMAGE, java.util.Map.of());
+        assertEquals(2, rewards.extraHealth());
+        assertEquals(1.1, rewards.attackMultiplier(), 0.0001);
     }
 }
