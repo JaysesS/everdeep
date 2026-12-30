@@ -20,8 +20,12 @@ class BattleEntitiesTest {
         var team = List.of(defender);
         siege.advance(wave.preparationTicks(), team);
         long id = siege.battleId();
-        var entities = new BattleEntities<String>();
         var loaded = new ArrayList<>(List.of("overworld", "nether", "arrow", "cow"));
+        var removed = new ArrayList<String>();
+        var entities = new BattleEntities<String>(object -> {
+            loaded.remove(object);
+            removed.add(object);
+        });
         for (String entity : loaded) {
             assertTrue(entities.join(entity, entity.equals("cow") ? 0 : id, siege));
         }
@@ -29,9 +33,26 @@ class BattleEntitiesTest {
         assertEquals(3, entities.loaded().size());
         siege.defenderDied(defender.id());
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team));
-        entities.removeExpired(siege, loaded::remove);
+        entities.removeExpired(siege);
         assertEquals(List.of("cow"), loaded);
         assertFalse(entities.join("reloaded projectile", id, siege));
-        entities.removeExpired(siege, ignored -> fail("Removed twice"));
+        entities.removeExpired(siege);
+        assertEquals(4, removed.size());
+    }
+
+    @Test
+    void aPassengerAlreadyRestoredFromNbtCannotKeepAnOrdinaryMinecartOccupied() {
+        var ended = new Siege(null, 2);
+        var passengers = new ArrayList<>(List.of("old wave zombie"));
+        var discarded = new ArrayList<String>();
+        var entities = new BattleEntities<String>(object -> {
+            discarded.add(object);
+            passengers.remove(object);
+        });
+        assertTrue(entities.join("minecart", Siege.NO_BATTLE, ended));
+        assertFalse(entities.join(passengers.getFirst(), 1, ended));
+        assertTrue(passengers.isEmpty());
+        assertEquals(List.of("old wave zombie"), discarded);
+        assertTrue(entities.loaded().isEmpty());
     }
 }

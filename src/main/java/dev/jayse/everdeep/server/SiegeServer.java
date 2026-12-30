@@ -76,9 +76,7 @@ public final class SiegeServer {
         });
         if (outcome == Siege.Outcome.UNDECIDED) return;
         data.setDirty();
-        data.battleEntities.removeExpired(data.siege(), entity -> {
-            if (!entity.isRemoved()) entity.discard();
-        });
+        data.battleEntities.removeExpired(data.siege());
         if (outcome == Siege.Outcome.DEFEAT && data.areaLoaded) {
             updateApproaches(level, view, false);
             data.areaLoaded = false;

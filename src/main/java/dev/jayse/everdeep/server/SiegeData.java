@@ -31,7 +31,9 @@ public final class SiegeData extends SavedData {
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
-    final BattleEntities<Entity> battleEntities = new BattleEntities<>();
+    final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
+        if (!entity.isRemoved()) entity.discard();
+    });
     boolean areaLoaded;
 
     public static SiegeData get(MinecraftServer server) {
