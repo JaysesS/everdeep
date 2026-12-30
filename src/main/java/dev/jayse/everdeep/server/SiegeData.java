@@ -62,12 +62,14 @@ public final class SiegeData extends SavedData {
     static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new SiegeData();
         int format = tag.getInt("format");
+        if (format < 1 || format > FORMAT) {
+            data.unsupported = tag.copy();
+            return data;
+        }
         var awaitingReturn = readIds(tag, "returns");
         var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"));
         long battleId = Math.max(Siege.FIRST_BATTLE, tag.getLong("battleId"));
-        if (format < 1 || format > FORMAT) {
-            data.unsupported = tag.copy();
-        } else if (tag.contains("center")) {
+        if (tag.contains("center")) {
             var center = cell(BlockPos.of(tag.getLong("center")));
             var defenders = readIds(tag, "defenders");
             var stage = format == 1 ? Siege.Stage.PREPARATION : Siege.Stage.valueOf(tag.getString("stage"));

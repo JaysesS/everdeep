@@ -104,6 +104,29 @@ class ResetBaseTest {
     }
 
     @Test
+    void heartsExpireEvenWhenTheirOwnerWasOfflineForTheLastBattleAndReturnsAfterANewStart() {
+        var old = battle();
+        var away = new UUID(3, 0);
+        int earned = old.history().defeats();
+        assertFalse(old.clearPreviousHearts(away, earned));
+        old.defenderDied(one);
+        old.defenderDied(two);
+        old.finishBattle(online);
+        assertFalse(old.pendingReturns().contains(away));
+        var after = new Siege(null, old.battleId(), old.history(), old.pendingReturns());
+        var target = new Siege.Target(core, cave);
+        var site = new Siege.Site() {
+            @Override public boolean freeAndSupported(Cell part) { return true; }
+            @Override public boolean install(List<Cell> parts) { return true; }
+        };
+        after.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, online);
+        after.advance(after.view().orElseThrow().ticksLeft(), online);
+        assertEquals(Siege.Stage.BATTLE, after.view().orElseThrow().stage());
+        assertTrue(after.clearPreviousHearts(away, earned));
+        assertFalse(after.clearPreviousHearts(away, after.history().defeats()));
+    }
+
+    @Test
     void aFailedTeleportCannotSpendTheOnlyReturnOrSendAnyoneOutsideTheTeam() {
         var siege = battle();
         siege.defenderDied(one);

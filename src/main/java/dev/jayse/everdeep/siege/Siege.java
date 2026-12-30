@@ -128,6 +128,10 @@ public final class Siege {
         return true;
     }
 
+    public boolean clearPreviousHearts(UUID id, int awardedAfterDefeats) {
+        return current == null || pendingReturns.contains(id) || awardedAfterDefeats != history.defeats;
+    }
+
     public History history() {
         return history;
     }

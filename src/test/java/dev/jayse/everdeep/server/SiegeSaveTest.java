@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
@@ -20,6 +21,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class SiegeSaveTest {
     private static final UUID DEFENDER = new UUID(1, 2);
     private static final UUID ENEMY = new UUID(2, 3);
+
+    @Test
+    void aFutureSaveWithDifferentReturnRecordsIsPreservedWithoutDecodingThem() {
+        var future = new CompoundTag();
+        future.putInt("format", 5);
+        var returns = new ListTag();
+        returns.add(new IntArrayTag(new int[]{1, 2}));
+        future.put("returns", returns);
+        var data = SiegeData.load(future, null);
+        assertFalse(data.readable());
+        assertThrows(IllegalStateException.class, data::siege);
+        assertEquals(future, data.save(new CompoundTag(), null));
+    }
 
     private static CompoundTag battle(int format) {
         var tag = new CompoundTag();

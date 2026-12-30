@@ -16,6 +16,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 public final class SiegePlayers {
+    private static final String HEARTS_SIEGE = "everdeep_hearts_siege";
     private static final ResourceLocation HEARTS = ResourceLocation.fromNamespaceAndPath("everdeep", "wave_hearts");
 
     public static Siege.Dimension dimension(Level level) {
@@ -43,7 +44,8 @@ public final class SiegePlayers {
             unsupported(player);
             return;
         }
-        if (data.siege().view().isEmpty() || data.siege().pendingReturns().contains(player.getUUID())) {
+        var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (data.siege().clearPreviousHearts(player.getUUID(), persisted.getInt(HEARTS_SIEGE))) {
             var attribute = player.getAttribute(Attributes.MAX_HEALTH);
             if (attribute != null && attribute.hasModifier(HEARTS)) {
                 attribute.removeModifier(HEARTS);
@@ -103,9 +105,15 @@ public final class SiegePlayers {
         var equipped = attribute.getModifier(HEARTS);
         double currentExtra = equipped == null ? 0 : equipped.amount();
         view.applyHearts(player.getUUID(), source.getHealth(), was, currentExtra, player.isAlive()).ifPresent(next -> {
-            if (next.extra() == 0) attribute.removeModifier(HEARTS);
-            else attribute.addOrReplacePermanentModifier(
-                    new AttributeModifier(HEARTS, next.extra(), AttributeModifier.Operation.ADD_VALUE));
+            if (next.extra() == 0) {
+                attribute.removeModifier(HEARTS);
+            } else {
+                attribute.addOrReplacePermanentModifier(
+                        new AttributeModifier(HEARTS, next.extra(), AttributeModifier.Operation.ADD_VALUE));
+                var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+                persisted.putInt(HEARTS_SIEGE, SiegeData.get(player.server).siege().history().defeats());
+                player.getPersistentData().put(Player.PERSISTED_NBT_TAG, persisted);
+            }
             player.setHealth((float) next.health());
         });
     }
