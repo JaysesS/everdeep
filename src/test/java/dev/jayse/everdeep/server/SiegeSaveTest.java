@@ -263,6 +263,17 @@ class SiegeSaveTest {
     }
 
     @Test
+    void serverEnforcedSurvivalReplacesCreativeOnRejoiningTheSameBattle() {
+        var saved = new CompoundTag();
+        var changes = new ArrayList<GameType>();
+        WaitingMode.sync(saved, GameType.CREATIVE, true, changes::add);
+        var reloaded = saved.copy();
+        WaitingMode.sync(reloaded, GameType.SURVIVAL, true, changes::add);
+        WaitingMode.sync(reloaded, GameType.SPECTATOR, false, changes::add);
+        assertEquals(List.of(GameType.SPECTATOR, GameType.SPECTATOR, GameType.SURVIVAL), changes);
+    }
+
+    @Test
     void waitingThroughReloadDoesNotGrantAdmissionOrReplaceTheOriginalGameMode() {
         var data = placed();
         var player = new Participant(DEFENDER, Siege.Dimension.END, true, false, notice -> {});

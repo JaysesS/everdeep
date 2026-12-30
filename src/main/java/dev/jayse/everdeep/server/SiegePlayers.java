@@ -39,7 +39,7 @@ public final class SiegePlayers {
     static void onDeath(LivingDropsEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable() && data.siege().defenderDied(player.getUUID())) data.setDirty();
+        if (data.readable() && data.siege().defenderDied(member(player))) data.setDirty();
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -66,7 +66,7 @@ public final class SiegePlayers {
                 player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
             }
         }
-        WaitingMode.apply(player, data.siege());
+        WaitingMode.login(player, data.siege());
         data.onJoin(member(player));
     }
 
@@ -77,7 +77,7 @@ public final class SiegePlayers {
     static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable() && data.siege().view().filter(view -> view.watchOnly(player.getUUID())).isPresent()) {
+        if (data.readable() && data.siege().view().filter(view -> view.stage() == Siege.Stage.BATTLE).isPresent()) {
             WaitingMode.apply(player, data.siege());
             data.onJoin(member(player));
         }

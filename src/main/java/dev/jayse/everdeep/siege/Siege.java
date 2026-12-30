@@ -445,7 +445,7 @@ public final class Siege {
     public void onJoin(Participant member) {
         if (paused) member.paused(current);
         else if (current != null) member.send(current, true);
-        else if (lastDefeat != null && lastDefeat.defenders.contains(member.id())) member.send(lastDefeat, true);
+        else if (lastDefeat != null) member.send(lastDefeat, true);
     }
 
     public Optional<DefenceArea> activeArea(List<Participant> online) {
@@ -562,6 +562,12 @@ public final class Siege {
         enemies.remove(id);
         current = current.combat(current.health, current.fallen, current.deployed, enemies);
         if (current.remaining() > 0) online.forEach(member -> member.send(current, false));
+        return true;
+    }
+
+    public boolean defenderDied(Participant member) {
+        if (!defenderDied(member.id())) return false;
+        if (!current.defeatPending()) member.send(current, true);
         return true;
     }
 

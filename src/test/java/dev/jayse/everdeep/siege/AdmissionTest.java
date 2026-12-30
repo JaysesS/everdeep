@@ -22,6 +22,31 @@ class AdmissionTest {
     private final List<Participant> team = List.of(one, two, late);
 
     @Test
+    void deathUpdatesThePersonalStatusBeforeAnotherBattleEventOrReconnect() {
+        siege.advance(wave.preparationTicks(), List.of(one, two));
+        assertEquals(DEFENDER, right.getLast().view().admission(two.id()));
+        assertTrue(siege.defenderDied(two));
+        assertEquals(OBSERVER, right.getLast().view().admission(two.id()));
+        assertTrue(right.getLast().announcement());
+    }
+
+    @Test
+    void guestWhoMissedTheDefeatSeesTheEndOfWaitingWithoutBeingMarkedForLoss() {
+        siege.advance(wave.preparationTicks(), List.of(one));
+        siege.onJoin(late);
+        assertEquals(WAITING, guest.getLast().view().admission(late.id()));
+        assertFalse(siege.disconnected(late, List.of(one)));
+        guest.clear();
+        assertTrue(siege.defenderDied(one.id()));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of(one)));
+        siege.onJoin(late);
+        assertEquals(1, guest.size());
+        assertEquals(left.getLast(), guest.getLast());
+        assertEquals(DEFEATED, guest.getLast().view().admission(late.id()));
+        assertFalse(siege.pendingReturns().contains(late.id()));
+    }
+
+    @Test
     void formerDefenderAndNewcomerSeeTheSameBattleWithDifferentPermissions() {
         siege.advance(wave.preparationTicks(), List.of(one, two));
         assertFalse(siege.disconnected(one, List.of(two)));
