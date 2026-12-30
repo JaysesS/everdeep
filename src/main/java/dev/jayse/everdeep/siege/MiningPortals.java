@@ -58,13 +58,17 @@ public final class MiningPortals {
     }
 
     public static boolean repair(Cell exit, Site site) {
+        boolean ready = true;
         for (var entry : PAIR.entrySet()) {
             var offset = entry.getKey();
             var cell = new Cell(exit.x() + offset.x(), exit.y() + offset.y(), exit.z() + offset.z());
-            if (!site.inside(cell)) return false;
+            if (!site.inside(cell)) {
+                ready = false;
+                continue;
+            }
             var part = entry.getValue();
-            if (!site.matches(cell, part) && !site.place(cell, part)) return false;
+            if (!site.matches(cell, part) && !site.place(cell, part)) ready = false;
         }
-        return true;
+        return ready;
     }
 }

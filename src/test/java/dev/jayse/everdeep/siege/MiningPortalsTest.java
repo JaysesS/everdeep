@@ -31,7 +31,9 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
     @Override public Cell preparePlatform() { return exit; }
     @Override public MiningPortals.Site portals() { return this; }
     @Override public boolean inside(Cell cell) {
-        return Math.abs(cell.x() - exit.x()) < radius && Math.abs(cell.z() - exit.z()) < radius;
+        int dx = cell.x() - exit.x();
+        int dz = cell.z() - exit.z();
+        return -radius <= dx && dx < radius && -radius <= dz && dz < radius;
     }
     @Override public boolean matches(Cell cell, Part part) { return blocks.get(cell) == part; }
     @Override public boolean place(Cell cell, Part part) {
@@ -180,5 +182,16 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
         radius = 10;
         assertEquals(Expeditions.Result.ENTERED, enter(2));
         assertEquals(41, writes);
+    }
+
+    @Test
+    void anInaccessibleEndFrameDoesNotPreventRelightingTheNetherPortalForMinersAlreadyInside() {
+        assertEquals(Expeditions.Result.ENTERED, enter(1));
+        radius = 5;
+        blocks.values().removeIf(part -> part == Part.NETHER);
+        assertFalse(MiningPortals.repair(exit, this));
+        assertEquals(6, blocks.values().stream().filter(p -> p == Part.NETHER).count());
+        assertEquals(Expeditions.Result.BLOCKED, enter(2));
+        assertEquals(47, writes);
     }
 }
