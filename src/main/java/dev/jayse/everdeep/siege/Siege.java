@@ -172,6 +172,16 @@ public final class Siege {
         return Set.copyOf(pendingReturns);
     }
 
+    public boolean reconcileReturn(UUID id, int savedByWorld, int savedByPlayer) {
+        if (pendingReturns.contains(id)) {
+            if (history.defeats == 0 || savedByPlayer != history.defeats) return false;
+            pendingReturns.remove(id);
+            expeditions.forgetEntrance(id);
+            return true;
+        }
+        return savedByWorld > savedByPlayer && pendingReturns.add(id);
+    }
+
     public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared,
                                      Function<ReturnPoint, ReturnPoint.Landing> inspect,
                                      Supplier<ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
@@ -341,7 +351,11 @@ public final class Siege {
     }
 
     public Outcome finishBattle(List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
-        if (current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
+        return finishBattle(battleId, online, removeCore, loseBase);
+    }
+
+    public Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
+        if (battle != battleId || current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
         if (current.defeatPending()) {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);

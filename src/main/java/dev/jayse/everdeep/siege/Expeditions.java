@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 public final class Expeditions {
     public enum Result { ENTERED, RETURNED, CLOSED, BLOCKED, LOADING }
@@ -27,14 +28,20 @@ public final class Expeditions {
     private final long generation;
     private long next;
     private Cell exit;
+    private Cell plannedExit;
 
     public Expeditions(Cell exit, Map<UUID, Cell> entrances) {
         this(0, 0, exit, entrances);
     }
 
     public Expeditions(long generation, long next, Cell exit, Map<UUID, Cell> entrances) {
+        this(generation, next, exit, entrances, null);
+    }
+
+    public Expeditions(long generation, long next, Cell exit, Map<UUID, Cell> entrances, Cell plannedExit) {
         this.generation = generation;
         this.next = next;
+        this.plannedExit = changing() ? plannedExit : null;
         this.exit = exit;
         this.entrances.putAll(entrances);
     }
@@ -42,9 +49,23 @@ public final class Expeditions {
     public long generation() { return generation; }
     public long next() { return next; }
     public boolean changing() { return next != generation; }
+    public Cell plannedExit() { return plannedExit; }
+
+    public Cell planPlatform(Supplier<Cell> choose, Runnable checkpoint) {
+        if (!changing()) return null;
+        if (plannedExit == null) {
+            plannedExit = choose.get();
+            if (plannedExit != null) checkpoint.run();
+        }
+        return plannedExit;
+    }
 
     void closeAfter(long battle) {
         if (battle > generation && !changing()) next = battle;
+    }
+
+    public boolean restoreEntrance(UUID id, Cell gate) {
+        return !gate.equals(entrances.put(id, gate));
     }
 
     void forgetEntrance(UUID id) {

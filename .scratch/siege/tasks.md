@@ -53,7 +53,7 @@
 - [x] [01.01 · Первая вылазка и обратный путь](../worlds/issues/01-expedition.md) · [№36](../worlds/spec.md#testing-decisions) · без блокировок
 - [x] [01.02 · Обновить выработки один раз для всей команды](../worlds/issues/02-new-generation.md) · [№36, 44](../worlds/spec.md#testing-decisions) · после [01.01](../worlds/issues/01-expedition.md)
 - [x] [01.03 · Пройти через готовые порталы в постоянные измерения](../worlds/issues/03-portals.md) · [№45](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
-- [ ] [01.04 · Завершить прерванную смену мира добычи](../worlds/issues/04-resume-swap.md) · [№44](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
+- [x] [01.04 · Завершить прерванную смену мира добычи](../worlds/issues/04-resume-swap.md) · [№44](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
 
 <a id="core"></a>
 
@@ -253,6 +253,8 @@
 - [01.02](../worlds/issues/02-new-generation.md) · После каждого исхода у команды одна новая шахта. Пока погибший ждёт возрождения, сервер проверяет перевод его соединения в Верхний мир и открывает шахту для союзника. Внешний дом сохраняется при сносе базы.
 
 - [01.03](../worlds/issues/03-portals.md) · Шахта открывается с двумя доступными порталами. Пока граница мира мешает открыть вход, доступные блоки порталов продолжают восстанавливаться.
+
+- [01.04](../worlds/issues/04-resume-swap.md) · После остановки сервер продолжает назначенное поколение с прежней точкой постройки и сверяет выполненные возвраты с данными игроков.
 
 ### История обсуждений
 

@@ -45,23 +45,29 @@ class MiningStorageTest {
 
     @Test
     void delayedLoginUsesOneInventoryWithoutSpawningAMountInTheNewMine() {
-        var siege = new SiegeData().siege();
+        var data = new SiegeData();
+        var siege = data.siege();
+        var id = new UUID(42, 7);
+        var player = new CompoundTag();
+        var gate = new Cell(0, 80, 0);
+        siege.restoreExpeditions(new Expeditions(gate, Map.of(id, new Cell(3, 80, 7))));
         var save = new CompoundTag();
         save.putString("Dimension", "everdeep:mining");
         save.put("RootVehicle", new CompoundTag());
         save.putString("Inventory", "one pickaxe");
-        assertSame(save, MiningWorlds.login(save, siege, 0));
+        assertSame(save, MiningWorlds.login(save, data, id, player));
         siege.restoreExpeditions(new Expeditions(2, 2, new Cell(0, 80, 0), Map.of()));
-        var redirected = MiningWorlds.login(save, siege, 0);
+        var redirected = MiningWorlds.login(save, data, id, player);
         assertEquals("minecraft:overworld", redirected.getString("Dimension"));
         assertFalse(redirected.contains("RootVehicle"));
         assertEquals("one pickaxe", redirected.getString("Inventory"));
-        assertSame(redirected, MiningWorlds.login(redirected, siege, 0));
-        assertSame(save, MiningWorlds.login(save, siege, 2));
+        assertSame(redirected, MiningWorlds.login(redirected, data, id, player));
+        MiningWorlds.entered(player, 2, new Cell(5, 79, 2));
+        assertSame(save, MiningWorlds.login(save, data, id, player));
         siege.restoreExpeditions(new Expeditions(2, 3, null, Map.of()));
-        assertEquals("minecraft:overworld", MiningWorlds.login(save, siege, 2).getString("Dimension"));
+        assertEquals("minecraft:overworld", MiningWorlds.login(save, data, id, player).getString("Dimension"));
         save.putString("Dimension", "minecraft:the_nether");
-        assertSame(save, MiningWorlds.login(save, siege, 0));
+        assertSame(save, MiningWorlds.login(save, data, id, player));
     }
 
     @Test

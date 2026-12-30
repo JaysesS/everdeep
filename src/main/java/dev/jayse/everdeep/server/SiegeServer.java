@@ -66,28 +66,32 @@ public final class SiegeServer {
         }
         if (view.stage() == Siege.Stage.BATTLE) {
             var level = server.overworld();
+            long battle = siege.battleId();
             if (!view.defeatPending()) {
                 deploy(level, data, view);
                 if (level.getGameTime() % CoreAttack.INTERVAL == 0) WaveAttack.approach(level, data, online);
             }
-            finishBattle(level, data, view, online);
+            finishBattle(level, data, battle, view, online);
         } else if (view.stage() == Siege.Stage.REWARD) {
             siege.advanceVote(1, online, server.overworld().random::nextInt);
-            data.setDirty();
+            if (siege.view().orElseThrow().stage() == Siege.Stage.REWARD) data.setDirty();
+            else data.checkpoint(server);
         }
     }
 
-    private void finishBattle(ServerLevel level, SiegeData data, Siege.View view, List<Participant> online) {
+    private void finishBattle(ServerLevel level, SiegeData data, long battle, Siege.View view, List<Participant> online) {
         // An interrupted loss can resume before the item entities in the forced chunks have loaded.
         var latest = data.siege().view().orElseThrow();
         if (latest.defeatPending() && !baseLoaded(level, latest)) return;
-        var outcome = data.siege().finishBattle(online, part -> {
+        var outcome = data.siege().finishBattle(battle, online, part -> {
             var pos = SiegeData.pos(part);
             if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
         }, center -> BaseConstruction.loseBase(level, center, view.assets()));
         if (outcome == Siege.Outcome.UNDECIDED) return;
         data.setDirty();
         data.battleEntities.removeExpired(data.siege());
+        // Include the single-player host in level.dat and the outcome before the first return.
+        level.getServer().saveEverything(true, true, false);
         if (outcome == Siege.Outcome.DEFEAT) DefeatReturn.pending(level.getServer(), data);
         if (outcome == Siege.Outcome.DEFEAT && data.areaLoaded) {
             updateApproaches(level, view, false);

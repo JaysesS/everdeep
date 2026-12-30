@@ -71,21 +71,29 @@ public final class MiningGate extends Block {
         }
     }
 
-    static Cell prepare(ServerLevel level) {
+    static Cell chooseExit(ServerLevel level) {
         var border = level.getWorldBorder();
         var center = BlockPos.containing(border.getCenterX(), 0, border.getCenterZ());
         var block = Everdeep.RETURN_GATE.get();
         var floor = SafeTravel.platformFloor(level, center, pos -> level.getBlockState(pos).is(block));
-        if (floor == null) return null;
-        var exit = floor.above();
-        if (!level.getBlockState(exit).is(block)) {
-            for (var pos : BlockPos.betweenClosed(floor.offset(-MiningPortals.WEST, 0, -MiningPortals.DEPTH),
-                    floor.offset(MiningPortals.EAST, 0, MiningPortals.DEPTH))) {
-                level.setBlock(pos, Blocks.STONE_BRICKS.defaultBlockState(), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
-            }
-            if (!level.setBlock(exit, block.defaultBlockState(), UPDATE_ALL)) return null;
+        return floor == null ? null : SiegeData.cell(floor.above());
+    }
+
+    static Cell prepare(ServerLevel level, Cell gate) {
+        if (gate == null) return null;
+        var exit = SiegeData.pos(gate);
+        var floor = exit.below();
+        var block = Everdeep.RETURN_GATE.get();
+        for (var pos : BlockPos.betweenClosed(floor.offset(-MiningPortals.WEST, 0, -MiningPortals.DEPTH),
+                floor.offset(MiningPortals.EAST, 0, MiningPortals.DEPTH))) {
+            if (!level.getWorldBorder().isWithinBounds(pos)) return null;
+            if (level.isEmptyBlock(pos) && !level.setBlock(pos, Blocks.STONE_BRICKS.defaultBlockState(),
+                    UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE)) return null;
         }
-        return SiegeData.cell(exit);
+        if (!level.getBlockState(exit).is(block) && !level.setBlock(exit, block.defaultBlockState(), UPDATE_ALL)) {
+            return null;
+        }
+        return gate;
     }
 
     record Request(ServerPlayer player, ResourceKey<Level> source, BlockPos gate,
@@ -103,7 +111,9 @@ public final class MiningGate extends Block {
             }
             var before = generation.exit();
             var result = siege.useGate(id, SiegePlayers.dimension(level), SiegeData.cell(gate), this);
-            if (result == Expeditions.Result.ENTERED) MiningWorlds.entered(player, generation.generation());
+            if (result == Expeditions.Result.ENTERED) {
+                MiningWorlds.entered(player.getPersistentData(), generation.generation(), SiegeData.cell(gate));
+            }
             if (generation.exit() != before || result == Expeditions.Result.ENTERED || result == Expeditions.Result.RETURNED) {
                 data.setDirty();
             }
@@ -115,7 +125,7 @@ public final class MiningGate extends Block {
         public Cell preparePlatform() {
             var level = player.server.getLevel(WORLD);
             if (level == null) return null;
-            return prepare(level);
+            return prepare(level, chooseExit(level));
         }
 
         @Override

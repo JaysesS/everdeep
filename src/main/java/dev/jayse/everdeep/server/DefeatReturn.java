@@ -20,7 +20,7 @@ final class DefeatReturn {
                     point -> SafeTravel.move(player, point))) {
                 MiningWorlds.returned(player);
                 player.clearFire();
-                data.setDirty();
+                data.recordReturn(id, player.getPersistentData());
             }
         }
     }

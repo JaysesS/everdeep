@@ -26,12 +26,16 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.border.BorderChangeListener;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
     private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
     private static final int FORMAT = 4;
+    private static final String RETURNED = "everdeep_returned_after_defeat";
+    private final Map<UUID, Integer> completedReturns = new HashMap<>();
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
@@ -44,6 +48,12 @@ public final class SiegeData extends SavedData {
 
     public static SiegeData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "everdeep_siege");
+    }
+
+    public void checkpoint(MinecraftServer server) {
+        setDirty();
+        server.overworld().getDataStorage().save();
+        IOUtilities.waitUntilIOWorkerComplete();
     }
 
     public Siege siege() {
@@ -71,6 +81,11 @@ public final class SiegeData extends SavedData {
             return data;
         }
         var awaitingReturn = readIds(tag, "returns");
+        var completed = tag.getList("completedReturns", Tag.TAG_COMPOUND);
+        for (int index = 0; index < completed.size(); index++) {
+            var entry = completed.getCompound(index);
+            if (entry.hasUUID("player")) data.completedReturns.put(entry.getUUID("player"), entry.getInt("defeat"));
+        }
         var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"));
         long battleId = Math.max(Siege.FIRST_BATTLE, tag.getLong("battleId"));
         if (tag.contains("center")) {
@@ -97,9 +112,27 @@ public final class SiegeData extends SavedData {
             Cell exit = tag.contains("miningExit", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("miningExit"))) : null;
             long generation = tag.getLong("miningGeneration");
             long next = Math.max(generation, tag.getLong("nextMiningGeneration"));
-            data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries));
+            Cell planned = tag.contains("miningNextExit", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("miningNextExit"))) : null;
+            data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries, planned));
         }
         return data;
+    }
+
+    void recordReturn(UUID id, CompoundTag player) {
+        int defeat = siege.history().defeats();
+        completedReturns.put(id, defeat);
+        var persisted = player.getCompound(Player.PERSISTED_NBT_TAG);
+        persisted.putInt(RETURNED, defeat);
+        player.put(Player.PERSISTED_NBT_TAG, persisted);
+        setDirty();
+    }
+
+    void reconcileReturn(UUID id, CompoundTag player) {
+        int returned = player.getCompound(Player.PERSISTED_NBT_TAG).getInt(RETURNED);
+        if (siege.reconcileReturn(id, completedReturns.getOrDefault(id, 0), returned)) {
+            if (!siege.pendingReturns().contains(id)) completedReturns.put(id, returned);
+            setDirty();
+        }
     }
 
     boolean awaitingEnemies() {
@@ -211,6 +244,7 @@ public final class SiegeData extends SavedData {
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());
         tag.putLong("nextMiningGeneration", expeditions.next());
+        if (expeditions.plannedExit() != null) tag.putLong("miningNextExit", pos(expeditions.plannedExit()).asLong());
         if (expeditions.exit() != null) tag.putLong("miningExit", pos(expeditions.exit()).asLong());
         if (!expeditions.entrances().isEmpty()) {
             var entries = new ListTag();
@@ -223,6 +257,14 @@ public final class SiegeData extends SavedData {
             tag.put("miningEntrances", entries);
         }
         tag.put("returns", writeIds(siege.pendingReturns()));
+        var completed = new ListTag();
+        completedReturns.forEach((id, defeat) -> {
+            var entry = new CompoundTag();
+            entry.putUUID("player", id);
+            entry.putInt("defeat", defeat);
+            completed.add(entry);
+        });
+        tag.put("completedReturns", completed);
         tag.putInt("defeats", siege.history().defeats());
         tag.putInt("bestClearedWave", siege.history().bestClearedWave());
         siege.view().ifPresent(view -> {

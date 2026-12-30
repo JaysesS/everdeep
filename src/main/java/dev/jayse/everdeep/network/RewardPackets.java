@@ -69,9 +69,11 @@ public final class RewardPackets {
         if (vote.option < 0 || vote.option >= options.size()) return;
         if (siege.vote(vote.wave, player.getUUID(), options.get(vote.option), SiegePlayers.online(player.server),
                 player.getRandom()::nextInt)) {
-            data.setDirty();
             var latest = siege.view().orElseThrow();
-            if (latest.stage() == Siege.Stage.REWARD) update(player, latest, false);
+            if (latest.stage() == Siege.Stage.REWARD) {
+                data.setDirty();
+                update(player, latest, false);
+            } else data.checkpoint(player.server);
         }
     }
 }

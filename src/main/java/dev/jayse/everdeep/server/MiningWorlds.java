@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +29,7 @@ import static dev.jayse.everdeep.server.MiningStorage.WORLD;
 
 public final class MiningWorlds {
     private static final String GENERATION = "everdeep_mining_generation";
+    private static final String ENTRANCE = "everdeep_mining_entrance";
     private static final String RETURN = "everdeep_mining_return";
 
     // The overworld is loaded before the other dimensions open any of their files.
@@ -35,19 +37,43 @@ public final class MiningWorlds {
         if (!(event.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return;
         var server = world.getServer();
         var data = SiegeData.get(server);
-        if (data.readable()) storage(server).everdeep$select(data.siege().expeditions().generation());
+        if (data.readable()) storage(server).everdeep$select(folderOnLoad(data.siege()));
+    }
+
+    static long folderOnLoad(Siege siege) {
+        // Nobody is online at world creation. Never tick a retired generation after a restart.
+        return siege.expeditions().next();
     }
 
     private static MiningStorage storage(MinecraftServer server) {
         return (MiningStorage) ((ServerAccess) server).everdeep$storage();
     }
 
-    static void entered(ServerPlayer player, long generation) {
-        player.getPersistentData().putLong(GENERATION, generation);
+    static void entered(CompoundTag saved, long generation, Cell entrance) {
+        saved.putLong(GENERATION, generation);
+        saved.putLong(ENTRANCE, SiegeData.pos(entrance).asLong());
     }
 
-    static CompoundTag login(CompoundTag tag, Siege siege, long generation) {
-        if (!WORLD.location().toString().equals(tag.getString("Dimension")) || siege.canStayInMine(generation)) return tag;
+    static Cell returnOrigin(CompoundTag saved, Cell shared) {
+        return saved.contains(ENTRANCE) ? SiegeData.cell(BlockPos.of(saved.getLong(ENTRANCE))) : shared;
+    }
+
+    static CompoundTag login(CompoundTag tag, SiegeData data, UUID id, CompoundTag saved) {
+        if (!data.readable()) return tag;
+        data.reconcileReturn(id, saved);
+        if (!WORLD.location().toString().equals(tag.getString("Dimension"))) return tag;
+        var siege = data.siege();
+        var mine = siege.expeditions();
+        boolean defeat = siege.pendingReturns().contains(id);
+        if (!defeat && mine.exit() != null && siege.canStayInMine(saved.getLong(GENERATION))) {
+            var entrance = returnOrigin(saved, mine.entrances().get(id));
+            if (entrance != null) {
+                if (mine.restoreEntrance(id, entrance)) data.setDirty();
+                saved.remove(RETURN);
+                return tag;
+            }
+        }
+        saved.putBoolean(RETURN, !defeat);
         var redirected = tag.copy();
         redirected.putString("Dimension", Level.OVERWORLD.location().toString());
         redirected.remove("RootVehicle");
@@ -56,17 +82,12 @@ public final class MiningWorlds {
 
     // PlayerList.load has already restored the inventory, but has not selected a level yet.
     public static CompoundTag redirect(ServerPlayer player, CompoundTag tag, Vec3 spawn) {
-        if (!WORLD.location().toString().equals(tag.getString("Dimension"))) return tag;
         var data = SiegeData.get(player.server);
-        if (!data.readable()) return tag;
-        var siege = data.siege();
-        var saved = player.getPersistentData();
-        var result = login(tag, siege, saved.getLong(GENERATION));
+        var result = login(tag, data, player.getUUID(), player.getPersistentData());
         if (result == tag) return tag;
         player.moveTo(spawn, player.getYRot(), player.getXRot());
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
-        saved.putBoolean(RETURN, !siege.pendingReturns().contains(player.getUUID()));
         return result;
     }
 
@@ -86,7 +107,8 @@ public final class MiningWorlds {
             if (!awaitingReturn(player) && !(changing && player.level() == mine)) continue;
             if (player.isRemoved() || !player.isAlive() || player.wonGame) continue;
             var world = server.overworld();
-            if (siege.leaveMine(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()),
+            var gateOrigin = returnOrigin(player.getPersistentData(), SiegeData.cell(world.getSharedSpawnPos()));
+            if (siege.leaveMine(player.getUUID(), gateOrigin,
                     point -> SafeTravel.inspect(player, point),
                     gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)).point(),
                     point -> SafeTravel.move(player, point))) {
@@ -106,7 +128,11 @@ public final class MiningWorlds {
         var present = new HashSet<UUID>();
         mine.players().forEach(player -> present.add(player.getUUID()));
         var connections = server.getPlayerList().getPlayers().stream().map(Connection::new).toList();
-        if (siege.renewMine(present, connections, next -> replace(server, data, mine, next))) data.setDirty();
+        if (siege.renewMine(present, connections, next -> replace(server, data, mine, next))) {
+            // Persist the new terrain and portals before publishing their coordinates.
+            server.getLevel(WORLD).save(null, true, false);
+            data.checkpoint(server);
+        }
     }
 
     private record Connection(ServerPlayer player) implements Expeditions.Connection {
@@ -118,8 +144,10 @@ public final class MiningWorlds {
         }
     }
 
-    private static MiningPortals.Platform platform(ServerLevel level) {
-        var exit = MiningGate.prepare(level);
+    private static MiningPortals.Platform platform(ServerLevel level, SiegeData data) {
+        var planned = data.siege().expeditions().planPlatform(() -> MiningGate.chooseExit(level),
+                () -> data.checkpoint(level.getServer()));
+        var exit = MiningGate.prepare(level, planned);
         return exit == null ? null : new MiningPortals.Platform(exit, new PortalSite(level));
     }
 
@@ -127,7 +155,7 @@ public final class MiningWorlds {
     @SuppressWarnings("deprecation")
     private static MiningPortals.Platform replace(MinecraftServer server, SiegeData data, ServerLevel old, long next) {
         var storage = storage(server);
-        if (storage.everdeep$selected() == next) return platform(old);
+        if (storage.everdeep$selected() == next) return platform(old, data);
         var chunks = old.getChunkSource();
         chunks.removeTicketsOnClosing();
         if (chunks.chunkMap.hasWork()) {
@@ -160,6 +188,6 @@ public final class MiningWorlds {
         server.forgeGetWorldMap().put(WORLD, mine);
         server.markWorldsDirty();
         NeoForge.EVENT_BUS.post(new LevelEvent.Load(mine));
-        return platform(mine);
+        return platform(mine, data);
     }
 }
