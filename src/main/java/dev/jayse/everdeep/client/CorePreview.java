@@ -14,10 +14,31 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 @EventBusSubscriber(modid = Everdeep.MOD_ID, value = Dist.CLIENT)
 public final class CorePreview {
+    private static final CoreInput INPUT = new CoreInput();
+
+    @SubscribeEvent
+    public static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isUseItem()) return;
+        var game = Minecraft.getInstance();
+        var player = game.player;
+        if (player == null || !(player.getItemInHand(event.getHand()).getItem() instanceof CoreItem)) return;
+        if (!INPUT.allowUse(game.options.keyShift.isDown(), player.isShiftKeyDown())) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void afterInput(ClientTickEvent.Post event) {
+        if (!Minecraft.getInstance().options.keyUse.isDown()) INPUT.release();
+    }
+
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;

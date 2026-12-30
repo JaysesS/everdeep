@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import dev.jayse.everdeep.client.CoreInput;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -47,7 +48,9 @@ class CorePlacementTest {
     void firstModelStartsWithThirtyMinutesAndFullHealth() {
         new Builder().place();
         assertEquals(32, Siege.BASE_RADIUS);
-        assertEquals(new Siege.View(center, 1000, 1, 36_000), siege.view().orElseThrow());
+        var view = siege.view().orElseThrow();
+        assertEquals(1000, view.health());
+        assertEquals(36_000, view.ticksLeft());
     }
 
     @Test
@@ -62,6 +65,7 @@ class CorePlacementTest {
         assertEquals(PLACED, first.click(site, true));
         var announced = siege.view().orElseThrow();
         assertEquals(center, announced.center());
+        assertEquals(1, announced.wave());
         assertEquals(ALREADY_PLACED, second.click(other, true));
         assertEquals(announced, siege.view().orElseThrow());
         assertEquals(0, first.cores);
@@ -149,5 +153,27 @@ class CorePlacementTest {
         siege.onBlockReplaced(new Cell(3, 65, -30), blocks::add);
         assertEquals(original, blocks);
         assertEquals(0, builder.cores);
+    }
+
+    @Test
+    void pressingBothKeysInOneTickDoesNotLetTheRepeatConfirm() {
+        var builder = new Builder();
+        var input = new CoreInput();
+        if (input.allowUse(true, false)) builder.click(site, false);
+        assertNull(builder.preview);
+        siege.advance(4);
+        if (input.allowUse(true, true)) builder.click(site, true);
+        assertTrue(blocks.isEmpty());
+        assertEquals(1, builder.cores);
+        input.release();
+
+        assertTrue(input.allowUse(false, false));
+        assertEquals(PREVIEW, builder.click(site, false));
+        assertFalse(input.allowUse(true, true));
+        input.release();
+        assertFalse(input.allowUse(false, true));
+        input.release();
+        assertTrue(input.allowUse(true, true));
+        assertEquals(PLACED, builder.click(site, true));
     }
 }
