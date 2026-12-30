@@ -337,7 +337,9 @@ public final class Siege {
 
     public long legacyLossBattle(UUID id, Observation player) {
         // A pre-upgrade player save can be ahead of the world by the outcome of this battle.
-        if (current == null || player.receipt.settled <= lossSequence(id)) return NO_BATTLE;
+        if (player.receipt.settled <= lossSequence(id)) return NO_BATTLE;
+        // The last world save can predate placement of the core itself.
+        if (current == null) return battleId;
         if (current.stage == Stage.BATTLE && current.defenders.contains(id)) return battleId;
         if (current.stage == Stage.PREPARATION && current.wave.number() == 1) return battleId;
         return Math.max(FIRST_BATTLE, battleId - 1);

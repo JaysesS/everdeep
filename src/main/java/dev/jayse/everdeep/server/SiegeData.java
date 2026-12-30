@@ -172,9 +172,13 @@ public final class SiegeData extends SavedData {
         for (var item : tag.getList("observerOutcomes", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             int defeat = entry.getInt("defeat");
+            int sequence = Math.max(defeat, entry.getInt("lossSequence"));
+            // Before the separate counter, a replay could advance the personal
+            // sequence beyond the world's losses. The preceding receipt then predates this outcome.
+            int prior = entry.contains("lossesBeforeDeath") ? entry.getInt("lossesBeforeDeath")
+                    : sequence > defeat ? sequence - 1 : 0;
             outcomes.put(entry.getUUID("player"), new Siege.ObserverOutcome(defeat,
-                    entry.getBoolean("fallen"), readRevival(entry), Math.max(defeat, entry.getInt("lossSequence")),
-                    entry.getLong("lossBattle"), entry.getInt("lossesBeforeDeath")));
+                    entry.getBoolean("fallen"), readRevival(entry), sequence, entry.getLong("lossBattle"), prior));
         }
         return outcomes;
     }

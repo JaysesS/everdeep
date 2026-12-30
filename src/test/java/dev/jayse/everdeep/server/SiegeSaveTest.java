@@ -414,7 +414,10 @@ class SiegeSaveTest {
     }
 
     private void loseCore(Siege siege) {
-        var solo = List.of(ally);
+        loseCore(siege, List.of(ally));
+    }
+
+    private void loseCore(Siege siege, List<Participant> present) {
         var attacks = new ArrayList<CoreAttack>();
         assertTrue(siege.deploy(group -> {
             var id = new UUID(4, attacks.size() + 100);
@@ -422,9 +425,9 @@ class SiegeSaveTest {
             return id;
         }));
         for (int tick = 20; tick <= 10000 && !siege.view().orElseThrow().defeatPending(); tick += 20) {
-            siege.strikeCore(tick, attacks, solo);
+            siege.strikeCore(tick, attacks, present);
         }
-        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(present));
     }
 
     private void returnAfterLoss(SiegeData data, CompoundTag player) {
@@ -668,6 +671,16 @@ class SiegeSaveTest {
         fall(replay, player);
         assertFalse(replay.siege().disconnected(defender, List.of(ally)));
         var after = missVictoryThenDefeat(resume(replay.save(new CompoundTag(), null), List.of(ally)));
+        checkSecondFall(after, living);
+    }
+
+    @Test
+    void defeatAfterASecondFallRecordedBeforeSeparateDeathHistory() throws IOException {
+        // Same sequence as above, both files written by a6a9305.
+        checkSecondFall(SiegeData.load(formatFive("a6a9305/world.nbt"), null), formatFive("a6a9305/player.nbt"));
+    }
+
+    private void checkSecondFall(SiegeData after, CompoundTag living) {
         MiningWorlds.login(new CompoundTag(), after, DEFENDER, living);
         assertEquals(20, login(after, living, 17));
         assertTrue(after.siege().awaitingSafeReturn(DEFENDER));
@@ -678,7 +691,7 @@ class SiegeSaveTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"current", "3b52c61", "05f1de7"})
-    void defeatPendingOnlyOnThePlayerSurvivesRestartBeforeTheWorldRecordedTheLoss(String version) {
+    void defeatPendingOnlyOnThePlayerSurvivesRestartBeforeTheWorldRecordedTheLoss(String version) throws IOException {
         var data = placed();
         var player = new CompoundTag();
         var before = beforeLoss(data);
@@ -686,12 +699,7 @@ class SiegeSaveTest {
         var watching = data.save(new CompoundTag(), null);
         lose(data.siege());
         assertEquals(20, login(data, player, 1));
-        if (!version.equals("current")) {
-            // Both earlier format 5 writers saved the loss without its battle number.
-            var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-            saved.remove("everdeep_settled_loss_battle");
-            if (version.equals("3b52c61")) saved.putInt("everdeep_pending_after_defeat", 1);
-        }
+        if (!version.equals("current")) player = formatFive(version + "/pending.nbt");
         for (var world : List.of(watching, before)) {
             var replay = resume(world, List.of(ally));
             var saved = player.copy();
@@ -725,16 +733,37 @@ class SiegeSaveTest {
         }
     }
 
-    @Test
-    void defeatAfterUpgradingDuringPreparationStillRequiresTheNextTransfer() {
-        var data = placed();
-        var player = new CompoundTag();
+    @ParameterizedTest
+    @ValueSource(strings = {"3b52c61", "05f1de7"})
+    void defeatAfterUpgradingBeforeTheFirstCoreRequiresTheNextTransfer(String version) throws IOException {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var player = formatFive(version + "/pending.nbt");
+        MiningWorlds.login(new CompoundTag(), data, DEFENDER, player);
+        assertEquals(20, login(data, player, 20));
+        returnAfterLoss(data, player);
+        placeCore(data);
         beforeLoss(data);
-        fall(data, player);
+        clearWave(siege, team);
+        startSecondWave(siege, team);
+        var health = new ArrayList<Float>();
+        var online = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {
+            if (notice.announcement()) SiegePlayers.beforeAnnouncement(notice.view(), () -> {}, () -> {},
+                    () -> health.add(login(data, player, 16)));
+        });
+        loseCore(siege, List.of(online, ally));
+        assertEquals(List.of(16f), health);
+        assertTrue(siege.awaitingSafeReturn(DEFENDER));
+        returnAfterLoss(data, player);
+        assertEquals(12, login(data, player.copy(), 12));
+        assertFalse(siege.awaitingSafeReturn(DEFENDER));
+    }
+
+    @Test
+    void defeatAfterUpgradingDuringPreparationStillRequiresTheNextTransfer() throws IOException {
+        var data = defendingAlone(new CompoundTag());
         var watching = data.save(new CompoundTag(), null);
-        lose(data.siege());
-        assertEquals(20, login(data, player, 1));
-        player.getCompound(Player.PERSISTED_NBT_TAG).remove("everdeep_settled_loss_battle");
+        var player = formatFive("05f1de7/pending.nbt");
 
         var solo = List.of(ally);
         var replay = resume(watching, solo);
