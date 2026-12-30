@@ -5,17 +5,31 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static dev.jayse.everdeep.siege.Siege.Placement.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CorePlacementTest {
     private final Siege siege = new Siege();
     private final Cell center = new Cell(1, 65, -30);
+    private final Siege.Target site = new Siege.Target(center, new Cell(1, 64, -30));
     private final Set<Cell> blocks = new HashSet<>();
 
     private class Builder implements Siege.Site {
         int cores = 1;
         Cell unsupported;
+        Siege.Target preview;
+
+        Siege.Placement click(Siege.Target target, boolean shift) {
+            var result = siege.placeCore(target, OVERWORLD, shift, preview, this);
+            preview = result == PREVIEW ? target : null;
+            return result;
+        }
+
+        void place() {
+            assertEquals(PREVIEW, click(site, false));
+            assertEquals(PLACED, click(site, true));
+        }
 
         public boolean freeAndSupported(Cell pos) {
             return !blocks.contains(pos) && !pos.equals(unsupported);
@@ -30,19 +44,25 @@ class CorePlacementTest {
     }
 
     @Test
+    void firstModelStartsWithThirtyMinutesAndFullHealth() {
+        new Builder().place();
+        assertEquals(32, Siege.BASE_RADIUS);
+        assertEquals(new Siege.View(center, 1000, 1, 36_000), siege.view().orElseThrow());
+    }
+
+    @Test
     void twoBuildersSeeTheBoundaryButOnlyOneCanStartTheSiege() {
         var first = new Builder();
         var second = new Builder();
-        var other = new Cell(10, 65, 0);
-        assertEquals(PREVIEW, siege.placeCore(center, "minecraft:overworld", false, first));
-        assertEquals(PREVIEW, siege.placeCore(other, "minecraft:overworld", false, second));
-        assertEquals(32, Siege.BASE_RADIUS);
+        var other = new Siege.Target(new Cell(10, 65, 0), new Cell(10, 64, 0));
+        assertEquals(PREVIEW, first.click(site, false));
+        assertEquals(PREVIEW, second.click(other, false));
         assertTrue(blocks.isEmpty());
         assertTrue(siege.view().isEmpty());
-        assertEquals(PLACED, siege.placeCore(center, "minecraft:overworld", true, first));
+        assertEquals(PLACED, first.click(site, true));
         var announced = siege.view().orElseThrow();
-        assertEquals(new Siege.View(center, 1000, 1, 36_000), announced);
-        assertEquals(ALREADY_PLACED, siege.placeCore(other, "minecraft:overworld", true, second));
+        assertEquals(center, announced.center());
+        assertEquals(ALREADY_PLACED, second.click(other, true));
         assertEquals(announced, siege.view().orElseThrow());
         assertEquals(0, first.cores);
         assertEquals(1, second.cores);
@@ -54,8 +74,8 @@ class CorePlacementTest {
     @Test
     void onlyTheOverworldCanHostTheCore() {
         var builder = new Builder();
-        for (String world : List.of("everdeep:mining", "minecraft:the_nether", "minecraft:the_end")) {
-            assertEquals(WRONG_WORLD, siege.placeCore(center, world, true, builder));
+        for (var dimension : List.of(MINING, NETHER, END, OTHER)) {
+            assertEquals(WRONG_WORLD, siege.placeCore(site, dimension, true, site, builder));
         }
         assertTrue(blocks.isEmpty());
         assertTrue(siege.view().isEmpty());
@@ -65,34 +85,69 @@ class CorePlacementTest {
     @Test
     void checksTheWholeSiteAgainAtConfirmation() {
         var builder = new Builder();
-        assertEquals(PREVIEW, siege.placeCore(center, "minecraft:overworld", false, builder));
+        assertEquals(PREVIEW, builder.click(site, false));
         var corner = new Cell(2, 65, -31);
         blocks.add(corner);
-        assertEquals(UNSUITABLE, siege.placeCore(center, "minecraft:overworld", true, builder));
+        assertEquals(UNSUITABLE, builder.click(site, true));
         assertEquals(Set.of(corner), blocks);
         blocks.clear();
+        assertEquals(PREVIEW, builder.click(site, false));
         builder.unsupported = corner;
-        assertEquals(UNSUITABLE, siege.placeCore(center, "minecraft:overworld", true, builder));
+        assertEquals(UNSUITABLE, builder.click(site, true));
         assertEquals(1, builder.cores);
         assertTrue(siege.view().isEmpty());
         builder.unsupported = null;
+        assertEquals(PREVIEW, builder.click(site, false));
         builder.cores = 0;
-        assertEquals(UNSUITABLE, siege.placeCore(center, "minecraft:overworld", true, builder));
+        assertEquals(UNSUITABLE, builder.click(site, true));
         assertTrue(siege.view().isEmpty());
     }
 
     @Test
     void ordinaryBreakingAndMovingStayForbiddenAcrossReload() {
-        var builder = new Builder();
-        siege.placeCore(center, "minecraft:overworld", true, builder);
+        new Builder().place();
         siege.advance(100);
-        var loaded = new Siege(siege.view().orElseThrow());
+        var saved = siege.view().orElseThrow();
+        var loaded = new Siege(saved);
         for (var part : blocks) {
             assertFalse(loaded.canRemoveOrMove(part));
         }
         assertTrue(loaded.canRemoveOrMove(new Cell(1, 64, -30)));
         assertTrue(loaded.canRemoveOrMove(new Cell(3, 65, -30)));
-        assertEquals(ALREADY_PLACED, loaded.placeCore(new Cell(5, 65, 0), "minecraft:overworld", true, new Builder()));
-        assertEquals(new Siege.View(center, 1000, 1, 35_900), loaded.view().orElseThrow());
+        assertEquals(ALREADY_PLACED, loaded.placeCore(site, OVERWORLD, true, site, new Builder()));
+        assertEquals(saved, loaded.view().orElseThrow());
+    }
+
+    @Test
+    void holdingShiftFromTheFirstClickDoesNotConfirmPlacement() {
+        var builder = new Builder();
+        assertEquals(NEED_PREVIEW, builder.click(site, true));
+        assertEquals(NEED_PREVIEW, builder.click(site, true));
+        assertTrue(blocks.isEmpty());
+        assertEquals(1, builder.cores);
+    }
+
+    @Test
+    void theOppositeFaceAtTheSameCenterDoesNotConfirm() {
+        var builder = new Builder();
+        assertEquals(PREVIEW, builder.click(site, false));
+        var otherFace = new Siege.Target(center, new Cell(1, 66, -30));
+        assertEquals(NEED_PREVIEW, builder.click(otherFace, true));
+        assertTrue(blocks.isEmpty());
+        assertEquals(1, builder.cores);
+    }
+
+    @Test
+    void aPortalCannotReplaceTheCoreThroughDirectBlockWrites() {
+        var builder = new Builder();
+        builder.place();
+        var original = Set.copyOf(blocks);
+        for (var pos : original) {
+            blocks.remove(pos);
+            siege.onBlockReplaced(pos, blocks::add);
+        }
+        siege.onBlockReplaced(new Cell(3, 65, -30), blocks::add);
+        assertEquals(original, blocks);
+        assertEquals(0, builder.cores);
     }
 }

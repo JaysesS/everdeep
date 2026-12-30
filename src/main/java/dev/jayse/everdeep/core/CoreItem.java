@@ -18,6 +18,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -30,10 +31,12 @@ public final class CoreItem extends Item {
         this.block = block;
     }
 
-    public static BlockPos preview(ItemStack stack, Player player) {
+    public static Siege.Target preview(ItemStack stack, Player player) {
         var tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         if (!tag.hasUUID("builder") || !tag.getUUID("builder").equals(player.getUUID())) return null;
-        return BlockPos.of(tag.getLong("center"));
+        if (!tag.contains("clicked")) return null;
+        return new Siege.Target(SiegeData.cell(BlockPos.of(tag.getLong("center"))),
+                SiegeData.cell(BlockPos.of(tag.getLong("clicked"))));
     }
 
     @Override
@@ -46,9 +49,9 @@ public final class CoreItem extends Item {
             return InteractionResult.FAIL;
         }
         var center = context.getClickedPos().relative(context.getClickedFace());
-        boolean confirmed = player.isShiftKeyDown() && center.equals(preview(stack, player));
-        var result = data.siege().placeCore(SiegeData.cell(center), player.level().dimension().location().toString(),
-                confirmed, new Site(player, stack, block.get()));
+        var target = new Siege.Target(SiegeData.cell(center), SiegeData.cell(context.getClickedPos()));
+        var result = data.siege().placeCore(target, dimension(player.level()), player.isShiftKeyDown(),
+                preview(stack, player), new Site(player, stack, block.get()));
         if (result == Siege.Placement.PLACED) {
             data.setDirty();
             player.server.getPlayerList().getPlayers().forEach(data::showStatus);
@@ -56,9 +59,11 @@ public final class CoreItem extends Item {
             CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
                 if (result == Siege.Placement.PREVIEW) {
                     tag.putLong("center", center.asLong());
+                    tag.putLong("clicked", context.getClickedPos().asLong());
                     tag.putUUID("builder", player.getUUID());
                 } else {
                     tag.remove("center");
+                    tag.remove("clicked");
                     tag.remove("builder");
                 }
             });
@@ -66,6 +71,14 @@ public final class CoreItem extends Item {
                     "everdeep.core." + result.name().toLowerCase(Locale.ROOT), Siege.BASE_RADIUS), true);
         }
         return InteractionResult.CONSUME;
+    }
+
+    private static Siege.Dimension dimension(Level level) {
+        if (level.dimension() == Level.OVERWORLD) return Siege.Dimension.OVERWORLD;
+        if (level.dimension() == Level.NETHER) return Siege.Dimension.NETHER;
+        if (level.dimension() == Level.END) return Siege.Dimension.END;
+        if (level.dimension().location().toString().equals("everdeep:mining")) return Siege.Dimension.MINING;
+        return Siege.Dimension.OTHER;
     }
 
     private record Site(ServerPlayer player, ItemStack stack, CoreBlock block) implements Siege.Site {

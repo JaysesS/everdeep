@@ -26,10 +26,11 @@ public final class CorePreview {
         if (player == null || player.level().dimension() != Level.OVERWORLD) return;
         for (var stack : player.getHandSlots()) {
             if (!(stack.getItem() instanceof CoreItem)) continue;
-            var center = CoreItem.preview(stack, player);
-            if (center == null) continue;
+            var target = CoreItem.preview(stack, player);
+            if (target == null) continue;
+            var center = target.center();
 
-            var relative = Vec3.atCenterOf(center).subtract(event.getCamera().getPosition());
+            var relative = new Vec3(center.x() + 0.5, center.y() + 0.5, center.z() + 0.5).subtract(event.getCamera().getPosition());
             var pose = event.getPoseStack();
             pose.pushPose();
             pose.translate(relative.x, relative.y, relative.z);

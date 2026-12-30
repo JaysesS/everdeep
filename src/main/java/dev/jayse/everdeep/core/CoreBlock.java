@@ -22,6 +22,18 @@ public final class CoreBlock extends Block {
     }
 
     @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
+        super.onRemove(state, level, pos, replacement, moving);
+        if (!(level instanceof ServerLevel server) || level.dimension() != Level.OVERWORLD || replacement.is(this)) return;
+        // Portal generation writes blocks directly, bypassing player and entity destruction hooks.
+        var data = SiegeData.get(server.getServer());
+        if (data.readable()) {
+            data.siege().onBlockReplaced(SiegeData.cell(pos), part ->
+                    level.setBlock(SiegeData.pos(part), state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE));
+        }
+    }
+
+    @Override
     public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player,
                                        boolean harvest, FluidState fluid) {
         if (!(level instanceof ServerLevel serverLevel)) return false;

@@ -19,7 +19,7 @@ public final class Everdeep {
 
     private static final DeferredBlock<CoreBlock> BASE_CORE = BLOCKS.registerBlock("base_core", CoreBlock::new,
             BlockBehaviour.Properties.of().strength(-1, 3_600_000).noLootTable()
-                    .pushReaction(PushReaction.BLOCK).lightLevel(state -> 12));
+                    .pushReaction(PushReaction.BLOCK));
 
     public Everdeep(IEventBus bus) {
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));

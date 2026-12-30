@@ -3,6 +3,7 @@ package dev.jayse.everdeep.siege;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 public final class Siege {
     public static final int BASE_RADIUS = 32;
@@ -11,7 +12,11 @@ public final class Siege {
 
     public record View(Cell center, double health, int wave, int ticksLeft) {}
 
-    public enum Placement { PREVIEW, PLACED, ALREADY_PLACED, WRONG_WORLD, UNSUITABLE }
+    public enum Dimension { OVERWORLD, NETHER, END, MINING, OTHER }
+
+    public record Target(Cell center, Cell clicked) {}
+
+    public enum Placement { PREVIEW, NEED_PREVIEW, PLACED, ALREADY_PLACED, WRONG_WORLD, UNSUITABLE }
 
     public interface Site {
         boolean freeAndSupported(Cell pos);
@@ -32,13 +37,19 @@ public final class Siege {
         return pos.y() != center.y() || Math.abs(pos.x() - center.x()) > 1 || Math.abs(pos.z() - center.z()) > 1;
     }
 
+    public void onBlockReplaced(Cell pos, Consumer<Cell> restoreCore) {
+        if (!canRemoveOrMove(pos)) restoreCore.accept(pos);
+    }
+
     public Optional<View> view() {
         return Optional.ofNullable(current);
     }
 
-    public Placement placeCore(Cell center, String dimension, boolean confirmed, Site site) {
+    public Placement placeCore(Target target, Dimension dimension, boolean confirming, Target preview, Site site) {
         if (current != null) return Placement.ALREADY_PLACED;
-        if (!"minecraft:overworld".equals(dimension)) return Placement.WRONG_WORLD;
+        if (dimension != Dimension.OVERWORLD) return Placement.WRONG_WORLD;
+        if (confirming && !target.equals(preview)) return Placement.NEED_PREVIEW;
+        var center = target.center();
 
         var parts = new ArrayList<Cell>(9);
         for (int x = -1; x <= 1; x++) {
@@ -48,7 +59,7 @@ public final class Siege {
                 parts.add(part);
             }
         }
-        if (!confirmed) return Placement.PREVIEW;
+        if (!confirming) return Placement.PREVIEW;
         if (!site.install(parts)) return Placement.UNSUITABLE;
         current = new View(center, CORE_HEALTH, 1, FIRST_PREPARATION);
         return Placement.PLACED;

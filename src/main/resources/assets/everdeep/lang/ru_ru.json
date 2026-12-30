@@ -2,6 +2,7 @@
   "block.everdeep.base_core": "Ядро базы",
   "item.everdeep.base_core": "Ядро базы",
   "everdeep.core.preview": "Радиус базы — %s бл. Для установки нажмите Shift + ПКМ по той же грани",
+  "everdeep.core.need_preview": "Сначала выберите площадку правой кнопкой мыши без Shift",
   "everdeep.core.already_placed": "В мире уже есть ядро базы",
   "everdeep.core.unsuitable": "Нужна свободная площадка 3×3 с твёрдой опорой под каждым блоком",
   "everdeep.core.wrong_world": "Ядро можно установить только в Верхнем мире",
