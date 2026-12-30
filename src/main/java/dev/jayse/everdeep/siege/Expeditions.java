@@ -64,8 +64,8 @@ public final class Expeditions {
         if (battle > generation && !changing()) next = battle;
     }
 
-    public boolean restoreEntrance(UUID id, Cell gate) {
-        return !gate.equals(entrances.put(id, gate));
+    void restoreEntrance(UUID id, Cell gate) {
+        entrances.put(id, gate);
     }
 
     void forgetEntrance(UUID id) {

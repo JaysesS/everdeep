@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,6 +33,16 @@ class MiningRecoveryTest {
     private final List<Participant> online = List.of(
             new Participant(one, Siege.Dimension.OVERWORLD, true, false, left::add),
             new Participant(two, Siege.Dimension.OVERWORLD, true, false, right::add));
+
+    static ListTag inventory(String item, int count) {
+        var stack = new CompoundTag();
+        stack.putByte("Slot", (byte) 2);
+        stack.putString("id", "minecraft:" + item);
+        stack.putInt("count", count);
+        var items = new ListTag();
+        items.add(stack);
+        return items;
+    }
 
     private SiegeData outcome(boolean defeat) {
         var data = new SiegeData();
@@ -102,7 +113,6 @@ class MiningRecoveryTest {
     void aPlayerSaveBehindTheWorldRetainsTheOriginalEntryWithoutRestoringAnyInventorySnapshot() {
         var data = outcome(false);
         var saved = new CompoundTag();
-        saved.putString("Inventory", "helmet and iron");
         MiningWorlds.entered(saved, 0, entrance);
         assertTrue(data.siege().leaveMine(one, gate, p -> new ReturnPoint.Landing(true, 0, true, false),
                 pos -> fail(), point -> true));
@@ -110,18 +120,24 @@ class MiningRecoveryTest {
         var restored = restart(data);
         var tag = new CompoundTag();
         tag.putString("Dimension", "everdeep:mining");
-        assertEquals("minecraft:overworld", MiningWorlds.login(tag, restored, one, saved).getString("Dimension"));
+        tag.put("Inventory", inventory("iron_ingot", 32));
+        var returned = MiningWorlds.login(tag, restored, one, saved);
+        assertEquals("minecraft:overworld", returned.getString("Dimension"));
         var siege = restored.siege();
         var actual = new ArrayList<ReturnPoint>();
         assertTrue(siege.leaveMine(one, MiningWorlds.returnOrigin(saved, gate),
                 p -> new ReturnPoint.Landing(true, 0, true, false), pos -> fail(), actual::add));
         assertEquals(List.of(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance)), actual);
-        assertEquals("helmet and iron", saved.getString("Inventory"));
+        assertEquals(inventory("iron_ingot", 32), returned.get("Inventory"));
     }
 
     @Test
     void defeatDoesNotRepeatASavedReturnAndReplaysOnlyTheMissingReturnForTheOtherPlayer() {
         var pending = restart(outcome(true));
+        var defeat = left.getLast();
+        assertEquals(Siege.Stage.DEFEAT, defeat.view().stage());
+        left.clear();
+        right.clear();
         var earlierWorld = restart(pending);
         var first = new CompoundTag();
         var second = new CompoundTag();
@@ -133,17 +149,17 @@ class MiningRecoveryTest {
         }
         var firstTag = new CompoundTag();
         firstTag.putString("Dimension", "minecraft:overworld");
-        firstTag.putString("Inventory", "one axe");
+        firstTag.put("Inventory", inventory("iron_axe", 1));
         var secondTag = new CompoundTag();
         secondTag.putString("Dimension", "everdeep:mining");
-        secondTag.putString("Inventory", "one pickaxe");
+        secondTag.put("Inventory", inventory("iron_pickaxe", 1));
         assertSame(firstTag, MiningWorlds.login(firstTag, earlierWorld, one, first));
         assertEquals(Set.of(two), earlierWorld.siege().pendingReturns());
         assertTrue(pending.siege().renewMine(Set.of(), List.of(), n -> platform));
         var laterWorld = restart(pending);
-        assertEquals("one axe", MiningWorlds.login(firstTag, laterWorld, one, first).getString("Inventory"));
+        assertEquals(inventory("iron_axe", 1), MiningWorlds.login(firstTag, laterWorld, one, first).get("Inventory"));
         var redirected = MiningWorlds.login(secondTag, laterWorld, two, oldSecond);
-        assertEquals("one pickaxe", redirected.getString("Inventory"));
+        assertEquals(inventory("iron_pickaxe", 1), redirected.get("Inventory"));
         assertEquals("minecraft:overworld", redirected.getString("Dimension"));
         assertEquals(Set.of(two), laterWorld.siege().pendingReturns());
         assertEquals(Siege.Outcome.UNDECIDED, laterWorld.siege().finishBattle(online));
@@ -155,6 +171,11 @@ class MiningRecoveryTest {
         var last = restart(laterWorld);
         assertSame(redirected, MiningWorlds.login(redirected, last, two, oldSecond));
         assertTrue(last.siege().pendingReturns().isEmpty());
+        for (var member : online) last.onJoin(member);
+        assertEquals(List.of(defeat), left);
+        assertEquals(left, right);
+        assertTrue(last.siege().view().isEmpty());
+        assertEquals(1, last.siege().history().defeats());
     }
 
     @Test
@@ -181,19 +202,19 @@ class MiningRecoveryTest {
         data.siege().restoreExpeditions(new Expeditions(2, 2, gate, Map.of()));
         var newerPlayer = new CompoundTag();
         newerPlayer.putString("Dimension", "everdeep:mining");
-        newerPlayer.putString("Inventory", "one compass");
+        newerPlayer.put("Inventory", inventory("compass", 1));
         var persisted = new CompoundTag();
         MiningWorlds.entered(persisted, 2, entrance);
         var login = MiningWorlds.login(newerPlayer, data, one, persisted);
         assertEquals("everdeep:mining", login.getString("Dimension"));
         assertEquals(entrance, restart(data).siege().expeditions().entrances().get(one));
-        assertEquals("one compass", login.getString("Inventory"));
+        assertEquals(inventory("compass", 1), login.get("Inventory"));
 
         var olderWorld = new SiegeData();
         olderWorld.siege().restoreExpeditions(new Expeditions(1, 2, gate, Map.of()));
         var redirected = MiningWorlds.login(newerPlayer, olderWorld, one, persisted);
         assertEquals("minecraft:overworld", redirected.getString("Dimension"));
-        assertEquals("one compass", redirected.getString("Inventory"));
+        assertEquals(inventory("compass", 1), redirected.get("Inventory"));
         assertFalse(olderWorld.siege().canStayInMine(2));
     }
 
@@ -215,5 +236,56 @@ class MiningRecoveryTest {
         var last = restart(restored).siege();
         assertEquals(gate, last.expeditions().exit());
         assertEquals(1, last.expeditions().generation());
+    }
+
+    @Test
+    void missingASecondDefeatDoesNotRepeatAReturnAlreadySavedByThePlayer() {
+        var data = outcome(true);
+        var worldBehind = restart(data);
+        var first = new CompoundTag();
+        assertTrue(data.siege().returnAfterDefeat(one, null, entrance,
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), point -> true));
+        data.recordReturn(one, first);
+        var siege = worldBehind.siege();
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> platform));
+        assertTrue(siege.returnAfterDefeat(two, null, entrance,
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), point -> true));
+        var second = new CompoundTag();
+        worldBehind.recordReturn(two, second);
+        var solo = List.of(online.getLast());
+        var target = new Siege.Target(new Cell(30, 65, 40), new Cell(30, 64, 40));
+        siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, new Siege.Site() {
+            public boolean freeAndSupported(Cell pos) { return true; }
+            public boolean install(List<Cell> parts) { return true; }
+        }, solo);
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), solo));
+        siege.defenderDied(two);
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+        var loaded = restart(worldBehind);
+        var tag = new CompoundTag();
+        tag.putString("Dimension", "minecraft:overworld");
+        MiningWorlds.login(tag, loaded, one, first);
+        MiningWorlds.login(tag, loaded, two, second);
+        assertEquals(2, loaded.siege().history().defeats());
+        assertEquals(Set.of(two), loaded.siege().pendingReturns());
+        assertFalse(loaded.siege().returnAfterDefeat(one, null, entrance,
+                p -> fail(), () -> fail(), point -> fail()));
+    }
+
+    @Test
+    void theSavedPersonalEntranceWinsOverTheOldWorldCopyAfterMissingASwap() {
+        var newer = new Cell(880, 74, 180);
+        var player = new CompoundTag();
+        MiningWorlds.entered(player, 0, newer);
+        var tag = new CompoundTag();
+        tag.putString("Dimension", "everdeep:mining");
+        var data = restart(outcome(false));
+        assertTrue(data.siege().renewMine(Set.of(), List.of(), n -> platform));
+        var login = MiningWorlds.login(tag, data, one, player);
+        assertEquals("minecraft:overworld", login.getString("Dimension"));
+        var moves = new ArrayList<ReturnPoint>();
+        assertTrue(data.siege().leaveMine(one, MiningWorlds.returnOrigin(player, gate),
+                p -> new ReturnPoint.Landing(true, 0, true, false), pos -> fail(), moves::add));
+        assertEquals(List.of(new ReturnPoint(Siege.Dimension.OVERWORLD, newer)), moves);
     }
 }

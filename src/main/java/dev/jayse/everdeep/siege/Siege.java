@@ -95,7 +95,9 @@ public final class Siege {
     }
 
     private View current;
+    private View lastDefeat;
     private final Set<UUID> pendingReturns = new HashSet<>();
+    private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
@@ -111,8 +113,15 @@ public final class Siege {
     }
 
     public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn) {
+        this(saved, battleId, history, awaitingReturn, Map.of());
+    }
+
+    public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn, Map<UUID, Integer> returns) {
         pendingReturns.addAll(awaitingReturn);
-        current = saved;
+        returnDefeats.putAll(returns);
+        awaitingReturn.forEach(id -> returnDefeats.putIfAbsent(id, history.defeats));
+        if (saved != null && saved.stage == Stage.DEFEAT) lastDefeat = saved;
+        else current = saved;
         this.battleId = battleId;
         this.history = history;
     }
@@ -172,14 +181,28 @@ public final class Siege {
         return Set.copyOf(pendingReturns);
     }
 
-    public boolean reconcileReturn(UUID id, int savedByWorld, int savedByPlayer) {
-        if (pendingReturns.contains(id)) {
-            if (history.defeats == 0 || savedByPlayer != history.defeats) return false;
-            pendingReturns.remove(id);
-            expeditions.forgetEntrance(id);
-            return true;
+    public Map<UUID, Integer> returnDefeats() {
+        return Map.copyOf(returnDefeats);
+    }
+
+    public boolean reconcileReturn(UUID id, int savedByPlayer) {
+        int defeat = returnDefeats.getOrDefault(id, 0);
+        if (defeat <= 0) return false;
+        if (savedByPlayer < defeat) return pendingReturns.add(id);
+        if (!pendingReturns.remove(id)) return false;
+        expeditions.forgetEntrance(id);
+        return true;
+    }
+
+    public enum MineLogin { STAY, RETURN_TO_ENTRY, RETURN_AFTER_DEFEAT }
+
+    public MineLogin resumeMine(UUID id, long generation, Cell savedEntrance) {
+        if (pendingReturns.contains(id)) return MineLogin.RETURN_AFTER_DEFEAT;
+        if (savedEntrance != null) expeditions.restoreEntrance(id, savedEntrance);
+        if (expeditions.exit() != null && canStayInMine(generation) && expeditions.entrances().containsKey(id)) {
+            return MineLogin.STAY;
         }
-        return savedByWorld > savedByPlayer && pendingReturns.add(id);
+        return MineLogin.RETURN_TO_ENTRY;
     }
 
     public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared,
@@ -247,13 +270,19 @@ public final class Siege {
         if (!confirming) return Placement.PREVIEW;
         if (!site.install(parts)) return Placement.UNSUITABLE;
         int participants = (int) online.stream().filter(member -> !member.spectator()).count();
+        lastDefeat = null;
         current = View.preparation(center, CORE_HEALTH, Wave.announce(1, participants, center));
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
     }
 
+    public Optional<View> lastDefeat() {
+        return Optional.ofNullable(lastDefeat);
+    }
+
     public void onJoin(Participant member) {
         if (current != null) member.send(current, true);
+        else if (lastDefeat != null && lastDefeat.defenders.contains(member.id())) member.send(lastDefeat, true);
     }
 
     public Optional<DefenceArea> activeArea(List<Participant> online) {
@@ -360,7 +389,9 @@ public final class Siege {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
             pendingReturns.addAll(current.defenders);
+            current.defenders.forEach(id -> returnDefeats.put(id, history.defeats + 1));
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
+            lastDefeat = defeat;
             current = null;
             expeditions.closeAfter(battleId++);
             coreParts(defeat.center).forEach(removeCore);

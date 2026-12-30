@@ -54,13 +54,13 @@ class MiningStorageTest {
         var save = new CompoundTag();
         save.putString("Dimension", "everdeep:mining");
         save.put("RootVehicle", new CompoundTag());
-        save.putString("Inventory", "one pickaxe");
+        save.put("Inventory", MiningRecoveryTest.inventory("iron_pickaxe", 1));
         assertSame(save, MiningWorlds.login(save, data, id, player));
         siege.restoreExpeditions(new Expeditions(2, 2, new Cell(0, 80, 0), Map.of()));
         var redirected = MiningWorlds.login(save, data, id, player);
         assertEquals("minecraft:overworld", redirected.getString("Dimension"));
         assertFalse(redirected.contains("RootVehicle"));
-        assertEquals("one pickaxe", redirected.getString("Inventory"));
+        assertEquals(MiningRecoveryTest.inventory("iron_pickaxe", 1), redirected.get("Inventory"));
         assertSame(redirected, MiningWorlds.login(redirected, data, id, player));
         MiningWorlds.entered(player, 2, new Cell(5, 79, 2));
         assertSame(save, MiningWorlds.login(save, data, id, player));

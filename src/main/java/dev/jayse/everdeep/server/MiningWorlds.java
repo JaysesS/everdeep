@@ -61,19 +61,16 @@ public final class MiningWorlds {
     static CompoundTag login(CompoundTag tag, SiegeData data, UUID id, CompoundTag saved) {
         if (!data.readable()) return tag;
         data.reconcileReturn(id, saved);
-        if (!WORLD.location().toString().equals(tag.getString("Dimension"))) return tag;
-        var siege = data.siege();
-        var mine = siege.expeditions();
-        boolean defeat = siege.pendingReturns().contains(id);
-        if (!defeat && mine.exit() != null && siege.canStayInMine(saved.getLong(GENERATION))) {
-            var entrance = returnOrigin(saved, mine.entrances().get(id));
-            if (entrance != null) {
-                if (mine.restoreEntrance(id, entrance)) data.setDirty();
-                saved.remove(RETURN);
-                return tag;
-            }
+        boolean inMine = WORLD.location().toString().equals(tag.getString("Dimension"));
+        if (!inMine && !saved.getBoolean(RETURN)) return tag;
+        var login = data.siege().resumeMine(id, saved.getLong(GENERATION), returnOrigin(saved, null));
+        data.setDirty();
+        if (!inMine) return tag;
+        if (login == Siege.MineLogin.STAY) {
+            saved.remove(RETURN);
+            return tag;
         }
-        saved.putBoolean(RETURN, !defeat);
+        saved.putBoolean(RETURN, login == Siege.MineLogin.RETURN_TO_ENTRY);
         var redirected = tag.copy();
         redirected.putString("Dimension", Level.OVERWORLD.location().toString());
         redirected.remove("RootVehicle");

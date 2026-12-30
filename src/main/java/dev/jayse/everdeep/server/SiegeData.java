@@ -35,7 +35,6 @@ public final class SiegeData extends SavedData {
     private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
     private static final int FORMAT = 4;
     private static final String RETURNED = "everdeep_returned_after_defeat";
-    private final Map<UUID, Integer> completedReturns = new HashMap<>();
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
@@ -81,12 +80,16 @@ public final class SiegeData extends SavedData {
             return data;
         }
         var awaitingReturn = readIds(tag, "returns");
-        var completed = tag.getList("completedReturns", Tag.TAG_COMPOUND);
-        for (int index = 0; index < completed.size(); index++) {
-            var entry = completed.getCompound(index);
-            if (entry.hasUUID("player")) data.completedReturns.put(entry.getUUID("player"), entry.getInt("defeat"));
-        }
         var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"));
+        var returns = new HashMap<UUID, Integer>();
+        boolean legacy = !tag.contains("returnDefeats");
+        var records = tag.getList(legacy ? "completedReturns" : "returnDefeats", Tag.TAG_COMPOUND);
+        for (int index = 0; index < records.size(); index++) {
+            var entry = records.getCompound(index);
+            if (!entry.hasUUID("player")) continue;
+            var id = entry.getUUID("player");
+            if (!legacy || !awaitingReturn.contains(id)) returns.put(id, entry.getInt("defeat"));
+        }
         long battleId = Math.max(Siege.FIRST_BATTLE, tag.getLong("battleId"));
         if (tag.contains("center")) {
             var center = cell(BlockPos.of(tag.getLong("center")));
@@ -96,9 +99,17 @@ public final class SiegeData extends SavedData {
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
-                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag)), battleId, history, awaitingReturn);
+                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag)), battleId, history, awaitingReturn, returns);
         } else {
-            data.siege = new Siege(null, battleId, history, awaitingReturn);
+            Siege.View last = null;
+            if (tag.contains("lastDefeat", Tag.TAG_COMPOUND)) {
+                var defeat = tag.getCompound("lastDefeat");
+                var wave = readWave(defeat);
+                last = new Siege.View(cell(BlockPos.of(defeat.getLong("center"))), 0, wave, 0, Siege.Stage.DEFEAT,
+                        readIds(defeat, "defenders"), readIds(defeat, "fallen"), wave.count(),
+                        Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
+            }
+            data.siege = new Siege(last, battleId, history, awaitingReturn, returns);
         }
         if (tag.contains("miningGeneration") || tag.contains("miningExit", Tag.TAG_LONG)) {
             var entries = new HashMap<UUID, Cell>();
@@ -119,8 +130,7 @@ public final class SiegeData extends SavedData {
     }
 
     void recordReturn(UUID id, CompoundTag player) {
-        int defeat = siege.history().defeats();
-        completedReturns.put(id, defeat);
+        int defeat = siege.returnDefeats().get(id);
         var persisted = player.getCompound(Player.PERSISTED_NBT_TAG);
         persisted.putInt(RETURNED, defeat);
         player.put(Player.PERSISTED_NBT_TAG, persisted);
@@ -129,10 +139,7 @@ public final class SiegeData extends SavedData {
 
     void reconcileReturn(UUID id, CompoundTag player) {
         int returned = player.getCompound(Player.PERSISTED_NBT_TAG).getInt(RETURNED);
-        if (siege.reconcileReturn(id, completedReturns.getOrDefault(id, 0), returned)) {
-            if (!siege.pendingReturns().contains(id)) completedReturns.put(id, returned);
-            setDirty();
-        }
+        if (siege.reconcileReturn(id, returned)) setDirty();
     }
 
     boolean awaitingEnemies() {
@@ -149,7 +156,7 @@ public final class SiegeData extends SavedData {
         var expeditions = siege.expeditions();
         var v = siege.view().orElseThrow();
         siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
-                v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards(), v.assets()), siege.battleId(), siege.history(), siege.pendingReturns());
+                v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards(), v.assets()), siege.battleId(), siege.history(), siege.pendingReturns(), siege.returnDefeats());
         siege.restoreExpeditions(expeditions);
         awaitingEnemies = false;
         setDirty();
@@ -236,6 +243,23 @@ public final class SiegeData extends SavedData {
         return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups);
     }
 
+    private static void writeBattle(CompoundTag tag, Siege.View view) {
+        tag.putLong("center", pos(view.center()).asLong());
+        tag.put("defenders", writeIds(view.defenders()));
+        tag.put("fallen", writeIds(view.fallen()));
+        tag.putInt("wave", view.wave().number());
+        tag.putInt("participants", view.wave().participants());
+        var groups = new ListTag();
+        for (var group : view.wave().groups()) {
+            var saved = new CompoundTag();
+            saved.putString("enemy", group.enemy().name());
+            saved.putInt("count", group.count());
+            saved.putString("direction", group.direction().name());
+            groups.add(saved);
+        }
+        tag.put("groups", groups);
+    }
+
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         if (!readable()) return unsupported.copy();
@@ -257,22 +281,25 @@ public final class SiegeData extends SavedData {
             tag.put("miningEntrances", entries);
         }
         tag.put("returns", writeIds(siege.pendingReturns()));
-        var completed = new ListTag();
-        completedReturns.forEach((id, defeat) -> {
+        var records = new ListTag();
+        siege.returnDefeats().forEach((id, defeat) -> {
             var entry = new CompoundTag();
             entry.putUUID("player", id);
             entry.putInt("defeat", defeat);
-            completed.add(entry);
+            records.add(entry);
         });
-        tag.put("completedReturns", completed);
+        tag.put("returnDefeats", records);
         tag.putInt("defeats", siege.history().defeats());
         tag.putInt("bestClearedWave", siege.history().bestClearedWave());
+        siege.lastDefeat().ifPresent(view -> {
+            var defeat = new CompoundTag();
+            writeBattle(defeat, view);
+            tag.put("lastDefeat", defeat);
+        });
         siege.view().ifPresent(view -> {
-            tag.putLong("center", pos(view.center()).asLong());
+            writeBattle(tag, view);
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
-            tag.put("defenders", writeIds(view.defenders()));
-            tag.put("fallen", writeIds(view.fallen()));
             tag.put("enemies", writeIds(view.enemies()));
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {
@@ -281,17 +308,6 @@ public final class SiegeData extends SavedData {
             tag.put("hits", hits);
             writeRewards(tag, view.rewards());
             writeAssets(tag, view.assets());
-            tag.putInt("wave", view.wave().number());
-            tag.putInt("participants", view.wave().participants());
-            var groups = new ListTag();
-            for (var group : view.wave().groups()) {
-                var saved = new CompoundTag();
-                saved.putString("enemy", group.enemy().name());
-                saved.putInt("count", group.count());
-                saved.putString("direction", group.direction().name());
-                groups.add(saved);
-            }
-            tag.put("groups", groups);
             tag.putInt("ticks", view.ticksLeft());
             tag.putInt("deployed", view.deployed());
         });
