@@ -88,6 +88,7 @@ public final class SiegePlayers {
                 view -> announce(player, view));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(),
+                () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
                 notice -> {
                     if (notice.announcement() && notice.view().stage() != Siege.Stage.BATTLE) {
                         WaitingMode.apply(player, SiegeData.get(player.server).siege());

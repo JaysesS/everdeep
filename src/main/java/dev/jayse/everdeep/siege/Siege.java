@@ -166,13 +166,20 @@ public final class Siege {
                 && (current == null || current.stage == Stage.PREPARATION && current.ticksLeft > 0);
     }
 
+    public boolean mustLeaveMine(Dimension dimension, boolean alive) {
+        return alive && dimension == Dimension.MINING && !canStayInMine(expeditions.generation());
+    }
+
     public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
                              Function<Cell, ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
         if (paused || pendingReturns.contains(id)) return false;
+        var generation = expeditions;
+        var phase = current == null ? null : current.stage;
         var gate = expeditions.entrances().getOrDefault(id, shared);
         var target = ReturnPoint.choose(null, gate, p -> inspect.apply(p).possible(), () -> fallback.apply(gate));
-        if (target == null || !inspect.apply(target).ready() || !teleport.test(target)) return false;
-        expeditions.forgetEntrance(id);
+        if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
+                || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
+        generation.forgetEntrance(id);
         return true;
     }
 
@@ -196,8 +203,13 @@ public final class Siege {
     public Expeditions.Result useGate(UUID id, Dimension from, Cell gate, Expeditions.Travel travel) {
         var generation = expeditions;
         var phase = current == null ? null : current.stage;
-        return generation.use(id, from, gate, travel, () -> !paused && generation == expeditions && !pendingReturns.contains(id)
-                && canStayInMine(generation.generation()) && phase == (current == null ? null : current.stage));
+        return generation.use(id, from, gate, travel, () -> travelStillValid(id, generation, phase)
+                && canStayInMine(generation.generation()));
+    }
+
+    private boolean travelStillValid(UUID id, Expeditions generation, Stage phase) {
+        return !paused && !pendingReturns.contains(id) && generation == expeditions
+                && phase == (current == null ? null : current.stage);
     }
 
     public Set<UUID> pendingReturns() {

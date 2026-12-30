@@ -98,22 +98,26 @@ public final class MiningWorlds {
         return player.getPersistentData().getBoolean(RETURN);
     }
 
+    static void returnIfNeeded(ServerPlayer player, SiegeData data) {
+        if (player.isRemoved() || !player.isAlive() || player.wonGame) return;
+        if (!awaitingReturn(player) && !data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), player.isAlive())) return;
+        var world = player.server.overworld();
+        var gateOrigin = returnOrigin(player.getPersistentData(), SiegeData.cell(world.getSharedSpawnPos()));
+        if (data.siege().leaveMine(player.getUUID(), gateOrigin,
+                point -> SafeTravel.inspect(player, point),
+                gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)).point(),
+                point -> SafeTravel.move(player, point))) {
+            returned(player);
+            data.setDirty();
+        }
+    }
+
     static void pending(MinecraftServer server, SiegeData data) {
         var siege = data.siege();
         boolean changing = siege.expeditions().changing();
         var mine = server.getLevel(WORLD);
         for (var player : server.getPlayerList().getPlayers()) {
-            if (!awaitingReturn(player) && !(changing && player.level() == mine)) continue;
-            if (player.isRemoved() || !player.isAlive() || player.wonGame) continue;
-            var world = server.overworld();
-            var gateOrigin = returnOrigin(player.getPersistentData(), SiegeData.cell(world.getSharedSpawnPos()));
-            if (siege.leaveMine(player.getUUID(), gateOrigin,
-                    point -> SafeTravel.inspect(player, point),
-                    gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)).point(),
-                    point -> SafeTravel.move(player, point))) {
-                returned(player);
-                data.setDirty();
-            }
+            returnIfNeeded(player, data);
         }
         if (mine == null) return;
         if (!changing) {

@@ -1,11 +1,14 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,6 +33,7 @@ class ExpeditionTest {
         ReturnPoint backup;
         boolean buried;
         Runnable duringInspection = () -> {};
+        final List<Participant.Notice> notices = new ArrayList<>();
 
         Miner(int number, Cell entry) {
             id = new UUID(1, number);
@@ -62,6 +66,14 @@ class ExpeditionTest {
 
         Expeditions.Result activate(Cell gate) {
             return siege.useGate(id, position.dimension(), gate, this);
+        }
+
+        Participant online() {
+            return Participant.online(id, position.dimension(), true, false, false, this::returnToEntry, notices::add);
+        }
+
+        boolean returnToEntry() {
+            return siege.leaveMine(id, new Cell(0, 64, 0), this::inspect, gate -> backup, this::move);
         }
 
         void setSpawnHere() {
@@ -173,16 +185,148 @@ class ExpeditionTest {
         assertEquals(miner.backup, miner.position);
     }
 
-    @Test
-    void duringPreparationReturnUsesTheNearestSafeSpaceAndCannotReopenDuringBattle() {
-        var miner = new Miner(1, firstGate);
-        var defender = new Participant(miner.id, OVERWORLD, true, false, notice -> {});
+    private void startPreparation(List<Participant> team) {
         var target = new Siege.Target(new Cell(0, 70, 0), new Cell(0, 69, 0));
         var site = new Siege.Site() {
             @Override public boolean freeAndSupported(Cell part) { return true; }
             @Override public boolean install(List<Cell> parts) { return true; }
         };
-        siege.placeCore(target, OVERWORLD, true, target, site, List.of(defender));
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, site, team));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void startReturnsBothMinersWithTheirLootWithoutExtendingPreparation(boolean ready) {
+        var first = new Miner(1, firstGate);
+        var second = new Miner(2, secondGate);
+        startPreparation(List.of(first.online(), second.online()));
+        assertEquals(Expeditions.Result.ENTERED, first.activate(firstGate));
+        assertEquals(Expeditions.Result.ENTERED, second.activate(secondGate));
+        first.carried.put("hand", mine.remove(ore));
+        second.blocked = Set.of(secondGate);
+        var miners = List.of(first.online(), second.online());
+        var preparation = siege.view().orElseThrow();
+        if (ready) {
+            assertTrue(siege.ready(first.id, siege.battleId(), true, miners));
+            assertEquals(MINING, first.position.dimension());
+            assertTrue(siege.ready(second.id, siege.battleId(), true, miners));
+        } else {
+            assertTrue(siege.advance(preparation.ticksLeft(), miners));
+        }
+        var battle = first.notices.getLast().view();
+        assertEquals(Siege.Stage.BATTLE, battle.stage());
+        assertEquals(0, battle.ticksLeft());
+        assertEquals(preparation.wave(), battle.wave());
+        assertEquals(battle, second.notices.getLast().view());
+        assertEquals(new ReturnPoint(OVERWORLD, firstGate), first.position);
+        assertEquals(new ReturnPoint(OVERWORLD, new Cell(79, 67, 5)), second.position);
+        assertEquals(Map.of("head", "helmet", "bag", "coal", "hand", "iron"), first.carried);
+        assertEquals(Map.of("head", "helmet", "bag", "coal"), second.carried);
+        assertTrue(siege.expeditions().entrances().isEmpty());
+        assertEquals(Expeditions.Result.CLOSED, first.activate(firstGate));
+    }
+
+    @Test
+    void loadingTheExitStopsMiningButNotTheBattleAndResumeRetriesTheTransfer() {
+        var miner = new Miner(1, firstGate);
+        startPreparation(List.of(miner.online()));
+        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
+        miner.loaded = false;
+        var online = List.of(miner.online());
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), online));
+        var battle = miner.notices.getLast().view();
+        assertEquals(Siege.Stage.BATTLE, battle.stage());
+        assertTrue(siege.mustLeaveMine(miner.position.dimension(), true));
+        assertFalse(siege.mustLeaveMine(MINING, false));
+        assertFalse(siege.mustLeaveMine(OVERWORLD, true));
+        assertEquals(firstGate, siege.expeditions().entrances().get(miner.id));
+        assertEquals(Expeditions.Result.CLOSED, miner.activate(exit));
+        assertTrue(siege.disconnected(miner.online(), List.of()));
+        miner.loaded = true;
+        siege.onJoin(miner.online());
+        assertTrue(miner.notices.getLast().paused());
+        assertEquals(MINING, miner.position.dimension());
+        assertTrue(siege.resume(miner.id, siege.battleId(), online));
+        assertEquals(new ReturnPoint(OVERWORLD, firstGate), miner.position);
+        assertEquals(battle, miner.notices.getLast().view());
+        assertFalse(siege.mustLeaveMine(miner.position.dimension(), true));
+    }
+
+    @Test
+    void returnInterruptedByPauseKeepsTheEntryAndRepeatsOnlyOnResume() {
+        var miner = new Miner(1, firstGate);
+        startPreparation(List.of(miner.online()));
+        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
+        var team = List.of(miner.online());
+        miner.duringInspection = () -> siege.pauseIfNeeded(List.of());
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        assertTrue(siege.paused());
+        assertEquals(MINING, miner.position.dimension());
+        assertEquals(firstGate, siege.expeditions().entrances().get(miner.id));
+        miner.duringInspection = () -> {};
+        assertTrue(siege.resume(miner.id, siege.battleId(), team));
+        assertEquals(new ReturnPoint(OVERWORLD, firstGate), miner.position);
+        assertTrue(siege.expeditions().entrances().isEmpty());
+    }
+
+    @Test
+    void lateEntryDoesNotSendTheMinerBackDownOnceTheFightHasStarted() {
+        var miner = new Miner(1, firstGate);
+        var team = List.of(miner.online());
+        startPreparation(team);
+        miner.duringInspection = () -> siege.advance(siege.view().orElseThrow().ticksLeft(), team);
+        assertEquals(Expeditions.Result.CLOSED, miner.activate(firstGate));
+        assertEquals(Siege.Stage.BATTLE, siege.view().orElseThrow().stage());
+        assertEquals(new ReturnPoint(OVERWORLD, firstGate), miner.position);
+        assertTrue(siege.expeditions().entrances().isEmpty());
+    }
+
+    @Test
+    void victoryWhileCheckingTheLandingCancelsTheBattleTransfer() {
+        var miner = new Miner(1, firstGate);
+        startPreparation(List.of(miner.online()));
+        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
+        miner.loaded = false;
+        var team = List.of(miner.online());
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        var enemies = new ArrayList<UUID>();
+        siege.deploy(group -> {
+            enemies.add(new UUID(2, enemies.size()));
+            return enemies.getLast();
+        });
+        for (var enemy : enemies) assertTrue(siege.enemyDied(enemy, team));
+        miner.loaded = true;
+        miner.duringInspection = () -> {
+            miner.duringInspection = () -> {};
+            assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        };
+        assertFalse(miner.returnToEntry());
+        assertEquals(MINING, miner.position.dimension());
+        assertEquals(firstGate, siege.expeditions().entrances().get(miner.id));
+        assertTrue(siege.mustLeaveMine(miner.position.dimension(), true));
+        assertTrue(miner.returnToEntry());
+        assertEquals(new ReturnPoint(OVERWORLD, firstGate), miner.position);
+        assertEquals(Expeditions.Result.CLOSED, miner.activate(firstGate));
+    }
+
+    @Test
+    void transferRechecksTheGenerationAfterInspectingTheDestination() {
+        var miner = new Miner(1, firstGate);
+        startPreparation(List.of(miner.online()));
+        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
+        var original = miner.position;
+        var next = new Expeditions(1, 1, exit, Map.of(miner.id, secondGate));
+        miner.duringInspection = () -> siege.restoreExpeditions(next);
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(miner.online())));
+        assertEquals(original, miner.position);
+        assertEquals(secondGate, siege.expeditions().entrances().get(miner.id));
+    }
+
+    @Test
+    void duringPreparationReturnUsesTheNearestSafeSpaceAndCannotReopenDuringBattle() {
+        var miner = new Miner(1, firstGate);
+        var defender = new Participant(miner.id, OVERWORLD, true, false, notice -> {});
+        startPreparation(List.of(defender));
         assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
         miner.blocked = Set.of(firstGate);
         assertEquals(Expeditions.Result.RETURNED, miner.activate(exit));

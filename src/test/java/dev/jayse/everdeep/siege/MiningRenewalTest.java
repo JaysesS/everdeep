@@ -154,13 +154,20 @@ class MiningRenewalTest {
     @Test
     void voteCanFinishButPreparationWaitsForTheNewMine() {
         win();
+        assertEquals(Expeditions.Result.CLOSED, siege.useGate(one, Siege.Dimension.OVERWORLD, entrance,
+                org.mockito.Mockito.mock(Expeditions.Travel.class)));
         siege.advanceVote(1200, players, n -> 0);
         var preparing = siege.view().orElseThrow();
         assertEquals(Siege.Stage.PREPARATION, preparing.stage());
+        assertFalse(siege.ready(one, siege.battleId(), true, players));
+        assertFalse(siege.ready(two, siege.battleId(), true, players));
         assertFalse(siege.advance(preparing.ticksLeft(), players));
         assertEquals(preparing, siege.view().orElseThrow());
         assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
-        assertTrue(siege.advance(preparing.ticksLeft(), players));
+        checkBothEntrances(1);
+        assertFalse(siege.advance(1, players));
+        assertEquals(preparing.ticksLeft() - 1, siege.view().orElseThrow().ticksLeft());
+        assertTrue(siege.advance(preparing.ticksLeft() - 1, players));
     }
 
     @Test
