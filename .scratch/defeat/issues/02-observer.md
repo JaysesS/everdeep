@@ -37,8 +37,14 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 
 Прошли `./gradlew -q test --tests '*SiegeSaveTest.previousRemainder*' --tests '*ObserverTest.restartingTheSame*' --tests '*ObserverTest.aCave*' --tests '*ObserverTest.aLoadingSurface*' --tests '*SiegeSaveTest.defeatRestores*' --tests '*SiegeSaveTest.playerSaved*' --tests '*ObserverItemsTest'` (9), смежная команда предыдущей проверки (180), `./gradlew -q build` (228). Повторная проверка JAR подтвердила метаданные, точку входа, mixin, 15 JSON и по 67 ключей. Игра не запускалась.
 
+После замечаний к baa1ea8 воспроизвели открытие выбора без возврата и статус возвращения вместо наблюдения. Возврат после отката получил отдельную метку в записях мира и игрока. Приоритет у гибели, уже зафиксированной в текущем бою. Тест проводит две волны через голосование и обновление шахты. Проверены старые данные персонажа до и после первого возврата, повторное чтение незавершённого восстановления, новая гибель под прежним номером и отсутствие досрочного переноса.
+
+Прошли `./gradlew -q test --tests '*SiegeSaveTest.previousRemainder*' --tests '*ObserverTest.restartingTheSame*' --tests '*ObserverTest.aCave*' --tests '*ObserverTest.aLoadingSurface*' --tests '*SiegeSaveTest.defeatRestores*' --tests '*SiegeSaveTest.playerSaved*' --tests '*ObserverItemsTest'` (11), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest'` (182) и `./gradlew -q build` (230). Проверены JAR 0.1.0, точка входа, метаданные, mixin, 15 JSON и по 67 ключей. Игровая проверка остаётся для 00.27–00.28.
+
 ## Comments
 
 Приёмка c9faad5 выявила риск потери предмета при отключении сразу после возврата. Проверить выдачу с курсора в инвентарь, переполнение и повторный вход.
 
 Повторная приёмка 02624e4. Проверить выдачу остатка при двух разных снимках, вход после отката к подготовке и поверхность у общей точки. Зависимые 04.04, 07.03, 11.02, 00.17 ждут исправления.
+
+Приёмка baa1ea8. После отката подготовки отметка возврата может совпасть с номером повторного боя. Старая запись о предыдущей гибели может разрешить досрочный перенос вопреки более новой гибели в мире. Проверить обе очередности, включая реальную смену волн. Зависимые задачи по-прежнему отложены.

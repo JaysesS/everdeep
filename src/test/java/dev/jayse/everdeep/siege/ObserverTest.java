@@ -87,7 +87,7 @@ class ObserverTest {
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), online));
         assertTrue(siege.defenderDied(ally));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
-        assertFalse(siege.reconcileRevival(first, new Siege.Observation(Siege.FIRST_BATTLE, 0, 0)));
+        assertFalse(siege.reconcileRevival(first, new Siege.Observation(Siege.FIRST_BATTLE, 0, Siege.Revival.NONE)));
         assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
         assertTrue(siege.lastDefeat().orElseThrow().revivals().isEmpty());
     }
@@ -131,9 +131,10 @@ class ObserverTest {
         fall();
         var restored = new Siege(preparation);
         assertTrue(restored.advance(40, List.of(ally)));
-        assertTrue(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, 0)));
+        assertTrue(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, Siege.Revival.NONE)));
         restored.onJoin(builder);
         assertEquals(RETURNING, left.getLast().view().admission(first));
+        var rollback = left.getLast().view().revivals().get(first);
         assertTrue(restored.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false),
                 origin -> fail(), p -> true));
         restored.onJoin(builder);
@@ -142,7 +143,7 @@ class ObserverTest {
         assertTrue(restored.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, restored.finishBattle(team));
         assertTrue(restored.vote(3, second, WaveRewards.Bonus.HEART, team, n -> fail()));
-        assertFalse(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, siege.battleId())));
+        assertFalse(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, rollback)));
         assertEquals(PREPARING, restored.view().orElseThrow().admission(first));
     }
 

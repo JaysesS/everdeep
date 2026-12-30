@@ -38,6 +38,7 @@ public final class SiegeData extends SavedData {
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
+    private static final String ROLLBACK = "everdeep_recovered_after_rollback";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
@@ -138,26 +139,27 @@ public final class SiegeData extends SavedData {
         return data;
     }
 
-    private static Map<UUID, Long> readRevivals(CompoundTag tag) {
-        var pending = new HashMap<UUID, Long>();
+    private static Map<UUID, Siege.Revival> readRevivals(CompoundTag tag) {
+        var pending = new HashMap<UUID, Siege.Revival>();
         for (var item : tag.getList("revivals", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
-            pending.put(entry.getUUID("player"), entry.getLong("battle"));
+            pending.put(entry.getUUID("player"), new Siege.Revival(entry.getLong("battle"), entry.getBoolean("rollback")));
         }
         return pending;
     }
 
     void recordObserver(CompoundTag player) {
-        saveObservation(player, siege.battleId(), Siege.NO_BATTLE);
+        saveObservation(player, siege.battleId(), Siege.Revival.NONE);
     }
 
-    void recordRevival(long battle, CompoundTag player) {
-        saveObservation(player, battle, battle);
+    void recordRevival(Siege.Revival revival, CompoundTag player) {
+        saveObservation(player, revival.battle(), revival);
     }
 
-    private void saveObservation(CompoundTag player, long battle, long revived) {
+    private void saveObservation(CompoundTag player, long battle, Siege.Revival revived) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        saved.putLong(REVIVED, revived);
+        saved.putLong(REVIVED, revived.battle());
+        saved.putBoolean(ROLLBACK, revived.rollback());
         saved.putLong(OBSERVED, battle);
         saved.putInt(OBSERVED_DEFEATS, siege.history().defeats());
         player.put(Player.PERSISTED_NBT_TAG, saved);
@@ -171,6 +173,7 @@ public final class SiegeData extends SavedData {
         saved.remove(OBSERVED);
         saved.remove(OBSERVED_DEFEATS);
         saved.remove(REVIVED);
+        saved.remove(ROLLBACK);
         ObserverItems.discard(saved);
         if (observation.fallen()) respawn.run();
     }
@@ -180,7 +183,8 @@ public final class SiegeData extends SavedData {
     }
 
     private static Siege.Observation observation(CompoundTag saved) {
-        return new Siege.Observation(saved.getLong(OBSERVED), saved.getInt(OBSERVED_DEFEATS), saved.getLong(REVIVED));
+        var revived = new Siege.Revival(saved.getLong(REVIVED), saved.getBoolean(ROLLBACK));
+        return new Siege.Observation(saved.getLong(OBSERVED), saved.getInt(OBSERVED_DEFEATS), revived);
     }
 
     void reconcileRevival(UUID id, CompoundTag player) {
@@ -370,10 +374,11 @@ public final class SiegeData extends SavedData {
         siege.view().ifPresent(view -> {
             writeBattle(tag, view);
             var revivals = new ListTag();
-            view.revivals().forEach((id, battle) -> {
+            view.revivals().forEach((id, revival) -> {
                 var entry = new CompoundTag();
                 entry.putUUID("player", id);
-                entry.putLong("battle", battle);
+                entry.putLong("battle", revival.battle());
+                entry.putBoolean("rollback", revival.rollback());
                 revivals.add(entry);
             });
             tag.put("revivals", revivals);

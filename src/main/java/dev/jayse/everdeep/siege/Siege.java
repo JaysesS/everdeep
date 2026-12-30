@@ -32,9 +32,17 @@ public final class Siege {
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
     public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
     public record History(int defeats, int bestClearedWave) {}
-    public record Observation(long fell, int defeats, long revived) {
+    public record Revival(long battle, boolean rollback) {
+        public static final Revival NONE = new Revival(NO_BATTLE, false);
+
+        boolean covers(Revival pending) {
+            return battle >= pending.battle && (!rollback || pending.rollback);
+        }
+    }
+
+    public record Observation(long fell, int defeats, Revival revived) {
         public boolean fallen() {
-            return fell > revived;
+            return fell > revived.battle;
         }
 
         public boolean lost(History history) {
@@ -42,14 +50,14 @@ public final class Siege {
         }
 
         public boolean canClaimItems(History history) {
-            return revived != NO_BATTLE && !fallen() && defeats == history.defeats;
+            return revived.battle != NO_BATTLE && !fallen() && defeats == history.defeats;
         }
     }
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
                        Set<UUID> defenders, Set<UUID> fallen, int deployed,
-                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets, Map<UUID, Long> revivals) {
+                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets, Map<UUID, Revival> revivals) {
         public View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders,
                     Set<UUID> fallen, int deployed, Map<UUID, Long> hits, WaveRewards rewards, BaseAssets assets) {
             this(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, hits, rewards, assets, Map.of());
@@ -90,7 +98,7 @@ public final class Siege {
             return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits, rewards, assets, revivals);
         }
 
-        private View withRevivals(Map<UUID, Long> pending) {
+        private View withRevivals(Map<UUID, Revival> pending) {
             return new View(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
                     rewards, assets, pending);
         }
@@ -685,7 +693,7 @@ public final class Siege {
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
         var revivals = new HashMap<>(current.revivals);
-        current.fallen.forEach(id -> revivals.put(id, battleId));
+        current.fallen.forEach(id -> revivals.put(id, new Revival(battleId, false)));
         expeditions.closeAfter(battleId++);
         current = new View(current.center, current.health, current.wave, 0, Stage.RETURNING, current.defenders,
                 Set.of(), current.deployed, Map.of(), current.rewards, current.assets, revivals);
@@ -695,17 +703,17 @@ public final class Siege {
 
     public boolean reconcileRevival(UUID id, Observation player) {
         if (current == null || current.defeatPending()) return false;
+        if (current.stage == Stage.BATTLE && current.fallen.contains(id)) return false;
         var pending = new HashMap<>(current.revivals);
         if (player.fallen() && player.defeats == history.defeats) {
-            if (current.stage == Stage.BATTLE && player.fell == battleId && current.defenders.contains(id)) {
-                if (!current.livingDefender(id)) return false;
+            if (current.stage == Stage.BATTLE && player.fell == battleId && current.livingDefender(id)) {
                 markFallen(id);
                 if (current.defeatPending()) paused = false;
                 return true;
             }
-            pending.merge(id, player.fell, Math::max);
+            pending.putIfAbsent(id, new Revival(player.fell, player.fell >= battleId));
         }
-        if (pending.getOrDefault(id, NO_BATTLE) <= player.revived) pending.remove(id);
+        if (pending.containsKey(id) && player.revived.covers(pending.get(id))) pending.remove(id);
         if (pending.equals(current.revivals)) return false;
         current = current.withRevivals(pending);
         return true;

@@ -23,11 +23,16 @@ class MiningRecoveryTest {
     private final UUID two = new UUID(2, 7);
     private final Cell entrance = new Cell(15, 70, -90);
     private final Cell gate = new Cell(0, 85, 0);
-    private final MiningPortals.Platform platform = new MiningPortals.Platform(gate, new MiningPortals.Site() {
-        public boolean inside(Cell pos) { return true; }
-        public boolean matches(Cell pos, MiningPortals.Part part) { return true; }
-        public boolean place(Cell pos, MiningPortals.Part part) { return fail(); }
-    });
+    private final MiningPortals.Platform platform = readyPlatform(gate);
+
+    static MiningPortals.Platform readyPlatform(Cell gate) {
+        return new MiningPortals.Platform(gate, new MiningPortals.Site() {
+            public boolean inside(Cell pos) { return true; }
+            public boolean matches(Cell pos, MiningPortals.Part part) { return true; }
+            public boolean place(Cell pos, MiningPortals.Part part) { return fail(); }
+        });
+    }
+
     private final List<Participant.Notice> left = new ArrayList<>();
     private final List<Participant.Notice> right = new ArrayList<>();
     private final List<Participant> online = List.of(
