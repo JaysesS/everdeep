@@ -208,4 +208,20 @@ class SiegeSaveTest {
         assertEquals(2, restored.view().orElseThrow().assets().coins());
         assertTrue(restored.repairOffer(DEFENDER).isEmpty());
     }
+
+    @Test
+    void discoveringOlderEnemiesDoesNotLoseAnAlreadyOpenedRepair() {
+        var data = SiegeData.load(battle(2), null);
+        var member = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
+        var center = data.siege().view().orElseThrow().center();
+        var token = new UUID(3, 4);
+        data.siege().offerRepair(member, center, token, false).orElseThrow();
+        data.restoreEnemies(Map.of(Siege.Dimension.NETHER, Set.of(ENEMY)), List.of(member));
+        var spent = new ArrayList<CoreRepair.Payment>();
+        assertEquals(CoreRepair.Result.REPAIRED, data.siege().repair(DEFENDER, token,
+                CoreRepair.Payment.IRON, spent::add, List.of(member)));
+        assertEquals(List.of(CoreRepair.Payment.IRON), spent);
+        assertEquals(1000, data.siege().view().orElseThrow().health());
+        assertEquals(Set.of(ENEMY), data.siege().view().orElseThrow().enemies());
+    }
 }

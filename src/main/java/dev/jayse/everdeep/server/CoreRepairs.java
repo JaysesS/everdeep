@@ -28,7 +28,7 @@ public final class CoreRepairs {
         }
         var siege = data.siege();
         var id = player.getUUID();
-        if (data.repairs.requests.containsKey(id) || MiningWorlds.awaitingReturn(player)) return;
+        if (siege.repairOffer(id).isPresent() || MiningWorlds.awaitingReturn(player)) return;
         // Research unlocks the higher combat rate in 13.07.
         var offer = siege.offerRepair(SiegePlayers.member(player), SiegeData.cell(part), UUID.randomUUID(), false);
         if (offer.isEmpty()) {
@@ -36,8 +36,7 @@ public final class CoreRepairs {
             return;
         }
         var view = siege.view().orElseThrow();
-        PacketDistributor.sendToPlayer(player, new RepairPackets.Menu(offer.get().token(),
-                view.health(), view.maxHealth(), view.assets().coins(), offer.get().efficiency(), RepairPackets.Mode.OPEN));
+        PacketDistributor.sendToPlayer(player, RepairPackets.Menu.from(offer.get(), view, RepairPackets.Mode.OPEN));
     }
 
     static void refresh(ServerPlayer player, Siege.View view) {

@@ -71,7 +71,7 @@ class CoreRepairTest {
     }
 
     @Test
-    void aRefusedOrReplayedOrderCannotSpendTheOtherBudget() {
+    void aRefusedOrReplayedOrderCannotSpendMaterialsOrCoins() {
         var siege = damaged(400, 9, Siege.Stage.PREPARATION);
         assertTrue(siege.offerRepair(first, new Cell(-3, 65, 10), token, false).isEmpty());
         siege.offerRepair(first, core, token, false).orElseThrow();
@@ -136,5 +136,19 @@ class CoreRepairTest {
             assertEquals(view, left.getLast().view());
             assertEquals(left.getLast(), right.getLast());
         }
+    }
+
+    @Test
+    void holdingUseAcrossTwoCorePartsCannotReplaceAnOutstandingConfirmation() {
+        var siege = damaged(400, 10, Siege.Stage.PREPARATION);
+        var opened = siege.offerRepair(first, core, token, false).orElseThrow();
+        siege.offerRepair(first, corner, otherToken, false);
+        assertEquals(opened, siege.repairOffer(first.id()).orElseThrow());
+        var spent = new ArrayList<Payment>();
+        assertEquals(Result.REPAIRED, siege.repair(first.id(), token, Payment.IRON, spent::add, online));
+        assertEquals(Result.CLOSED, siege.repair(first.id(), otherToken, Payment.IRON, spent::add, online));
+        assertEquals(List.of(Payment.IRON), spent);
+        assertEquals(500, siege.view().orElseThrow().health());
+        assertEquals(otherToken, siege.offerRepair(first, corner, otherToken, false).orElseThrow().token());
     }
 }

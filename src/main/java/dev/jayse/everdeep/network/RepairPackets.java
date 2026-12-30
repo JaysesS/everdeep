@@ -20,8 +20,11 @@ public final class RepairPackets {
             implements CustomPacketPayload {
         public static Menu refresh(CoreRepair.Offer offer, Siege.View view) {
             boolean closed = offer.stage() != view.stage() || view.defeatPending();
-            return new Menu(offer.token(), view.health(), view.maxHealth(), view.assets().coins(), offer.efficiency(),
-                    closed ? Mode.CLOSE : Mode.UPDATE);
+            return from(offer, view, closed ? Mode.CLOSE : Mode.UPDATE);
+        }
+
+        public static Menu from(CoreRepair.Offer offer, Siege.View view, Mode mode) {
+            return new Menu(offer.token(), view.health(), view.maxHealth(), view.assets().coins(), offer.efficiency(), mode);
         }
 
         private static final Type<Menu> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("everdeep", "repair_menu"));

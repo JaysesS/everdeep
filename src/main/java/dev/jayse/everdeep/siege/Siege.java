@@ -261,6 +261,10 @@ public final class Siege {
 
     public Optional<Offer> offerRepair(Participant player, Cell part, UUID token, boolean fieldRepair) {
         if (!canRepair(player, part)) return Optional.empty();
+        var pending = repairs.get(player.id());
+        if (pending != null && pending.battle() == battleId && pending.stage() == current.stage) {
+            return Optional.of(pending);
+        }
         int efficiency = current.stage == Stage.PREPARATION ? 100 : fieldRepair ? 75 : 50;
         var offer = new Offer(token, part, battleId, current.stage, efficiency);
         repairs.put(player.id(), offer);
@@ -351,6 +355,12 @@ public final class Siege {
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets);
         if (start || remaining % 20 == 0) online.forEach(member -> member.send(current, start));
         return start;
+    }
+
+    public void restoreEnemies(Set<UUID> enemies) {
+        var hits = new HashMap<UUID, Long>();
+        for (var enemy : enemies) hits.put(enemy, CoreAttack.NEVER_HIT);
+        current = current.combat(current.health, current.fallen, current.deployed, hits);
     }
 
     public boolean deploy(Function<Wave.Group, UUID> spawnOne) {

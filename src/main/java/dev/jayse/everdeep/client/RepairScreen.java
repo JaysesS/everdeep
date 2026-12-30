@@ -15,6 +15,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class RepairScreen extends Screen {
     private Menu menu;
+    private boolean submitted;
 
     private RepairScreen(Menu menu) {
         super(Component.translatable("everdeep.repair.title"));
@@ -30,16 +31,25 @@ public final class RepairScreen extends Screen {
             }
             return;
         }
-        if (client.player != null && client.player.isAlive()
-                && (client.screen == null || client.screen instanceof RepairScreen)) {
+        if (client.screen instanceof RepairScreen current && current.menu.token().equals(menu.token())) return;
+        if (client.player != null && client.player.isAlive() && client.screen == null) {
             client.setScreen(new RepairScreen(menu));
+        }
+        if (!(client.screen instanceof RepairScreen current && current.menu.token().equals(menu.token()))) {
+            cancel(menu);
+        }
+    }
+
+    private static void cancel(Menu menu) {
+        if (Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(new Pay(menu.token(), Pay.CANCEL));
         }
     }
 
     @Override
-    public void onClose() {
-        PacketDistributor.sendToServer(new Pay(menu.token(), Pay.CANCEL));
-        super.onClose();
+    public void removed() {
+        if (!submitted) cancel(menu);
+        super.removed();
     }
 
     @Override
@@ -48,6 +58,7 @@ public final class RepairScreen extends Screen {
             var label = Component.translatable("everdeep.repair." + payment.name().toLowerCase(Locale.ROOT),
                     payment.restores(menu.efficiency()), CoreRepair.PRICE);
             addRenderableWidget(Button.builder(label, button -> {
+                submitted = true;
                 PacketDistributor.sendToServer(new Pay(menu.token(), payment.ordinal()));
                 minecraft.setScreen(null);
             }).bounds(width / 2 - 110, height / 2 - 28 + 24 * payment.ordinal(), 220, 20).build());

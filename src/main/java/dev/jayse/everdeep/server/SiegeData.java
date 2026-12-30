@@ -154,11 +154,7 @@ public final class SiegeData extends SavedData {
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
         var enemies = new HashSet<UUID>();
         loaded.values().forEach(enemies::addAll);
-        var expeditions = siege.expeditions();
-        var v = siege.view().orElseThrow();
-        siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
-                v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards(), v.assets()), siege.battleId(), siege.history(), siege.pendingReturns(), siege.returnDefeats());
-        siege.restoreExpeditions(expeditions);
+        siege.restoreEnemies(enemies);
         awaitingEnemies = false;
         setDirty();
         online.forEach(siege::onJoin);
