@@ -43,7 +43,8 @@ public final class SiegePlayers {
     private static Participant member(ServerPlayer player) {
         var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view), true),
                 view -> announce(player, view));
-        return new Participant(player.getUUID(), dimension(player.level()), player.isAlive(), player.isSpectator(),
+        return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
+                player.wonGame, player.isSpectator(),
                 notice -> {
                     display.accept(notice);
                     RewardPackets.update(player, notice.view(), notice.announcement());
@@ -73,7 +74,6 @@ public final class SiegePlayers {
     }
 
     private static void applyHearts(ServerPlayer player, Player source, Siege.View view) {
-        if (view.stage() != Siege.Stage.PREPARATION && !view.defenders().contains(player.getUUID())) return;
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
         var original = source.getAttribute(Attributes.MAX_HEALTH);
         if (attribute == null || original == null) return;
@@ -81,7 +81,7 @@ public final class SiegePlayers {
         double was = previous == null ? 0 : previous.amount();
         var equipped = attribute.getModifier(HEARTS);
         double currentExtra = equipped == null ? 0 : equipped.amount();
-        view.rewards().applyHearts(source.getHealth(), was, currentExtra, player.isAlive()).ifPresent(next -> {
+        view.applyHearts(player.getUUID(), source.getHealth(), was, currentExtra, player.isAlive()).ifPresent(next -> {
             if (next.extra() == 0) attribute.removeModifier(HEARTS);
             else attribute.addOrReplacePermanentModifier(
                     new AttributeModifier(HEARTS, next.extra(), AttributeModifier.Operation.ADD_VALUE));

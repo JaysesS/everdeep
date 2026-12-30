@@ -22,8 +22,8 @@ class RewardHealthTest {
 
     @Test
     void aHeartAwardedDuringCreditsPreservesTheWoundOnReturn() {
-        var absent = rewards.applyHearts(19, 0, 0, false).orElse(new WaveRewards.Health(19, 0));
-        var returned = rewards.applyHearts(absent.health(), absent.extra(), 0, true).orElseThrow();
+        assertTrue(rewards.applyHearts(19, 0, 0, false).isEmpty());
+        var returned = rewards.applyHearts(19, 0, 0, true).orElseThrow();
         assertEquals(19 + rewards.extraHealth(), returned.health());
         assertEquals(rewards.extraHealth(), returned.extra());
         assertTrue(rewards.applyHearts(0, 0, 0, false).isEmpty());

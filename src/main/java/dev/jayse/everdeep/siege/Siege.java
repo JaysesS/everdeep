@@ -27,6 +27,12 @@ public final class Siege {
             enemies = Set.copyOf(enemies);
         }
 
+        public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
+                                                        double equippedExtra, boolean entityAlive) {
+            if (stage != Stage.PREPARATION && !defenders.contains(id)) return Optional.empty();
+            return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive);
+        }
+
         public double maxHealth() {
             return CORE_HEALTH + rewards.count(WaveRewards.Bonus.CORE) * (CORE_HEALTH / 10.0);
         }

@@ -189,4 +189,24 @@ class ClearanceTest {
         assertEquals(2, rewards.extraHealth());
         assertEquals(1.1, rewards.attackMultiplier(), 0.0001);
     }
+
+    @Test
+    void endCreditsAcrossTheNextCountdownDoNotTakeAwayDefenderStatusOrTheReward() {
+        var siege = cleared();
+        var credits = Participant.online(first, Siege.Dimension.END, false, true, false, messages::add);
+        var online = List.of(credits, team.getLast());
+        assertTrue(siege.finishBattle(online));
+        siege.vote(1, second, WaveRewards.Bonus.HEART, online, i -> 0);
+        siege.advanceVote(siege.view().orElseThrow().ticksLeft(), online, i -> 0);
+        var prep = siege.view().orElseThrow();
+        assertEquals(Siege.Stage.PREPARATION, prep.stage());
+        assertTrue(prep.applyHearts(first, 19, 0, 0, false).isEmpty());
+        assertTrue(siege.advance(prep.ticksLeft(), online));
+        var next = new Siege(siege.view().orElseThrow()).view().orElseThrow();
+        assertTrue(next.defenders().contains(first));
+        var restored = next.applyHearts(first, 19, 0, 0, true).orElseThrow();
+        assertEquals(19 + prep.rewards().extraHealth(), restored.health());
+        assertTrue(next.applyHearts(ordinary, 19, 0, 0, true).isEmpty());
+        assertFalse(Participant.online(second, Siege.Dimension.END, false, false, false, messages::add).alive());
+    }
 }
