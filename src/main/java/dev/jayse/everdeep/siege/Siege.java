@@ -144,8 +144,16 @@ public final class Siege {
         return true;
     }
 
-    public boolean renewMine(Set<UUID> present, LongFunction<Cell> prepare) {
+    public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
+                             LongFunction<Cell> prepare) {
         if (!expeditions.changing() || !present.isEmpty()) return false;
+        for (var player : online) {
+            if (player.dimension() != Dimension.MINING) continue;
+            if (!player.dead() || !player.removed()) return false;
+            // The connection still ticks until the player requests vanilla respawn.
+            player.bind(Dimension.OVERWORLD);
+            if (player.dimension() != Dimension.OVERWORLD) return false;
+        }
         long next = expeditions.next();
         var exit = prepare.apply(next);
         if (exit == null) return false;

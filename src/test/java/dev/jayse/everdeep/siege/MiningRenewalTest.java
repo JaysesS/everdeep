@@ -80,10 +80,10 @@ class MiningRenewalTest {
     void victoryThenDefeatEachReplaceOnlyTheMineOnceForBothPlayers() {
         win();
         assertTrue(siege.expeditions().changing());
-        assertFalse(siege.renewMine(Set.of(one), this::create));
+        assertFalse(siege.renewMine(Set.of(one), List.of(), this::create));
         assertTrue(opened.isEmpty());
-        assertTrue(siege.renewMine(Set.of(), this::create));
-        assertFalse(siege.renewMine(Set.of(), this::create));
+        assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
+        assertFalse(siege.renewMine(Set.of(), List.of(), this::create));
         assertEquals(List.of(1L), opened);
         assertEquals(Map.of(tunnel, "stone", exit, "gate"), mining);
         assertTrue(ground.isEmpty());
@@ -99,8 +99,8 @@ class MiningRenewalTest {
         siege.defenderDied(two);
         assertEquals(Siege.Outcome.DEFEAT, finish());
         assertEquals(Siege.Outcome.UNDECIDED, finish());
-        assertTrue(siege.renewMine(Set.of(), this::create));
-        assertFalse(siege.renewMine(Set.of(), this::create));
+        assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
+        assertFalse(siege.renewMine(Set.of(), List.of(), this::create));
         assertEquals(List.of(1L, 2L), opened);
         assertEquals(Map.of(tunnel, "stone", exit, "gate"), mining);
         assertTrue(ground.isEmpty());
@@ -123,13 +123,13 @@ class MiningRenewalTest {
     void failedPreparationRetriesTheSameGenerationWithoutAdmittingStaleRequests() {
         win();
         var attempts = new ArrayList<Long>();
-        assertFalse(siege.renewMine(Set.of(), number -> {
+        assertFalse(siege.renewMine(Set.of(), List.of(), number -> {
             attempts.add(number);
             return null;
         }));
         assertTrue(siege.expeditions().changing());
         assertFalse(siege.canStayInMine(0));
-        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
         assertEquals(attempts, opened);
     }
 
@@ -147,7 +147,7 @@ class MiningRenewalTest {
         assertEquals(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance), destinations.get(one));
         assertEquals(new ReturnPoint(Siege.Dimension.OVERWORLD, core), destinations.get(two));
         assertTrue(siege.expeditions().entrances().isEmpty());
-        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
     }
 
     @Test
@@ -158,7 +158,55 @@ class MiningRenewalTest {
         assertEquals(Siege.Stage.PREPARATION, preparing.stage());
         assertFalse(siege.advance(preparing.ticksLeft(), players));
         assertEquals(preparing, siege.view().orElseThrow());
-        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
         assertTrue(siege.advance(preparing.ticksLeft(), players));
+    }
+
+    @Test
+    void theSurvivorGetsANewMineWhileTheirAllyIsStillOnTheDeathScreen() {
+        class Connection implements Expeditions.Connection {
+            Siege.Dimension level = Siege.Dimension.MINING;
+            boolean dead;
+            boolean removed;
+            boolean accepting;
+            public Siege.Dimension dimension() { return level; }
+            public boolean dead() { return dead; }
+            public boolean removed() { return removed; }
+            public void bind(Siege.Dimension target) {
+                if (accepting) level = target;
+            }
+        }
+        var miner = new Connection();
+        var survivor = new Connection();
+        survivor.level = Siege.Dimension.OVERWORLD;
+        var connected = List.of(miner, survivor);
+        var online = List.of(new Participant(one, Siege.Dimension.MINING, false, false, n -> {}), players.getLast());
+        assertTrue(siege.advance(wave.preparationTicks(), online));
+        var mob = new UUID(3, 1);
+        siege.deploy(group -> mob);
+        siege.enemyDied(mob, online);
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
+        siege.advanceVote(1200, online, n -> 0);
+        int ticks = siege.view().orElseThrow().ticksLeft();
+
+        miner.accepting = true;
+        assertFalse(siege.renewMine(Set.of(), connected, this::create));
+        miner.dead = true;
+        assertFalse(siege.renewMine(Set.of(), connected, this::create));
+        miner.removed = true;
+        assertFalse(siege.renewMine(Set.of(one), connected, this::create));
+        assertEquals(Siege.Dimension.MINING, miner.level);
+        miner.accepting = false;
+        assertFalse(siege.renewMine(Set.of(), connected, this::create));
+        assertTrue(opened.isEmpty());
+        assertFalse(siege.advance(ticks, online));
+
+        miner.accepting = true;
+        assertTrue(siege.renewMine(Set.of(), connected, this::create));
+        assertEquals(Siege.Dimension.OVERWORLD, miner.level);
+        assertTrue(miner.dead && miner.removed);
+        assertEquals(List.of(1L), opened);
+        assertTrue(siege.advance(ticks, online));
+        assertEquals(Set.of(two), siege.view().orElseThrow().defenders());
     }
 }

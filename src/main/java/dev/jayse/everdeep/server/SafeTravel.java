@@ -31,8 +31,8 @@ final class SafeTravel {
         return y + 3 >= level.getMaxBuildHeight() ? null : center.atY(y);
     }
 
-    private static ServerLevel destination(MinecraftServer server, ReturnPoint point) {
-        return switch (point.dimension()) {
+    static ServerLevel destination(MinecraftServer server, Siege.Dimension dimension) {
+        return switch (dimension) {
             case OVERWORLD -> server.overworld();
             case NETHER -> server.getLevel(Level.NETHER);
             case END -> server.getLevel(Level.END);
@@ -42,7 +42,7 @@ final class SafeTravel {
     }
 
     static Landing inspect(ServerPlayer player, ReturnPoint point) {
-        var level = destination(player.server, point);
+        var level = destination(player.server, point.dimension());
         var pos = SiegeData.pos(point.feet());
         if (level == null || level.isOutsideBuildHeight(pos.below()) || level.isOutsideBuildHeight(pos.above())
                 || !level.getWorldBorder().isWithinBounds(pos)) return Landing.BLOCKED;
@@ -80,7 +80,7 @@ final class SafeTravel {
     }
 
     static boolean move(ServerPlayer player, ReturnPoint point) {
-        var level = destination(player.server, point);
+        var level = destination(player.server, point.dimension());
         if (level == null) return false;
         var feet = SiegeData.pos(point.feet()).getBottomCenter();
         if (player.isSleeping()) player.stopSleepInBed(true, true);

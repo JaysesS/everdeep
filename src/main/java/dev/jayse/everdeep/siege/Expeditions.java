@@ -8,6 +8,13 @@ import java.util.function.BooleanSupplier;
 public final class Expeditions {
     public enum Result { ENTERED, RETURNED, CLOSED, BLOCKED, LOADING }
 
+    public interface Connection {
+        Siege.Dimension dimension();
+        boolean dead();
+        boolean removed();
+        void bind(Siege.Dimension dimension);
+    }
+
     public interface Travel {
         Cell preparePlatform();
         ReturnPoint.Surface surfaceExit(Cell entrance);

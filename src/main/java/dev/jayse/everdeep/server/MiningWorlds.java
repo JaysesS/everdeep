@@ -3,11 +3,11 @@ package dev.jayse.everdeep.server;
 import com.mojang.logging.LogUtils;
 import dev.jayse.everdeep.mixin.ServerAccess;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -96,18 +96,17 @@ public final class MiningWorlds {
         if (!changing || mine == null) return;
         var present = new HashSet<UUID>();
         mine.players().forEach(player -> present.add(player.getUUID()));
-        for (var player : server.getPlayerList().getPlayers()) {
-            if (player.level() != mine) continue;
-            countMiner(present, player.getUUID(), player.isDeadOrDying(), player.isRemoved(),
-                    () -> player.setServerLevel(server.overworld()));
-        }
-        if (siege.renewMine(present, next -> replace(server, data, mine, next))) data.setDirty();
+        var connections = server.getPlayerList().getPlayers().stream().map(Connection::new).toList();
+        if (siege.renewMine(present, connections, next -> replace(server, data, mine, next))) data.setDirty();
     }
 
-    static void countMiner(Set<UUID> present, UUID id, boolean dead, boolean removed, Runnable detach) {
-        // PlayerList keeps ticking this connection until the vanilla respawn request.
-        if (dead && removed && !present.contains(id)) detach.run();
-        else present.add(id);
+    private record Connection(ServerPlayer player) implements Expeditions.Connection {
+        public Siege.Dimension dimension() { return SiegePlayers.dimension(player.level()); }
+        public boolean dead() { return player.isDeadOrDying(); }
+        public boolean removed() { return player.isRemoved(); }
+        public void bind(Siege.Dimension dimension) {
+            player.setServerLevel(SafeTravel.destination(player.server, dimension));
+        }
     }
 
     // Called at the end of the server tick, outside the loop over the level array.
