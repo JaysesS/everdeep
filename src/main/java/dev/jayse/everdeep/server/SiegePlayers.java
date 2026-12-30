@@ -46,9 +46,9 @@ public final class SiegePlayers {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
-        data.siege().disconnected(player.getUUID());
         var remaining = online(player.server).stream().filter(p -> !p.id().equals(player.getUUID())).toList();
-        SiegePause.check(player.server, data, remaining);
+        boolean justPaused = data.siege().disconnected(member(player), remaining);
+        SiegePause.syncAfterCheck(player.server, data, justPaused);
     }
 
     static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {

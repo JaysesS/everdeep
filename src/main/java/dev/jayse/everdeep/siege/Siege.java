@@ -393,8 +393,19 @@ public final class Siege {
         };
     }
 
+    public boolean disconnected(Participant leaving, List<Participant> remaining) {
+        ready.remove(leaving.id());
+        boolean lostLivingPlayer = current != null && leaving.alive() && participant(leaving);
+        return pauseIfNeeded(remaining, lostLivingPlayer);
+    }
+
     public boolean pauseIfNeeded(List<Participant> online) {
-        if (paused || current == null || current.defeatPending() || online.stream().anyMatch(this::participant)) {
+        return pauseIfNeeded(online, false);
+    }
+
+    private boolean pauseIfNeeded(List<Participant> online, boolean requireLiving) {
+        if (paused || current == null || current.defeatPending()
+                || online.stream().anyMatch(member -> participant(member) && (!requireLiving || member.alive()))) {
             return false;
         }
         paused = true;
@@ -421,10 +432,6 @@ public final class Siege {
 
     public Optional<DefenceArea> activeArea(List<Participant> online) {
         return paused || online.isEmpty() ? Optional.empty() : view().map(View::defenceArea);
-    }
-
-    public void disconnected(UUID player) {
-        ready.remove(player);
     }
 
     public Set<UUID> readyPlayers() {

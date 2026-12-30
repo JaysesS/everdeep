@@ -76,7 +76,7 @@ class ReadinessTest {
         siege.advance(1, online);
         int before = siege.view().orElseThrow().ticksLeft();
         assertTrue(siege.ready(miner, 37, true, online));
-        siege.disconnected(miner);
+        assertFalse(siege.disconnected(second, List.of(first)));
         siege.onJoin(second);
         assertTrue(siege.ready(builder, 37, true, online));
         assertEquals(Set.of(builder), siege.readyPlayers());
@@ -183,7 +183,7 @@ class ReadinessTest {
         siege.advanceVote(siege.view().orElseThrow().ticksLeft(), online, bound -> 0);
         assertTrue(siege.renewMine(Set.of(), List.of(), generation ->
                 new MiningPortals.Platform(new Cell(0, 90, 0), MiningPortalsTest.READY)));
-        siege.disconnected(miner);
+        assertFalse(siege.disconnected(second, List.of(first)));
         siege.onJoin(second);
         assertEquals(11, away.getLast().view().wave().number());
         int duration = away.getLast().view().wave().preparationTicks();

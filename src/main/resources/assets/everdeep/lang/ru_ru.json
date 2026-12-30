@@ -53,6 +53,7 @@
   "everdeep.pause.resume": "[Продолжить осаду]",
   "everdeep.pause.recovering": "Оборона · Волна %s · Пересчёт противников после продолжения",
   "everdeep.pause.status": "Осада приостановлена · %s · Здоровье ядра %s · Монет %s",
+  "everdeep.pause.overlay": "Пауза · %s · %s",
   "everdeep.pause.denied": "Продолжить осаду может участник текущего этапа",
   "everdeep.pause.locked": "Пауза · Продолжить осаду можно в чате"
 }

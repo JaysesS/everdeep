@@ -53,6 +53,7 @@
   "everdeep.pause.resume": "[Resume siege]",
   "everdeep.pause.recovering": "Battle · Wave %s · Recounting enemies on resume",
   "everdeep.pause.status": "Siege paused · %s · Core health %s · Coins %s",
+  "everdeep.pause.overlay": "Paused · %s · %s",
   "everdeep.pause.denied": "Only a participant in this phase can resume the siege",
   "everdeep.pause.locked": "Paused · Resume the siege in chat"
 }

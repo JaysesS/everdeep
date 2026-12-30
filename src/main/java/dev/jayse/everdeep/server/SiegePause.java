@@ -56,12 +56,24 @@ public final class SiegePause {
         var server = event.getServer();
         var data = SiegeData.get(server);
         if (!data.readable() || data.siege().view().isEmpty()) return;
-        if (!data.siege().paused()) check(server, data, SiegePlayers.online(server));
-        else data.pause.sync(server.tickRateManager(), true);
+        if (!data.siege().paused()) {
+            check(server, data, SiegePlayers.online(server));
+            return;
+        }
+        data.pause.sync(server.tickRateManager(), true);
+        if (server.getTickCount() % 40 == 0 && server.getPlayerCount() > 0) {
+            var phase = phase(data, data.siege().view().orElseThrow());
+            var status = overlay(phase, data.siege().battleId());
+            for (var player : server.getPlayerList().getPlayers()) player.displayClientMessage(status, true);
+        }
     }
 
     static void check(MinecraftServer server, SiegeData data, List<Participant> online) {
-        if (data.siege().pauseIfNeeded(online)) {
+        syncAfterCheck(server, data, data.siege().pauseIfNeeded(online));
+    }
+
+    static void syncAfterCheck(MinecraftServer server, SiegeData data, boolean justPaused) {
+        if (justPaused) {
             data.gateRequests.clear();
             data.setDirty();
         }
@@ -111,20 +123,32 @@ public final class SiegePause {
         return 1;
     }
 
+    private static String resumeCommand(long battle) {
+        return "/everdeep resume " + battle;
+    }
+
+    static Component overlay(Component stage, long battle) {
+        return Component.translatable("everdeep.pause.overlay", stage, resumeCommand(battle));
+    }
+
     static Component control(long battle) {
-        var click = new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/everdeep resume " + battle);
+        var click = new ClickEvent(ClickEvent.Action.RUN_COMMAND, resumeCommand(battle));
         return Component.translatable("everdeep.pause.resume")
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(click));
     }
 
-    static void show(ServerPlayer player, Siege.View view) {
-        var data = SiegeData.get(player.server);
-        var stage = data.awaitingEnemies()
+    private static Component phase(SiegeData data, Siege.View view) {
+        return data.awaitingEnemies()
                 ? Component.translatable("everdeep.pause.recovering", view.wave().number())
                 : SiegeMessages.phase(view);
+    }
+
+    static void show(ServerPlayer player, Siege.View view) {
+        var data = SiegeData.get(player.server);
+        var stage = phase(data, view);
         player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
         player.sendSystemMessage(control(data.siege().battleId()));
-        player.displayClientMessage(Component.translatable("everdeep.pause.locked"), true);
+        player.displayClientMessage(overlay(stage, data.siege().battleId()), true);
         CoreStorage.refresh(player, view);
     }
 }

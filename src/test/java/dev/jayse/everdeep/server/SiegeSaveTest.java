@@ -248,14 +248,29 @@ class SiegeSaveTest {
         assertTrue(copy.storageAccess(DEFENDER).isEmpty());
     }
 
+    private SiegeData placed() {
+        var data = new SiegeData();
+        var target = new Siege.Target(new Cell(15, 63, 42), new Cell(15, 62, 42));
+        var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
+        var site = new Siege.Site() {
+            public boolean freeAndSupported(Cell part) { return true; }
+            public boolean install(List<Cell> parts) { return true; }
+        };
+        assertEquals(Siege.Placement.PLACED, data.siege().placeCore(
+                target, Siege.Dimension.OVERWORLD, true, target, site, List.of(player)));
+        return data;
+    }
+
     @Test
     void pausedSaveNeedsAnExplicitResumeAfterEachRestart() {
-        var data = SiegeData.load(battle(4), null);
+        var data = placed();
         var offline = data.siege();
-        var before = offline.view().orElseThrow();
-        assertTrue(offline.pauseIfNeeded(List.of()));
         var notices = new ArrayList<Participant.Notice>();
         var player = new Participant(DEFENDER, Siege.Dimension.NETHER, true, false, notices::add);
+        assertTrue(offline.advance(offline.view().orElseThrow().ticksLeft(), List.of(player)));
+        var before = offline.view().orElseThrow();
+        assertTrue(offline.disconnected(player, List.of()));
+        notices.clear();
         var returned = SiegeData.load(data.save(new CompoundTag(), null), null);
         returned.onJoin(player);
         assertTrue(notices.getFirst().paused());
@@ -272,18 +287,13 @@ class SiegeSaveTest {
 
     @Test
     void returningFromAnotherWorldRestoresTheExactPreparationTime() {
-        var saved = battle(4);
-        saved.putString("stage", "PREPARATION");
-        saved.putInt("ticks", 2397);
-        saved.putInt("deployed", 0);
-        var data = SiegeData.load(saved, null);
+        var data = placed();
         var notices = new ArrayList<Participant.Notice>();
         var end = new Participant(DEFENDER, Siege.Dimension.END, true, false, notices::add);
         var team = List.of(end);
         assertFalse(data.siege().pauseIfNeeded(team));
-        data.siege().advance(13, team);
-        data.siege().disconnected(DEFENDER);
-        assertTrue(data.siege().pauseIfNeeded(List.of()));
+        data.siege().advance(data.siege().view().orElseThrow().ticksLeft() - 2384, team);
+        assertTrue(data.siege().disconnected(end, List.of()));
         var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
         var siege = restored.siege();
         notices.clear();

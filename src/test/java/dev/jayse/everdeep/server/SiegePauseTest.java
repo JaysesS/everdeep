@@ -3,6 +3,8 @@ package dev.jayse.everdeep.server;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.TickRateManager;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.junit.jupiter.api.Test;
@@ -58,5 +60,13 @@ class SiegePauseTest {
         assertTrue(SiegePause.isResume(result));
         assertFalse(SiegePause.isResume(dispatcher.parse("everdeep ready 22", (CommandSourceStack) null)));
         assertFalse(SiegePause.isResume(dispatcher.parse("give @s minecraft:iron_ingot", (CommandSourceStack) null)));
+    }
+
+    @Test
+    void overlayIncludesSavedPhaseAndManualCommandEvenWhenChatIsHidden() {
+        var phase = Component.literal("Wave 12 · 6:32");
+        var text = SiegePause.overlay(phase, 31);
+        var message = assertInstanceOf(TranslatableContents.class, text.getContents());
+        assertArrayEquals(new Object[] {phase, "/everdeep resume 31"}, message.getArgs());
     }
 }

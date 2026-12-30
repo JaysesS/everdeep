@@ -29,15 +29,14 @@ class PauseTest {
     @EnumSource(value = Siege.Dimension.class, names = {"NETHER", "END"})
     void portalTravelKeepsTheTimerRunningButReturnAfterDisconnectRequiresACommand(Siege.Dimension world) {
         siege.advance(20, online);
-        siege.disconnected(one);
+        assertFalse(siege.disconnected(first, List.of(second)));
         var traveller = new Participant(two, world, true, false, right::add);
         assertFalse(siege.pauseIfNeeded(List.of(traveller)));
         siege.advance(20, List.of(traveller));
         var before = right.getLast().view();
         assertEquals(wave.preparationTicks() - 40, before.ticksLeft());
 
-        siege.disconnected(two);
-        assertTrue(siege.pauseIfNeeded(List.of()));
+        assertTrue(siege.disconnected(traveller, List.of()));
         assertFalse(siege.pauseIfNeeded(List.of()));
         assertTrue(siege.paused());
         left.clear();
@@ -134,8 +133,7 @@ class PauseTest {
         assertEquals(34, siege.withdraw(one, newcomer, 0, "minecraft:raw_iron", n -> n, online));
     }
 
-    @Test
-    void onlyAVoterCanResumeRewardTime() {
+    private Siege.View rewardTime() {
         siege.advance(wave.preparationTicks(), online);
         var ids = List.of(enemy, newcomer).iterator();
         siege.deploy(group -> ids.next());
@@ -143,7 +141,24 @@ class PauseTest {
         siege.enemyDied(newcomer, online);
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
         siege.advanceVote(20, online, n -> fail());
-        var before = siege.view().orElseThrow();
+        return siege.view().orElseThrow();
+    }
+
+    @Test
+    void theLastLivingVoterLeavingPausesTheVoteEvenWithAPendingRespawn() {
+        var before = rewardTime();
+        var dead = new Participant(two, Siege.Dimension.OVERWORLD, false, false, right::add);
+        assertTrue(siege.disconnected(first, List.of(dead)));
+        assertTrue(right.getLast().paused());
+        siege.advanceVote(before.ticksLeft(), List.of(dead), n -> fail());
+        assertFalse(siege.resume(two, siege.battleId(), List.of(dead)));
+        assertTrue(siege.resume(two, siege.battleId(), List.of(second)));
+        assertEquals(before, right.getLast().view());
+    }
+
+    @Test
+    void onlyAVoterCanResumeRewardTime() {
+        var before = rewardTime();
         var late = new Participant(newcomer, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         assertTrue(siege.pauseIfNeeded(List.of(late)));
         siege.advanceVote(before.ticksLeft(), online, n -> fail());
@@ -154,5 +169,30 @@ class PauseTest {
         assertTrue(siege.resume(two, siege.battleId(), online));
         siege.advanceVote(1, online, n -> fail());
         assertEquals(before.ticksLeft() - 1, siege.view().orElseThrow().ticksLeft());
+    }
+
+    @Test
+    void theLastLivingPlayerLeavingDuringRespawnPausesPreparation() {
+        var dead = new Participant(two, Siege.Dimension.OVERWORLD, false, false, right::add);
+        var waiting = List.of(dead);
+        assertFalse(siege.pauseIfNeeded(List.of(first, dead)));
+        var before = siege.view().orElseThrow();
+        assertTrue(siege.disconnected(first, waiting));
+        assertTrue(right.getLast().paused());
+        assertFalse(siege.resume(two, siege.battleId(), waiting));
+        siege.onJoin(first);
+        assertFalse(siege.advance(1000, List.of(first, dead)));
+        assertEquals(before, siege.view().orElseThrow());
+        assertTrue(siege.resume(one, siege.battleId(), List.of(first, dead)));
+    }
+
+    @Test
+    void anOrdinarySoloDeathWithNoDisconnectKeepsThePreparationTimer() {
+        var dead = new Participant(one, Siege.Dimension.OVERWORLD, false, false, left::add);
+        var waiting = List.of(dead);
+        assertFalse(siege.pauseIfNeeded(waiting));
+        assertFalse(siege.advance(wave.preparationTicks(), waiting));
+        assertEquals(0, siege.view().orElseThrow().ticksLeft());
+        assertTrue(siege.advance(1, List.of(first)));
     }
 }
