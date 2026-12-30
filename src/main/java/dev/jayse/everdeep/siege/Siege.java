@@ -30,6 +30,7 @@ public final class Siege {
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
 
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT }
+    public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED }
     public record History(int defeats, int bestClearedWave) {}
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
 
@@ -44,6 +45,16 @@ public final class Siege {
 
         public boolean defeatPending() {
             return stage == Stage.BATTLE && (health <= 0 || fallen.containsAll(defenders));
+        }
+
+        public Admission admission(UUID id) {
+            return switch (stage) {
+                case PREPARATION -> Admission.PREPARING;
+                case BATTLE -> !defenders.contains(id) ? Admission.WAITING
+                        : fallen.contains(id) ? Admission.OBSERVER : Admission.DEFENDER;
+                case REWARD -> defenders.contains(id) ? Admission.VOTER : Admission.WAITING;
+                case DEFEAT -> Admission.DEFEATED;
+            };
         }
 
         public boolean livingDefender(UUID id) {
@@ -260,8 +271,11 @@ public final class Siege {
         if (paused || current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
         if (!player.alive() || player.spectator() || player.dimension() != Dimension.OVERWORLD
                 || pendingReturns.contains(player.id())) return false;
-        return current.stage == Stage.PREPARATION && current.ticksLeft > 0 || current.stage == Stage.REWARD
-                || current.stage == Stage.BATTLE && current.livingDefender(player.id());
+        return switch (current.admission(player.id())) {
+            case PREPARING -> current.ticksLeft > 0;
+            case DEFENDER, VOTER -> true;
+            default -> false;
+        };
     }
 
     public Optional<Offer> offerRepair(Participant player, Cell part, UUID token, boolean fieldRepair) {
@@ -595,7 +609,7 @@ public final class Siege {
     public boolean vote(int wave, UUID player, WaveRewards.Bonus bonus, List<Participant> online,
                         IntUnaryOperator draw) {
         if (paused || current == null || current.stage != Stage.REWARD || current.wave.number() != wave) return false;
-        if (!current.defenders.contains(player) || online.stream().noneMatch(p -> p.id().equals(player))) return false;
+        if (current.admission(player) != Admission.VOTER || online.stream().noneMatch(p -> p.id().equals(player))) return false;
         if (!current.rewards.options().contains(bonus)) return false;
         settle(current.ticksLeft, current.rewards.vote(player, bonus), online, draw);
         return true;
