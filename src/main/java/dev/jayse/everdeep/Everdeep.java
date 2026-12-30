@@ -5,6 +5,7 @@ import dev.jayse.everdeep.core.CoreItem;
 import dev.jayse.everdeep.server.BaseConstruction;
 import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.SiegeServer;
+import dev.jayse.everdeep.network.RepairPackets;
 import dev.jayse.everdeep.network.RewardPackets;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -36,6 +37,9 @@ public final class Everdeep {
                 choice -> {
                     if (dist == Dist.CLIENT) dev.jayse.everdeep.client.RewardScreen.update(choice);
                 }));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> RepairPackets.register(event, menu -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.RepairScreen.update(menu);
+        }));
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
         BLOCKS.register(bus);

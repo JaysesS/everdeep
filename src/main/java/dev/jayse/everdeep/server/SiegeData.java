@@ -41,6 +41,7 @@ public final class SiegeData extends SavedData {
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
     });
+    final CoreRepairs repairs = new CoreRepairs();
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
     BorderChangeListener miningBorder;
     boolean areaLoaded;

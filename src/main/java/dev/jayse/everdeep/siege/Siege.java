@@ -1,5 +1,8 @@
 package dev.jayse.everdeep.siege;
 
+import dev.jayse.everdeep.siege.CoreRepair.Offer;
+import dev.jayse.everdeep.siege.CoreRepair.Payment;
+import dev.jayse.everdeep.siege.CoreRepair.Result;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,6 +99,7 @@ public final class Siege {
 
     private View current;
     private View lastDefeat;
+    private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private History history = new History(0, 0);
@@ -246,6 +250,51 @@ public final class Siege {
         if (current == null) return true;
         Cell center = current.center;
         return pos.y() != center.y() || Math.abs(pos.x() - center.x()) > 1 || Math.abs(pos.z() - center.z()) > 1;
+    }
+
+    private boolean canRepair(Participant player, Cell part) {
+        if (current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
+        if (!player.alive() || player.spectator() || player.dimension() != Dimension.OVERWORLD
+                || pendingReturns.contains(player.id())) return false;
+        return current.stage == Stage.PREPARATION || current.stage == Stage.BATTLE && current.livingDefender(player.id());
+    }
+
+    public Optional<Offer> offerRepair(Participant player, Cell part, UUID token, boolean fieldRepair) {
+        if (!canRepair(player, part)) return Optional.empty();
+        int efficiency = current.stage == Stage.PREPARATION ? 100 : fieldRepair ? 75 : 50;
+        var offer = new Offer(token, part, battleId, current.stage, efficiency);
+        repairs.put(player.id(), offer);
+        return Optional.of(offer);
+    }
+
+    public Optional<Offer> repairOffer(UUID player) {
+        return Optional.ofNullable(repairs.get(player));
+    }
+
+    public void closeRepair(UUID player) {
+        repairs.remove(player);
+    }
+
+    public Result repair(UUID player, UUID token, Payment payment, Predicate<Payment> spend,
+                         List<Participant> online) {
+        var offer = repairs.get(player);
+        if (offer == null || !offer.token().equals(token)) return Result.CLOSED;
+        repairs.remove(player);
+        if (current == null || offer.battle() != battleId || offer.stage() != current.stage
+                || online.stream().noneMatch(p -> p.id().equals(player) && canRepair(p, offer.part()))) {
+            return Result.CLOSED;
+        }
+        if (current.health >= current.maxHealth()) return Result.FULL;
+        var assets = current.assets;
+        if (payment == Payment.COINS) {
+            if (assets.coins() < CoreRepair.PRICE) return Result.INSUFFICIENT;
+            assets = new BaseAssets(assets.coins() - CoreRepair.PRICE, assets.shop(), assets.builderWorks());
+        } else if (!spend.test(payment)) return Result.INSUFFICIENT;
+        double health = Math.min(current.maxHealth(), current.health + offer.restores(payment));
+        current = new View(current.center, health, current.wave, current.ticksLeft, current.stage, current.defenders,
+                current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets);
+        online.forEach(member -> member.send(current, false));
+        return Result.REPAIRED;
     }
 
     public void onBlockReplaced(Cell pos, Consumer<Cell> restoreCore) {

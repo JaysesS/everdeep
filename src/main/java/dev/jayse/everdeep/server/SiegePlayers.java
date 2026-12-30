@@ -64,13 +64,14 @@ public final class SiegePlayers {
         player.sendSystemMessage(Component.translatable("everdeep.save.unsupported"));
     }
 
-    private static Participant member(ServerPlayer player) {
+    static Participant member(ServerPlayer player) {
         var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view), true),
                 view -> announce(player, view));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(),
                 notice -> {
                     display.accept(notice);
+                    CoreRepairs.refresh(player, notice.view());
                     RewardPackets.update(player, notice.view(), notice.announcement());
                 });
     }
@@ -97,6 +98,7 @@ public final class SiegePlayers {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
+        data.repairs.cancel(data, player.getUUID());
         data.siege().view().ifPresent(view ->
                 applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), view));
     }

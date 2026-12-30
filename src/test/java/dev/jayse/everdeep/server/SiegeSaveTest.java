@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.CoreRepair;
 import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
@@ -188,5 +189,23 @@ class SiegeSaveTest {
         assertFalse(saved.contains("coins"));
         assertFalse(saved.contains("shop"));
         assertFalse(saved.contains("works"));
+    }
+
+    @Test
+    void repairSavesHealthAndBalanceTogetherButNotPendingOffers() {
+        var tag = battle(4);
+        tag.putLong("coins", 12);
+        var data = SiegeData.load(tag, null);
+        var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
+        var siege = data.siege();
+        var center = siege.view().orElseThrow().center();
+        siege.offerRepair(player, center, ENEMY, false).orElseThrow();
+        assertEquals(CoreRepair.Result.REPAIRED,
+                siege.repair(DEFENDER, ENEMY, CoreRepair.Payment.COINS, p -> fail(), List.of(player)));
+        siege.offerRepair(player, center, DEFENDER, false).orElseThrow();
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
+        assertEquals(1000, restored.view().orElseThrow().health());
+        assertEquals(2, restored.view().orElseThrow().assets().coins());
+        assertTrue(restored.repairOffer(DEFENDER).isEmpty());
     }
 }

@@ -7,6 +7,7 @@ import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -28,6 +29,7 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(MiningGate::keepSpawn);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
+        NeoForge.EVENT_BUS.addListener(CoreRepairs::logout);
         NeoForge.EVENT_BUS.addListener(true, SiegePlayers::onDeath);
         NeoForge.EVENT_BUS.addListener(WaveAttack::trackAttack);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);
@@ -45,6 +47,11 @@ public final class SiegeServer {
         DefeatReturn.pending(server, data);
         MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);
+        advance(server, data);
+        data.repairs.process(server, data);
+    }
+
+    private void advance(MinecraftServer server, SiegeData data) {
         var siege = data.siege();
         var view = siege.view().orElse(null);
         if (view == null) return;
