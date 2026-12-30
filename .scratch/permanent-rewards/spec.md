@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — постоянные награды и очки исследований
+# Everdeep — постоянные награды и очки исследований
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — награды за волну и голосования
+# Everdeep — награды за волну и голосования
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

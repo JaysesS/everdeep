@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — штурм базы
+# Everdeep — штурм базы
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

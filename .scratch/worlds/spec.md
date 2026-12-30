@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — обычный мир и мир добычи
+# Everdeep — обычный мир и мир добычи
 
 [Карта](../siege/map.md) · [Сценарии](#testing-decisions)
 

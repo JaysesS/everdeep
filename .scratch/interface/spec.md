@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — интерфейс и книга «Итоги осады»
+# Everdeep — интерфейс и книга «Итоги осады»
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

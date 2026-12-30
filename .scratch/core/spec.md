@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — ядро и граница базы
+# Everdeep — ядро и граница базы
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — оборонительные орудия
+# Everdeep — оборонительные орудия
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

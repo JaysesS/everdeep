@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — дерево исследований
+# Everdeep — дерево исследований
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 

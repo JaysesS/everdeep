@@ -1,6 +1,6 @@
 Status: ready-for-agent
 
-# Roga — снаряжение для вылазок
+# Everdeep — снаряжение для вылазок
 
 [Карта](../siege/map.md) · [Общая спецификация](../siege/spec.md) · [Сценарии](#testing-decisions)
 
