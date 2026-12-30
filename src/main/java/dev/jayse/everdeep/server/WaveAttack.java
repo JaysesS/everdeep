@@ -126,6 +126,10 @@ final class WaveAttack {
             return;
         }
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
+        if (SiegePause.restricted(player)) {
+            event.setCanceled(true);
+            return;
+        }
         var entity = event.getEntity();
         if (!entity.getTags().contains(WAVE)) return;
         var data = SiegeData.get(player.server);

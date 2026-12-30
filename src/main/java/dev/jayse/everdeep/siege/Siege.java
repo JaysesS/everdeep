@@ -57,6 +57,10 @@ public final class Siege {
             };
         }
 
+        public boolean watchOnly(UUID id) {
+            return stage == Stage.BATTLE && admission(id) == Admission.WAITING;
+        }
+
         public boolean livingDefender(UUID id) {
             return defenders.contains(id) && !fallen.contains(id);
         }

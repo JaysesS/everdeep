@@ -52,6 +52,13 @@ public final class SiegePause {
         return data.readable() && data.siege().paused();
     }
 
+    public static boolean restricted(ServerPlayer player) {
+        if (!player.server.isSameThread() || player.server.overworld() == null) return false;
+        var data = SiegeData.get(player.server);
+        return data.readable() && (data.siege().paused()
+                || data.siege().view().map(view -> view.watchOnly(player.getUUID())).orElse(false));
+    }
+
     static void beforeTick(ServerTickEvent.Pre event) {
         var server = event.getServer();
         var data = SiegeData.get(server);
@@ -62,9 +69,11 @@ public final class SiegePause {
         }
         data.pause.sync(server.tickRateManager(), true);
         if (server.getTickCount() % 40 == 0 && server.getPlayerCount() > 0) {
-            var phase = phase(data, data.siege().view().orElseThrow());
-            var status = overlay(phase, data.siege().battleId());
-            for (var player : server.getPlayerList().getPlayers()) player.displayClientMessage(status, true);
+            var view = data.siege().view().orElseThrow();
+            for (var player : server.getPlayerList().getPlayers()) {
+                var stage = phase(data, view, player.getUUID());
+                player.displayClientMessage(overlay(stage, data.siege().battleId()), true);
+            }
         }
     }
 
@@ -101,9 +110,10 @@ public final class SiegePause {
     static void limitCommands(CommandEvent event) {
         var command = event.getParseResults();
         var source = command.getContext().getSource();
-        if (source.getEntity() instanceof ServerPlayer player && active(player.server) && !isResume(command)) {
+        if (source.getEntity() instanceof ServerPlayer player && restricted(player) && !isResume(command)) {
             event.setCanceled(true);
-            source.sendFailure(Component.translatable("everdeep.pause.locked"));
+            source.sendFailure(Component.translatable(active(player.server)
+                    ? "everdeep.pause.locked" : "everdeep.admission.waiting"));
         }
     }
 
@@ -137,15 +147,15 @@ public final class SiegePause {
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(click));
     }
 
-    private static Component phase(SiegeData data, Siege.View view) {
+    private static Component phase(SiegeData data, Siege.View view, UUID player) {
         return data.awaitingEnemies()
-                ? Component.translatable("everdeep.pause.recovering", view.wave().number())
-                : SiegeMessages.phase(view);
+                ? SiegeMessages.personal(view, player, Component.translatable("everdeep.pause.recovering", view.wave().number()))
+                : SiegeMessages.phase(view, player);
     }
 
     static void show(ServerPlayer player, Siege.View view) {
         var data = SiegeData.get(player.server);
-        var stage = phase(data, view);
+        var stage = phase(data, view, player.getUUID());
         player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
         player.sendSystemMessage(control(data.siege().battleId()));
         player.displayClientMessage(overlay(stage, data.siege().battleId()), true);

@@ -1,4 +1,11 @@
 {
+  "everdeep.siege.personal": "%s · %s",
+  "everdeep.admission.preparing": "Допущены к подготовке",
+  "everdeep.admission.defender": "Вы защищаете ядро",
+  "everdeep.admission.observer": "Вы наблюдатель до победы",
+  "everdeep.admission.waiting": "В бой со следующей волны · Без голоса",
+  "everdeep.admission.voter": "Вы можете голосовать",
+  "everdeep.admission.defeated": "Осада завершена",
   "block.everdeep.mining_gate": "Блок перехода",
   "block.everdeep.return_gate": "Обратный блок",
   "everdeep.gate.entered": "Мир добычи · Обратный блок на площадке",

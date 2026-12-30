@@ -18,6 +18,7 @@ import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.world.level.GameType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -259,6 +260,47 @@ class SiegeSaveTest {
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(
                 target, Siege.Dimension.OVERWORLD, true, target, site, List.of(player)));
         return data;
+    }
+
+    @Test
+    void waitingThroughReloadDoesNotGrantAdmissionOrReplaceTheOriginalGameMode() {
+        var data = placed();
+        var player = new Participant(DEFENDER, Siege.Dimension.END, true, false, notice -> {});
+        var fallen = new Participant(new UUID(3, 3), Siege.Dimension.OVERWORLD, true, false, notice -> {});
+        var notices = new ArrayList<Participant.Notice>();
+        var guest = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, notices::add);
+        var siege = data.siege();
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(player, fallen)));
+        assertTrue(siege.defenderDied(fallen.id()));
+        data.onJoin(guest);
+        var saved = new CompoundTag();
+        var changes = new ArrayList<GameType>();
+        WaitingMode.sync(saved, GameType.ADVENTURE, notices.getLast().view().watchOnly(guest.id()), changes::add);
+        assertEquals(List.of(GameType.SPECTATOR), changes);
+        assertTrue(siege.disconnected(player, List.of(guest, fallen)));
+        var reloaded = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var restored = reloaded.siege();
+        var persisted = saved.copy();
+        notices.clear();
+        reloaded.onJoin(guest);
+        var paused = notices.getFirst();
+        assertTrue(paused.paused());
+        assertTrue(paused.view().watchOnly(guest.id()));
+        assertEquals(Siege.Admission.OBSERVER, paused.view().admission(fallen.id()));
+        assertEquals(Siege.Admission.DEFENDER, paused.view().admission(DEFENDER));
+        assertFalse(paused.view().watchOnly(DEFENDER));
+        WaitingMode.sync(persisted, GameType.SPECTATOR, true, changes::add);
+        assertFalse(restored.resume(guest.id(), siege.battleId(), List.of(guest)));
+        var team = List.of(guest, player);
+        assertTrue(restored.resume(DEFENDER, siege.battleId(), team));
+        assertTrue(notices.getLast().view().watchOnly(guest.id()));
+        assertTrue(restored.defenderDied(DEFENDER));
+        assertEquals(Siege.Outcome.DEFEAT, restored.finishBattle(team));
+        assertFalse(notices.getLast().view().watchOnly(guest.id()));
+        WaitingMode.sync(persisted, GameType.SPECTATOR, false, changes::add);
+        WaitingMode.sync(persisted, GameType.ADVENTURE, false, changes::add);
+        assertEquals(List.of(GameType.SPECTATOR, GameType.ADVENTURE), changes);
+        assertFalse(restored.pendingReturns().contains(guest.id()));
     }
 
     @Test

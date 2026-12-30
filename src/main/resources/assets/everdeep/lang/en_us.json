@@ -1,4 +1,11 @@
 {
+  "everdeep.siege.personal": "%s · %s",
+  "everdeep.admission.preparing": "You can prepare",
+  "everdeep.admission.defender": "You defend the core",
+  "everdeep.admission.observer": "Watching until victory",
+  "everdeep.admission.waiting": "Join next wave · No vote",
+  "everdeep.admission.voter": "You can vote",
+  "everdeep.admission.defeated": "Siege ended",
   "block.everdeep.mining_gate": "Mining Gate",
   "block.everdeep.return_gate": "Return Gate",
   "everdeep.gate.entered": "Mining world · Use the return gate on the platform",

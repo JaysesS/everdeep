@@ -29,7 +29,7 @@ abstract class PausedPlayerMixin {
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerPlayer;doTick()V"))
     private void everdeep$holdPlayer(ServerPlayer player, Operation<Void> tick) {
-        if (!SiegePause.active(player.server)) {
+        if (!SiegePause.restricted(player)) {
             tick.call(player);
             return;
         }
@@ -39,7 +39,7 @@ abstract class PausedPlayerMixin {
 
     @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)
     private void everdeep$stay(ServerboundMovePlayerPacket move, CallbackInfo callback) {
-        if (!SiegePause.active(player.server)) return;
+        if (!SiegePause.restricted(player)) return;
         callback.cancel();
         if (awaitingPositionFromClient != null) return;
         var pos = player.position();
@@ -56,7 +56,7 @@ abstract class PausedPlayerMixin {
 
     @Inject(method = "handleMoveVehicle", at = @At("HEAD"), cancellable = true)
     private void everdeep$stayMounted(CallbackInfo callback) {
-        if (!SiegePause.active(player.server)) return;
+        if (!SiegePause.restricted(player)) return;
         callback.cancel();
         if (player.isPassenger()) player.connection.send(new ClientboundMoveVehiclePacket(player.getRootVehicle()));
     }
@@ -64,17 +64,17 @@ abstract class PausedPlayerMixin {
     // Acknowledge client predictions so local blocks and stacks revert to the server state.
     @Inject(method = "handlePlayerAction", at = @At("HEAD"), cancellable = true)
     private void everdeep$noDigging(ServerboundPlayerActionPacket packet, CallbackInfo callback) {
-        if (SiegePause.active(player.server)) everdeep$reject(packet.getSequence(), callback);
+        if (SiegePause.restricted(player)) everdeep$reject(packet.getSequence(), callback);
     }
 
     @Inject(method = "handleUseItemOn", at = @At("HEAD"), cancellable = true)
     private void everdeep$noPlacing(ServerboundUseItemOnPacket packet, CallbackInfo callback) {
-        if (SiegePause.active(player.server)) everdeep$reject(packet.getSequence(), callback);
+        if (SiegePause.restricted(player)) everdeep$reject(packet.getSequence(), callback);
     }
 
     @Inject(method = "handleUseItem", at = @At("HEAD"), cancellable = true)
     private void everdeep$noItems(ServerboundUseItemPacket packet, CallbackInfo callback) {
-        if (SiegePause.active(player.server)) everdeep$reject(packet.getSequence(), callback);
+        if (SiegePause.restricted(player)) everdeep$reject(packet.getSequence(), callback);
     }
 
     private void everdeep$reject(int sequence, CallbackInfo callback) {
@@ -85,7 +85,7 @@ abstract class PausedPlayerMixin {
 
     @Inject(method = "handleSetCarriedItem", at = @At("HEAD"), cancellable = true)
     private void everdeep$holdSlot(CallbackInfo callback) {
-        if (!SiegePause.active(player.server)) return;
+        if (!SiegePause.restricted(player)) return;
         player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
         callback.cancel();
     }
@@ -103,7 +103,7 @@ abstract class PausedPlayerMixin {
             "handleSelectTrade", "handleRenameItem", "handleSetBeaconPacket", "signBook", "updateBookContents"},
             at = @At("HEAD"), cancellable = true)
     private void everdeep$noTransfers(CallbackInfo callback) {
-        if (!SiegePause.active(player.server)) return;
+        if (!SiegePause.restricted(player)) return;
         player.containerMenu.sendAllDataToRemote();
         callback.cancel();
     }
@@ -113,6 +113,6 @@ abstract class PausedPlayerMixin {
             "handleSetStructureBlock", "handleSetJigsawBlock", "handleJigsawGenerate", "updateSignText",
             "handleChangeDifficulty", "handleLockDifficulty"}, at = @At("HEAD"), cancellable = true)
     private void everdeep$noWorldChanges(CallbackInfo callback) {
-        if (SiegePause.active(player.server)) callback.cancel();
+        if (SiegePause.restricted(player)) callback.cancel();
     }
 }

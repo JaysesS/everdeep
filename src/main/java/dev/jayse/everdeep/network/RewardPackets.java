@@ -49,7 +49,7 @@ public final class RewardPackets {
     }
 
     public static void update(ServerPlayer player, Siege.View view, boolean open) {
-        if (view.stage() == Siege.Stage.REWARD && view.defenders().contains(player.getUUID())) {
+        if (view.admission(player.getUUID()) == Siege.Admission.VOTER) {
             var options = view.rewards().options();
             Bonus selected = view.rewards().votes().get(player.getUUID());
             PacketDistributor.sendToPlayer(player, new Choice(view.wave().number(), (view.ticksLeft() + 19) / 20,

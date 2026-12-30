@@ -66,6 +66,7 @@ public final class SiegePlayers {
                 player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
             }
         }
+        WaitingMode.apply(player, data.siege());
         data.onJoin(member(player));
     }
 
@@ -73,12 +74,24 @@ public final class SiegePlayers {
         player.sendSystemMessage(Component.translatable("everdeep.save.unsupported"));
     }
 
+    static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable() && data.siege().view().filter(view -> view.watchOnly(player.getUUID())).isPresent()) {
+            WaitingMode.apply(player, data.siege());
+            data.onJoin(member(player));
+        }
+    }
+
     static Participant member(ServerPlayer player) {
-        var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view), true),
+        var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view, player.getUUID()), true),
                 view -> announce(player, view));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(),
                 notice -> {
+                    if (notice.announcement() && notice.view().stage() != Siege.Stage.BATTLE) {
+                        WaitingMode.apply(player, SiegeData.get(player.server).siege());
+                    }
                     if (notice.paused()) {
                         SiegePause.show(player, notice.view());
                         return;
@@ -94,7 +107,7 @@ public final class SiegePlayers {
     private static void announce(ServerPlayer player, Siege.View view) {
         applyHearts(player, player, view);
         if (view.stage() == Siege.Stage.DEFEAT) {
-            player.sendSystemMessage(SiegeMessages.phase(view));
+            player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
             return;
         }
         if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
@@ -103,7 +116,7 @@ public final class SiegePlayers {
         var center = view.center();
         player.sendSystemMessage(Component.translatable("everdeep.core.status",
                 center.x(), center.y(), center.z(), view.health()));
-        player.sendSystemMessage(SiegeMessages.phase(view));
+        player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
         if (view.stage() != Siege.Stage.REWARD) {
             for (var group : view.wave().groups()) player.sendSystemMessage(SiegeMessages.group(group));
         }

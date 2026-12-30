@@ -3,24 +3,32 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 
 final class SiegeMessages {
-    static Component phase(Siege.View view) {
-        int seconds = (view.ticksLeft() + 19) / 20;
-        var time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-        return Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),
-                view.wave().number(), view.remaining(), time, view.assets().coins());
+    static Component personal(Siege.View view, UUID player, Component phase) {
+        var admission = view.admission(player).name().toLowerCase(Locale.ROOT);
+        return Component.translatable("everdeep.siege.personal",
+                Component.translatable("everdeep.admission." + admission), phase);
     }
 
-    static Component banner(Siege.View view) {
-        if (view.stage() == Siege.Stage.DEFEAT) return phase(view);
+    static Component phase(Siege.View view, UUID player) {
+        int seconds = (view.ticksLeft() + 19) / 20;
+        var time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+        var phase = Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),
+                view.wave().number(), view.remaining(), time, view.assets().coins());
+        return personal(view, player, phase);
+    }
+
+    static Component banner(Siege.View view, UUID player) {
+        if (view.stage() == Siege.Stage.DEFEAT) return phase(view, player);
         var message = Component.empty();
         if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null
                 && view.ticksLeft() == view.wave().preparationTicks()) {
             message.append(result(view)).append(" · ");
         }
-        message.append(phase(view)).append(" · ♥ " + view.health());
+        message.append(phase(view, player)).append(" · ♥ " + view.health());
         if (view.stage() != Siege.Stage.REWARD) {
             for (var group : view.wave().groups()) message.append(" · ").append(group(group));
         }
