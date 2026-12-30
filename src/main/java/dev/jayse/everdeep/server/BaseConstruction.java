@@ -4,30 +4,28 @@ import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Construction;
 import dev.jayse.everdeep.siege.Siege;
-import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.properties.PistonType;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
@@ -41,33 +39,29 @@ public final class BaseConstruction {
 
     public static void register(IEventBus bus) {
         TYPES.register(bus);
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, BaseConstruction::placed);
     }
 
     private static String key(BlockState state) {
         return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
     }
 
-    private static void placed(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getLevel() instanceof ServerLevel world)
-                || world.dimension() != Level.OVERWORLD) return;
-        var changes = event instanceof BlockEvent.EntityMultiPlaceEvent multi
-                ? multi.getReplacedBlockSnapshots() : List.of(event.getBlockSnapshot());
-        for (var change : changes) {
-            var block = change.getCurrentState();
-            if (block.isAir() || !change.getState().canBeReplaced() || change.getState().is(block.getBlock())) continue;
-            for (var stack : player.getHandSlots()) {
-                if (stack.getItem() instanceof BlockItem && block.getBlock().asItem() == stack.getItem()) {
-                    mark(world, change.getPos(), key(block));
-                    break;
-                }
-            }
+    public static void placed(Level level, BlockPos origin, BlockState before, BlockState placed, LivingEntity placer) {
+        if (!(placer instanceof ServerPlayer) || !(level instanceof ServerLevel world)
+                || world.dimension() != Level.OVERWORLD || before == null) return;
+        confirm(world, origin, before, placed);
+        // For multi-block placements only, e.g. a bed's head or a door's upper half.
+        if (!world.captureBlockSnapshots) return;
+        for (var change : world.capturedBlockSnapshots) {
+            var pos = change.getPos();
+            if (origin.distManhattan(pos) == 1) confirm(world, pos, change.getState(), placed);
         }
     }
 
-    private static void mark(ServerLevel world, BlockPos pos, String block) {
+    private static void confirm(ServerLevel world, BlockPos pos, BlockState before, BlockState placed) {
+        var actual = key(world.getBlockState(pos));
+        if (!Construction.confirms(key(before), actual, key(placed))) return;
         var chunk = world.getChunkAt(pos);
-        chunk.getData(PLACED).placed(SiegeData.cell(pos), block);
+        chunk.getData(PLACED).placed(SiegeData.cell(pos), actual);
         chunk.setUnsaved(true);
     }
 
@@ -89,18 +83,21 @@ public final class BaseConstruction {
         var chunk = world.getChunkAt(from);
         if (!chunk.hasData(PLACED)) return;
         var block = key(piston.getMovedState());
-        boolean moved = chunk.getData(PLACED).take(SiegeData.cell(from), block);
+        var source = chunk.getData(PLACED);
+        if (!source.matches(SiegeData.cell(from), block)) return;
+        var target = world.getChunkAt(to);
+        source.push(SiegeData.cell(from), block, target.getData(PLACED), SiegeData.cell(to));
         chunk.setUnsaved(true);
-        if (moved) mark(world, to, block);
+        target.setUnsaved(true);
     }
 
     public static void falling(FallingBlockEntity entity, BlockState state) {
         if (!(entity.level() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return;
         var pos = entity.blockPosition();
         var chunk = world.getChunkAt(pos);
-        if (chunk.hasData(PLACED) && chunk.getData(PLACED).matches(SiegeData.cell(pos), key(state))) {
-            entity.getPersistentData().putString(FALLING, key(state));
-        }
+        if (!chunk.hasData(PLACED)) return;
+        String carried = chunk.getData(PLACED).falling(SiegeData.cell(pos), key(state));
+        if (!carried.isEmpty()) entity.getPersistentData().putString(FALLING, carried);
     }
 
     public static void landed(FallingBlockEntity entity, BlockPos pos, BlockState state) {
@@ -113,34 +110,67 @@ public final class BaseConstruction {
     }
 
     static void loseBase(ServerLevel level, Cell center) {
+        var world = new Demolition(level);
         int radius = Siege.BASE_RADIUS;
         for (int x = (center.x() - radius) >> 4; x <= (center.x() + radius) >> 4; x++) {
             for (int z = (center.z() - radius) >> 4; z <= (center.z() + radius) >> 4; z++) {
                 var chunk = level.getChunk(x, z);
-                if (chunk.hasData(PLACED)) {
-                    chunk.getData(PLACED).demolish(center, part -> {
-                        var pos = SiegeData.pos(part);
-                        if (level.getBlockEntity(pos) instanceof PistonMovingBlockEntity moving) {
-                            return key(moving.getMovedState());
-                        }
-                        return key(level.getBlockState(pos));
-                    }, part -> remove(level, SiegeData.pos(part)));
-                }
+                if (chunk.hasData(PLACED)) chunk.getData(PLACED).demolish(center, world);
             }
+        }
+    }
+
+    private record Demolition(ServerLevel level) implements Construction.Demolition {
+        @Override
+        public String block(Cell part) {
+            var pos = SiegeData.pos(part);
+            if (level.getBlockEntity(pos) instanceof PistonMovingBlockEntity moving) return key(moving.getMovedState());
+            return key(level.getBlockState(pos));
+        }
+
+        @Override
+        public Cell chestPartner(Cell part) {
+            var pos = SiegeData.pos(part);
+            var state = level.getBlockState(pos);
+            if (!(state.getBlock() instanceof ChestBlock) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
+            return SiegeData.cell(pos.relative(ChestBlock.getConnectedDirection(state)));
+        }
+
+        @Override
+        public void makeSingle(Cell part) {
+            var pos = SiegeData.pos(part);
+            level.setBlock(pos, level.getBlockState(pos).setValue(ChestBlock.TYPE, ChestType.SINGLE), REMOVE_FLAGS);
+        }
+
+        @Override
+        public Cell extendedHead(Cell part) {
+            var pos = SiegeData.pos(part);
+            var state = level.getBlockState(pos);
+            if (!(state.getBlock() instanceof PistonBaseBlock) || !state.getValue(PistonBaseBlock.EXTENDED)) return null;
+            var facing = state.getValue(PistonBaseBlock.FACING);
+            var type = state.is(Blocks.STICKY_PISTON) ? PistonType.STICKY : PistonType.DEFAULT;
+            var front = pos.relative(facing);
+            var head = level.getBlockState(front);
+            if (level.getBlockEntity(front) instanceof PistonMovingBlockEntity moving && moving.isSourcePiston()) {
+                head = moving.getMovedState();
+            }
+            return head.is(Blocks.PISTON_HEAD) && head.getValue(PistonHeadBlock.FACING) == facing
+                    && head.getValue(PistonHeadBlock.TYPE) == type ? SiegeData.cell(front) : null;
+        }
+
+        @Override
+        public void clearOwnSlots(Cell part) {
+            if (level.getBlockEntity(SiegeData.pos(part)) instanceof Container ownSlots) ownSlots.clearContent();
+        }
+
+        @Override
+        public void removeWithoutDrops(Cell part) {
+            remove(level, SiegeData.pos(part));
         }
     }
 
     static void remove(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
-        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-            var other = pos.relative(ChestBlock.getConnectedDirection(state));
-            var remaining = level.getBlockState(other);
-            if (remaining.is(state.getBlock()) && remaining.getValue(ChestBlock.TYPE) != ChestType.SINGLE
-                    && other.relative(ChestBlock.getConnectedDirection(remaining)).equals(pos)) {
-                level.setBlock(other, remaining.setValue(ChestBlock.TYPE, ChestType.SINGLE), REMOVE_FLAGS);
-            }
-        }
-        if (level.getBlockEntity(pos) instanceof Container ownSlots) ownSlots.clearContent();
         if (state.hasBlockEntity()) level.removeBlockEntity(pos);
         level.setBlock(pos, state.getFluidState().createLegacyBlock(), REMOVE_FLAGS);
     }

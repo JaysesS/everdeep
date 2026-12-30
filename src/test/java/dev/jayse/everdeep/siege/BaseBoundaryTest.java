@@ -22,6 +22,21 @@ class BaseBoundaryTest {
     private final Map<Cell, Integer> contents = new HashMap<>();
     private final Construction marks = new Construction();
 
+    private final Map<Cell, Cell> partners = new HashMap<>();
+    private final Map<Cell, Cell> heads = new HashMap<>();
+    private final Construction.Demolition world = new Construction.Demolition() {
+        @Override public String block(Cell part) { return blocks.get(part); }
+        @Override public Cell chestPartner(Cell part) { return partners.get(part); }
+        @Override public void makeSingle(Cell partner) { partners.remove(partner); }
+        @Override public Cell extendedHead(Cell part) { return heads.get(part); }
+        @Override public void clearOwnSlots(Cell part) { contents.remove(part); }
+        @Override public void removeWithoutDrops(Cell part) {
+            assertFalse(heads.entrySet().stream().anyMatch(e -> e.getValue().equals(part) && blocks.containsKey(e.getKey())));
+            partners.remove(part);
+            blocks.remove(part);
+        }
+    };
+
     private Cell offset(int x, int y, int z) {
         return new Cell(center.x() + x, center.y() + y, center.z() + z);
     }
@@ -38,6 +53,8 @@ class BaseBoundaryTest {
         chest(outside, 6);
         chest(innerHalf, 8);
         chest(outerHalf, 20);
+        partners.put(innerHalf, outerHalf);
+        partners.put(outerHalf, innerHalf);
         blocks.put(natural, "minecraft:stone");
         blocks.put(unknown, "minecraft:chest");
         contents.put(unknown, 7);
@@ -65,18 +82,59 @@ class BaseBoundaryTest {
         siege.defenderDied(two.id());
         var result = siege.finishBattle(team, blocks::remove, origin -> {
             assertEquals(target.center(), origin);
-            saved.demolish(origin, blocks::get, part -> {
-                contents.remove(part);
-                blocks.remove(part);
-            });
+            saved.demolish(origin, world);
         });
         assertEquals(Siege.Outcome.DEFEAT, result);
         assertEquals(Siege.Stage.DEFEAT, builder.getLast().view().stage());
         assertEquals(target.center(), builder.getLast().view().center());
         assertEquals(builder, miner);
         assertEquals(Set.of(natural, unknown, outerHalf, outside), blocks.keySet());
+        assertTrue(partners.isEmpty());
         assertEquals(Map.of(outerHalf, 20, outside, 6, unknown, 7), contents);
         assertEquals(Set.of(outerHalf, outside), saved.snapshot().keySet());
+    }
+
+    @Test
+    void boneMealRestoringAnUnknownSaplingDoesNotConfirmPlacement() {
+        String sapling = "minecraft:oak_sapling";
+        assertFalse(Construction.confirms("minecraft:air", sapling, null));
+    }
+
+    @Test
+    void powderSnowIsPlacedEvenWhenOnlyAnEmptyBucketRemains() {
+        String snow = "minecraft:powder_snow";
+        assertTrue(Construction.confirms("minecraft:air", snow, snow));
+    }
+
+    @Test
+    void extendedHeadInsideTheSphereVanishesAfterItsMarkedPistonWithoutBreakingTheBaseForLoot() {
+        var base = offset(31, 0, 0);
+        var head = offset(30, 0, 0);
+        blocks.put(base, "minecraft:piston");
+        blocks.put(head, "minecraft:piston_head");
+        marks.placed(base, blocks.get(base));
+        heads.put(base, head);
+        marks.demolish(center, world);
+        assertTrue(blocks.isEmpty());
+    }
+
+    @Test
+    void aMatchingNeighborOrAChangeOfChestStateDoesNotProvePlacement() {
+        assertFalse(Construction.confirms("minecraft:chest", "minecraft:chest", "minecraft:chest"));
+        assertFalse(Construction.confirms("minecraft:air", "minecraft:oak_log", "minecraft:oak_sapling"));
+    }
+
+    @Test
+    void outsidePartsAndUnconfirmedPistonsArePreserved() {
+        blocks.put(innerHalf, "minecraft:piston");
+        blocks.put(outerHalf, "minecraft:piston_head");
+        blocks.put(inside, "minecraft:piston");
+        blocks.put(natural, "minecraft:piston_head");
+        heads.put(innerHalf, outerHalf);
+        heads.put(inside, natural);
+        marks.placed(innerHalf, blocks.get(innerHalf));
+        marks.demolish(center, world);
+        assertEquals(Set.of(outerHalf, inside, natural), blocks.keySet());
     }
 
     @Test
@@ -95,22 +153,22 @@ class BaseBoundaryTest {
         var block = "minecraft:sand";
         marks.placed(outside, block);
         var afterPush = offset(0, 0, -32);
-        var pushed = marks.take(outside, block);
-        assertTrue(pushed);
-        marks.placed(afterPush, block);
+        assertTrue(marks.push(outside, block, marks, afterPush));
         var saved = new Construction(marks.snapshot());
-        assertFalse(saved.take(outside, block));
-        assertTrue(saved.take(afterPush, block));
+        assertEquals("", saved.falling(outside, block));
+        var carried = saved.falling(afterPush, block);
+        assertEquals(block, carried);
+        saved.replaced(afterPush);
         var landed = offset(0, -1, -Siege.BASE_RADIUS + 1);
-        saved.landed(landed, block, "minecraft:gravel");
+        saved.landed(landed, carried, "minecraft:gravel");
         assertTrue(saved.snapshot().isEmpty());
-        saved.landed(landed, block, block);
+        saved.landed(landed, carried, block);
         assertEquals(Set.of(landed), new Construction(saved.snapshot()).losses(center, p -> block));
         saved.replaced(landed);
         assertTrue(saved.losses(center, p -> block).isEmpty());
         saved.placed(landed, block);
         assertTrue(saved.losses(center, p -> "minecraft:gravel").isEmpty());
-        assertFalse(saved.take(landed, "minecraft:gravel"));
+        assertFalse(saved.push(landed, "minecraft:gravel", saved, outside));
         assertTrue(saved.snapshot().isEmpty());
     }
 }

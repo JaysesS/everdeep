@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 public final class Construction {
@@ -22,6 +21,10 @@ public final class Construction {
         return Map.copyOf(marks);
     }
 
+    public static boolean confirms(String before, String actual, String placedByPlayer) {
+        return !before.equals(actual) && actual.equals(placedByPlayer);
+    }
+
     public void placed(Cell part, String block) {
         marks.put(part, block);
     }
@@ -35,8 +38,14 @@ public final class Construction {
         return marks.remove(part) != null;
     }
 
-    public boolean take(Cell part, String block) {
-        return block.equals(marks.remove(part));
+    public boolean push(Cell from, String block, Construction destination, Cell to) {
+        if (!block.equals(marks.remove(from))) return false;
+        destination.placed(to, block);
+        return true;
+    }
+
+    public String falling(Cell part, String block) {
+        return matches(part, block) ? block : "";
     }
 
     public boolean matches(Cell part, String block) {
@@ -51,13 +60,28 @@ public final class Construction {
         return lost;
     }
 
-    public void demolish(Cell center, Function<Cell, String> actual, Consumer<Cell> removeWithoutDrops) {
-        for (var part : losses(center, actual)) {
+    public interface Demolition {
+        String block(Cell part);
+        Cell chestPartner(Cell part);
+        void makeSingle(Cell partner);
+        Cell extendedHead(Cell base);
+        void clearOwnSlots(Cell part);
+        void removeWithoutDrops(Cell part);
+    }
+
+    public void demolish(Cell center, Demolition world) {
+        for (var part : losses(center, world::block)) {
             var marked = marks.get(part);
-            if (marked != null && marked.equals(actual.apply(part))) {
-                removeWithoutDrops.accept(part);
-                replaced(part);
-            }
+            if (marked == null || !marked.equals(world.block(part))) continue;
+            var partner = world.chestPartner(part);
+            if (partner != null && part.equals(world.chestPartner(partner))
+                    && marked.equals(world.block(partner))) world.makeSingle(partner);
+            var head = world.extendedHead(part);
+            world.clearOwnSlots(part);
+            world.removeWithoutDrops(part);
+            replaced(part);
+            // Breaking a head first would cause its attached base to drop an item.
+            if (head != null && inside(center, head)) world.removeWithoutDrops(head);
         }
     }
 

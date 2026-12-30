@@ -52,12 +52,13 @@ class ConstructionSaveTest {
         var sand = "minecraft:sand";
         origin.placed(from, sand);
         origin = storage.read(null, storage.write(origin, null), null);
-        assertTrue(origin.take(from, sand));
-        target.placed(pushed, sand);
+        assertTrue(origin.push(from, sand, target, pushed));
         assertNull(storage.write(origin, null));
         target = storage.read(null, storage.write(target, null), null);
-        assertTrue(target.take(pushed, sand));
-        target.landed(landed, sand, sand);
+        String carried = target.falling(pushed, sand);
+        assertTrue(target.replaced(pushed));
+        assertNull(storage.write(target, null));
+        target.landed(landed, carried, sand);
         target = storage.read(null, storage.write(target, null), null);
         assertEquals(Set.of(landed), target.losses(landed, p -> sand));
         target.replaced(landed);
