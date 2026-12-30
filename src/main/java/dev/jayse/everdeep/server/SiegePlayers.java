@@ -77,10 +77,10 @@ public final class SiegePlayers {
     static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable() && data.siege().view().filter(view -> view.stage() == Siege.Stage.BATTLE).isPresent()) {
-            WaitingMode.apply(player, data.siege());
-            data.onJoin(member(player));
-        }
+        if (!data.readable()) return;
+        WaitingMode.apply(player, data.siege());
+        if (data.awaitingEnemies() && !data.siege().paused()) return;
+        if (data.siege().respawn(member(player), online(player.server))) data.setDirty();
     }
 
     static Participant member(ServerPlayer player) {

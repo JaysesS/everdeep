@@ -488,6 +488,13 @@ public final class Siege {
         else if (lastDefeat != null) member.send(lastDefeat, true);
     }
 
+    public boolean respawn(Participant member, List<Participant> online) {
+        if (current == null || !member.alive()) return false;
+        if (current.stage == Stage.PREPARATION && current.ticksLeft == 0 && advance(0, online)) return true;
+        onJoin(member);
+        return false;
+    }
+
     public Optional<DefenceArea> activeArea(List<Participant> online) {
         return paused || online.isEmpty() ? Optional.empty() : view().map(View::defenceArea);
     }

@@ -18,8 +18,12 @@ import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -260,6 +264,50 @@ class SiegeSaveTest {
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(
                 target, Siege.Dimension.OVERWORLD, true, target, site, List.of(player)));
         return data;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ordinaryDeathKeepsTheWorldsInventoryResultAcrossRestart(boolean keepInventory) {
+        var data = placed();
+        var rules = new GameRules();
+        rules.getRule(GameRules.RULE_KEEPINVENTORY).set(keepInventory, null);
+        var playerTag = new CompoundTag();
+        playerTag.put("Inventory", MiningRecoveryTest.inventory("iron_pickaxe", 1));
+        var ground = new ListTag();
+        var dead = new Participant(DEFENDER, Siege.Dimension.MINING, false, false, n -> {});
+        var notices = new ArrayList<Participant.Notice>();
+        var alive = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notices::add);
+        var siege = data.siege();
+        assertTrue(siege.deliver("minecraft:raw_iron", 3, List.of(alive)));
+        notices.clear();
+        var before = siege.view().orElseThrow();
+        assertFalse(Siege.canSetSpawn(dead.dimension()));
+        assertFalse(siege.defenderDied(dead));
+        // The world owns drops and the respawn inventory. Supply both vanilla outcomes.
+        if (!rules.getBoolean(GameRules.RULE_KEEPINVENTORY)) {
+            ground.addAll(playerTag.getList("Inventory", Tag.TAG_COMPOUND));
+            playerTag.put("Inventory", new ListTag());
+        }
+        playerTag.putString("Dimension", "minecraft:overworld");
+        assertFalse(siege.respawn(alive, List.of(alive)));
+        assertEquals(before, notices.getLast().view());
+        assertTrue(siege.disconnected(alive, List.of()));
+        var saved = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var persisted = new CompoundTag();
+        var restored = MiningWorlds.login(playerTag.copy(), saved, DEFENDER, persisted);
+        saved.onJoin(alive);
+        assertTrue(notices.getLast().paused());
+        assertTrue(saved.siege().resume(DEFENDER, siege.battleId(), List.of(alive)));
+        var current = notices.getLast().view();
+        WaitingMode.sync(persisted, GameType.SURVIVAL, current.watchOnly(DEFENDER), mode -> fail());
+        assertEquals(before, current);
+        assertEquals(new Siege.History(0, 0), saved.siege().history());
+        assertTrue(saved.siege().pendingReturns().isEmpty());
+        assertEquals("minecraft:overworld", restored.getString("Dimension"));
+        var pick = MiningRecoveryTest.inventory("iron_pickaxe", 1);
+        assertEquals(keepInventory ? pick : new ListTag(), restored.get("Inventory"));
+        assertEquals(keepInventory ? new ListTag() : pick, ground);
     }
 
     @Test
