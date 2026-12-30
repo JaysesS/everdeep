@@ -267,6 +267,9 @@ class ExpeditionTest {
         first.duringInspection = () -> siege.defenderDied(first.id);
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(first.online(), second.online())));
         assertTrue(siege.view().orElseThrow().fallen().contains(first.id));
+        assertEquals(MINING, first.position.dimension());
+        assertEquals(firstGate, siege.expeditions().entrances().get(first.id));
+        assertFalse(first.returnToEntry());
         assertEquals(Siege.Stage.BATTLE, second.notices.getLast().view().stage());
         assertEquals(new ReturnPoint(OVERWORLD, secondGate), second.position);
     }

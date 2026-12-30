@@ -87,11 +87,16 @@ final class SafeTravel {
         return true;
     }
 
+    private static boolean canMove(ServerPlayer player) {
+        return player.isAlive() && !player.isRemoved() && !player.wonGame && !SiegePause.active(player.server);
+    }
+
     static boolean move(ServerPlayer player, ReturnPoint point) {
         var level = destination(player.server, point.dimension());
         if (level == null) return false;
         var feet = SiegeData.pos(point.feet()).getBottomCenter();
         if (player.isSleeping()) player.stopSleepInBed(true, true);
+        if (!canMove(player)) return false;
         player.teleportTo(level, feet.x, feet.y, feet.z, player.getYRot(), player.getXRot());
         if (player.level() != level || player.position().distanceToSqr(feet) > 0.01) return false;
         player.setDeltaMovement(Vec3.ZERO);
@@ -123,7 +128,7 @@ final class SafeTravel {
             if (!level.getEntities(null, area).isEmpty()) continue;
             if (BlockPos.betweenClosedStream(floor.offset(-1, 0, -1), floor.offset(1, 2, 1))
                     .anyMatch(pos -> !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos))) continue;
-            if (SiegePause.active(player.server)) return new ReturnPoint.Surface(null, true);
+            if (!canMove(player)) return new ReturnPoint.Surface(null, true);
             for (var block : BlockPos.betweenClosed(floor.offset(-1, 0, -1), floor.offset(1, 0, 1))) {
                 level.setBlock(block, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }

@@ -138,6 +138,25 @@ class MiningRenewalTest {
         assertEquals(attempts, opened);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void disconnectWhileResumingCannotReleaseTheNewPause(boolean preparation) {
+        win();
+        if (preparation) siege.advanceVote(1200, players, n -> 0);
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var guest = new Participant(new UUID(2, 3), Siege.Dimension.OVERWORLD, true, true, right::add);
+        var returned = Participant.online(one, Siege.Dimension.OVERWORLD, true, false, false,
+                () -> siege.leaveMine(one, core, p -> {
+                    siege.disconnected(players.getFirst(), List.of(guest));
+                    return new ReturnPoint.Landing(true, 0, true, false);
+                }, gate -> fail(), p -> fail()), left::add);
+        assertFalse(siege.resume(one, siege.battleId(), List.of(returned, guest)));
+        assertTrue(siege.paused());
+        assertTrue(right.getLast().paused());
+        assertEquals(entrance, siege.expeditions().entrances().get(one));
+        assertTrue(siege.resume(one, siege.battleId(), players));
+    }
+
     @Test
     void aPauseDuringTheBackupSearchPreventsBuildingAPlatform() {
         win();

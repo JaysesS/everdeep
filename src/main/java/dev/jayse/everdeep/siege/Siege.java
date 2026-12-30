@@ -172,9 +172,9 @@ public final class Siege {
 
     public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
                              Function<Cell, ReturnPoint.Surface> surface, Predicate<ReturnPoint> teleport) {
-        if (paused || pendingReturns.contains(id)) return false;
         var generation = expeditions;
         var phase = current == null ? null : current.stage;
+        if (!travelStillValid(id, generation, phase)) return false;
         var gate = expeditions.entrances().getOrDefault(id, shared);
         ReturnPoint target = null;
         for (var origin : gate.equals(shared) ? List.of(gate) : List.of(gate, shared)) {
@@ -218,6 +218,7 @@ public final class Siege {
 
     private boolean travelStillValid(UUID id, Expeditions generation, Stage phase) {
         return !paused && !pendingReturns.contains(id) && generation == expeditions
+                && (current == null || !current.fallen.contains(id))
                 && phase == (current == null ? null : current.stage);
     }
 
@@ -460,19 +461,23 @@ public final class Siege {
                 member.id().equals(id) && member.alive() && participant(member))) return false;
         paused = false;
         notifyPlayers(online, true);
-        return true;
+        return !paused;
+    }
+
+    private boolean active(long battle, Stage stage) {
+        return !paused && current != null && battle == battleId && current.stage == stage;
     }
 
     private void notifyPlayers(List<Participant> online, boolean announcement) {
         var battle = battleId;
         var stage = current.stage;
         for (var member : online) {
-            if (paused || current == null || battle != battleId || current.stage != stage) return;
+            if (!active(battle, stage)) return;
             member.send(current, announcement);
         }
         if (!announcement) return;
         for (var member : online) {
-            if (paused || current == null || battle != battleId || current.stage != stage) return;
+            if (!active(battle, stage)) return;
             member.returnIfNeeded().run();
         }
     }
