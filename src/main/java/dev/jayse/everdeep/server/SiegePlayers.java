@@ -79,8 +79,7 @@ public final class SiegePlayers {
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
         WaitingMode.apply(player, data.siege());
-        if (data.awaitingEnemies() && !data.siege().paused()) return;
-        if (data.siege().respawn(member(player), online(player.server))) data.setDirty();
+        if (data.canNotifyPlayers() && data.siege().respawn(member(player), online(player.server))) data.setDirty();
     }
 
     static Participant member(ServerPlayer player) {

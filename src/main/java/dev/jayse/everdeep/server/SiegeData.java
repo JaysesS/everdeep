@@ -151,8 +151,12 @@ public final class SiegeData extends SavedData {
         return awaitingEnemies && siege.battleId() == Siege.FIRST_BATTLE;
     }
 
+    boolean canNotifyPlayers() {
+        return siege.paused() || !awaitingEnemies();
+    }
+
     void onJoin(Participant member) {
-        if (siege.paused() || !awaitingEnemies()) siege.onJoin(member);
+        if (canNotifyPlayers()) siege.onJoin(member);
     }
 
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {

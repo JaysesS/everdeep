@@ -18,7 +18,6 @@ import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import org.junit.jupiter.api.Test;
@@ -273,8 +272,6 @@ class SiegeSaveTest {
         var rules = new GameRules();
         rules.getRule(GameRules.RULE_KEEPINVENTORY).set(keepInventory, null);
         var playerTag = new CompoundTag();
-        playerTag.put("Inventory", MiningRecoveryTest.inventory("iron_pickaxe", 1));
-        var ground = new ListTag();
         var dead = new Participant(DEFENDER, Siege.Dimension.MINING, false, false, n -> {});
         var notices = new ArrayList<Participant.Notice>();
         var alive = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notices::add);
@@ -285,10 +282,8 @@ class SiegeSaveTest {
         assertFalse(Siege.canSetSpawn(dead.dimension()));
         assertFalse(siege.defenderDied(dead));
         // The world owns drops and the respawn inventory. Supply both vanilla outcomes.
-        if (!rules.getBoolean(GameRules.RULE_KEEPINVENTORY)) {
-            ground.addAll(playerTag.getList("Inventory", Tag.TAG_COMPOUND));
-            playerTag.put("Inventory", new ListTag());
-        }
+        playerTag.put("Inventory", rules.getBoolean(GameRules.RULE_KEEPINVENTORY)
+                ? MiningRecoveryTest.inventory("iron_pickaxe", 1) : new ListTag());
         playerTag.putString("Dimension", "minecraft:overworld");
         assertFalse(siege.respawn(alive, List.of(alive)));
         assertEquals(before, notices.getLast().view());
@@ -307,7 +302,6 @@ class SiegeSaveTest {
         assertEquals("minecraft:overworld", restored.getString("Dimension"));
         var pick = MiningRecoveryTest.inventory("iron_pickaxe", 1);
         assertEquals(keepInventory ? pick : new ListTag(), restored.get("Inventory"));
-        assertEquals(keepInventory ? new ListTag() : pick, ground);
     }
 
     @Test

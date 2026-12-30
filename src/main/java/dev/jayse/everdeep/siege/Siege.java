@@ -489,9 +489,12 @@ public final class Siege {
     }
 
     public boolean respawn(Participant member, List<Participant> online) {
-        if (current == null || !member.alive()) return false;
-        if (current.stage == Stage.PREPARATION && current.ticksLeft == 0 && advance(0, online)) return true;
-        onJoin(member);
+        if (!member.alive()) return false;
+        if (current != null && current.stage == Stage.PREPARATION && current.ticksLeft == 0 && advance(0, online)) {
+            return true;
+        }
+        if (!paused && current != null && current.stage == Stage.REWARD) member.send(current, false);
+        else onJoin(member);
         return false;
     }
 
