@@ -685,6 +685,15 @@ class SiegeSaveTest {
             assertFalse(replay.siege().watchOnly(DEFENDER));
             assertEquals(16, login(replay, saved, 16));
             assertFalse(replay.siege().awaitingSafeReturn(DEFENDER));
+            startSecondWave(replay.siege(), team);
+            loseCore(replay.siege());
+            var later = SiegeData.load(replay.save(new CompoundTag(), null), null);
+            MiningWorlds.login(new CompoundTag(), later, DEFENDER, saved);
+            assertEquals(16, login(later, saved, 16));
+            assertTrue(later.siege().awaitingSafeReturn(DEFENDER));
+            returnAfterLoss(later, saved);
+            assertEquals(12, login(later, saved.copy(), 12));
+            assertFalse(later.siege().awaitingSafeReturn(DEFENDER));
         }
     }
 
@@ -872,6 +881,17 @@ class SiegeSaveTest {
         try (var input = new DataInputStream(getClass().getResourceAsStream("format5/" + file))) {
             return NbtIo.read(input);
         }
+    }
+
+    @Test
+    void defeatOfAnotherPlayerDoesNotRequireMovingAVictorFromEarlyFormatFive() throws IOException {
+        // 3b52c61 persisted a mandatory return for a player who missed the final battle.
+        var data = SiegeData.load(formatFive("3b52c61/world.nbt"), null);
+        var player = formatFive("3b52c61/player.nbt");
+        assertEquals(Set.of(ally.id()), data.siege().lastDefeat().orElseThrow().defenders());
+        MiningWorlds.login(new CompoundTag(), data, DEFENDER, player);
+        assertEquals(13, login(data, player, 13));
+        assertEquals(Set.of(ally.id()), data.siege().pendingReturns());
     }
 
     @Test

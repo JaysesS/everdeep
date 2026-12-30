@@ -45,9 +45,11 @@ public final class Siege {
         }
     }
 
-    public record Observation(Revival event, int defeats, boolean fallen, int settled, int relocated, boolean waiting) {
+    public record LossReceipt(int settled, long battle, int relocated, boolean waiting) {}
+
+    public record Observation(Revival event, int defeats, boolean fallen, LossReceipt receipt) {
         public Observation(Revival event, int defeats, boolean fallen) {
-            this(event, defeats, fallen, defeats, 0, false);
+            this(event, defeats, fallen, new LossReceipt(defeats, NO_BATTLE, 0, false));
         }
 
         public boolean lost(History history) {
@@ -66,10 +68,13 @@ public final class Siege {
     public enum ObserverLoss { NONE, DISCARD, RESPAWN }
     public enum ObserverMode { INACTIVE, WATCH, REPLAY }
 
-    public record ObserverOutcome(int defeat, boolean fallen, Revival lastReturn, int sequence) {
+    public record ObserverOutcome(int defeat, boolean fallen, Revival lastReturn, int sequence, long battle) {
         ObserverLoss apply(Observation player) {
             if (fallen) return ObserverLoss.RESPAWN;
             if (lastReturn.equals(Revival.NONE)) return ObserverLoss.DISCARD;
+            if (lastReturn.battle <= player.receipt.battle && player.receipt.battle < battle) {
+                return ObserverLoss.DISCARD;
+            }
             return player.returned(defeat - 1, lastReturn) ? ObserverLoss.DISCARD : ObserverLoss.RESPAWN;
         }
     }
@@ -208,7 +213,7 @@ public final class Siege {
         pendingReturns.addAll(awaitingReturn);
         if (saved != null && saved.stage == Stage.DEFEAT) {
             lastDefeat = saved;
-            rememberObservers(saved, history.defeats);
+            rememberObservers(saved, history.defeats, battleId - 1);
         } else current = saved;
         returnDefeats.putAll(returns);
         this.battleId = battleId;
@@ -296,14 +301,14 @@ public final class Siege {
         return Map.copyOf(returnDefeats);
     }
 
-    private void rememberObservers(View loss, int defeat) {
+    private void rememberObservers(View loss, int defeat, long lostBattle) {
         var affected = new HashSet<>(loss.defenders);
         affected.addAll(completedRevivals.keySet());
         affected.addAll(loss.revivals.keySet());
         for (var id : affected) {
             var lastReturn = loss.revivals.getOrDefault(id, completedRevivals.getOrDefault(id, Revival.NONE));
             int sequence = Math.max(defeat, lossSequence(id) + 1);
-            observerOutcomes.put(id, new ObserverOutcome(defeat, loss.fallen.contains(id), lastReturn, sequence));
+            observerOutcomes.put(id, new ObserverOutcome(defeat, loss.fallen.contains(id), lastReturn, sequence, lostBattle));
         }
         lossesBeforeDeath.clear();
     }
@@ -318,11 +323,16 @@ public final class Siege {
     }
 
     public int settledLosses(UUID id, Observation player) {
-        return Math.max(player.settled, lossSequence(id));
+        return Math.max(player.receipt.settled, lossSequence(id));
+    }
+
+    public long settledBattle(UUID id) {
+        var outcome = observerOutcomes.get(id);
+        return outcome == null ? NO_BATTLE : outcome.battle;
     }
 
     public void beginObservation(UUID id, Observation player) {
-        recordPriorLosses(id, Math.max(player.settled, player.relocated));
+        recordPriorLosses(id, Math.max(player.receipt.settled, player.receipt.relocated));
     }
 
     public void recordPriorLosses(UUID id, int received) {
@@ -339,6 +349,11 @@ public final class Siege {
 
     public void restoreObserverOutcomes(Map<UUID, ObserverOutcome> saved) {
         observerOutcomes.putAll(saved);
+        // Early format 5 also recorded a conditional observer return as mandatory.
+        if (lastDefeat != null) saved.forEach((id, outcome) -> {
+            if (outcome.battle == NO_BATTLE && outcome.defeat == history.defeats
+                    && !lastDefeat.defenders.contains(id)) returnDefeats.remove(id, outcome.sequence);
+        });
     }
 
     public ObserverLoss observerLoss(UUID id, Observation saved) {
@@ -346,15 +361,15 @@ public final class Siege {
         // clears the player's observation, so an outstanding fall still needs a respawn.
         if (saved.fallen && saved.lost(history)) return ObserverLoss.RESPAWN;
         var outcome = observerOutcomes.get(id);
-        if (outcome != null && outcome.sequence > saved.settled) return outcome.apply(saved);
+        if (outcome != null && outcome.sequence > saved.receipt.settled) return outcome.apply(saved);
         return saved.lost(history) ? ObserverLoss.DISCARD : ObserverLoss.NONE;
     }
 
     public boolean reconcileReturn(UUID id, Observation player) {
-        boolean updated = recoverFall(id, player);
+        boolean updated = recoverOutcome(id, player);
         // Only last-wave defenders always need a return. For earlier observers the
         // player's own receipt determines whether the victory was already delivered.
-        if (player.waiting || player.relocated < returnDefeats.getOrDefault(id, 0)
+        if (player.receipt.waiting || player.receipt.relocated < returnDefeats.getOrDefault(id, 0)
                 || observerLoss(id, player) == ObserverLoss.RESPAWN) {
             return pendingReturns.add(id) || updated;
         }
@@ -363,24 +378,31 @@ public final class Siege {
         return true;
     }
 
-    private boolean recoverFall(UUID id, Observation player) {
-        if (!player.fallen || !player.lost(history)) return false;
-        int defeat = player.defeats + 1;
+    private boolean recoverOutcome(UUID id, Observation player) {
         var known = observerOutcomes.get(id);
-        if (known != null && known.defeat > defeat) return false;
-        boolean same = known != null && known.defeat == defeat;
-        int sequence = Math.max(player.settled + 1, same ? known.sequence : defeat);
-        boolean fell = same && known.fallen;
-        var event = same && known.lastReturn.includesDeath(player.event) ? known.lastReturn : player.event;
-        var recovered = new ObserverOutcome(defeat, fell, event, sequence);
+        var receipt = player.receipt;
+        // A replayed victory can leave the next loss with the previous loss number.
+        boolean laterBattle = known != null && receipt.battle != NO_BATTLE && known.battle > receipt.battle
+                && known.sequence <= receipt.settled;
+        boolean missedFall = player.fallen && player.lost(history)
+                && (known == null || known.defeat <= player.defeats + 1);
+        if (!laterBattle && !missedFall) return false;
+        int defeat = missedFall ? player.defeats + 1 : known.defeat;
+        boolean sameDefeat = known != null && known.defeat == defeat;
+        int sequence = Math.max(receipt.settled + 1, sameDefeat ? known.sequence : defeat);
+        var event = sameDefeat ? known.lastReturn : Revival.NONE;
+        if (missedFall && !event.includesDeath(player.event)) event = player.event;
+        long lostBattle = sameDefeat ? known.battle : NO_BATTLE;
+        boolean fell = sameDefeat && known.fallen || missedFall && player.event.battle == lostBattle;
+        var recovered = new ObserverOutcome(defeat, fell, event, sequence, lostBattle);
         if (recovered.equals(known)) return false;
         observerOutcomes.put(id, recovered);
-        if (same && returnDefeats.getOrDefault(id, 0) == known.sequence) returnDefeats.put(id, sequence);
+        if (sameDefeat) returnDefeats.replace(id, known.sequence, sequence);
         return true;
     }
 
     public int returnReceipt(UUID id, Observation player) {
-        return Math.max(player.settled, returnDefeats.getOrDefault(id, 0));
+        return Math.max(player.receipt.settled, returnDefeats.getOrDefault(id, 0));
     }
 
     public enum MineLogin { STAY, RETURN_TO_ENTRY, RETURN_AFTER_DEFEAT }
@@ -795,7 +817,7 @@ public final class Siege {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
             pendingReturns.addAll(current.defenders);
-            rememberObservers(current, history.defeats + 1);
+            rememberObservers(current, history.defeats + 1, battleId);
             current.defenders.forEach(id -> returnDefeats.put(id, observerOutcomes.get(id).sequence));
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
             storage.clear();
@@ -840,7 +862,7 @@ public final class Siege {
 
     public ObserverMode observerMode(UUID id, Observation saved) {
         if (!observing(id)) return ObserverMode.INACTIVE;
-        if (saved.settled > lossSequence(id) || saved.returned(history.defeats, nextRevival(id))) {
+        if (saved.receipt.settled > lossSequence(id) || saved.returned(history.defeats, nextRevival(id))) {
             return ObserverMode.REPLAY;
         }
         return ObserverMode.WATCH;
@@ -850,8 +872,8 @@ public final class Siege {
         if (current == null || current.defeatPending()) return false;
         boolean sameSiege = player.defeats == history.defeats;
         boolean recorded = false;
-        if (sameSiege && !player.event.equals(Revival.NONE) && player.settled > lossSequence(id)) {
-            recordPriorLosses(id, player.settled);
+        if (sameSiege && !player.event.equals(Revival.NONE) && player.receipt.settled > lossSequence(id)) {
+            recordPriorLosses(id, player.receipt.settled);
             recorded = true;
         }
         if (observing(id)) return recorded;
@@ -867,7 +889,7 @@ public final class Siege {
             }
             pending = new Revival(event.battle, event.battle >= battleId, event.sequence);
         }
-        if (player.settled > lossSequence(id)) {
+        if (player.receipt.settled > lossSequence(id)) {
             // A later loss also closes an earlier victory, even when its receipt was cleared.
             if (!pending.equals(Revival.NONE)) completedRevivals.put(id, pending);
             pending = Revival.NONE;

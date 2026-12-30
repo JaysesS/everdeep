@@ -43,6 +43,7 @@ public final class SiegeData extends SavedData {
     private static final String ROLLBACK = "everdeep_recovered_after_rollback";
     private static final String REVIVAL_SEQUENCE = "everdeep_revival_sequence";
     private static final String OBSERVER_LOSS = "everdeep_settled_observer_loss";
+    private static final String LOSS_BATTLE = "everdeep_settled_loss_battle";
     private static final String REVIVED_HEALTH = "everdeep_health_after_revival";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private static final String RETURN_PENDING = "everdeep_pending_after_defeat";
@@ -166,13 +167,14 @@ public final class SiegeData extends SavedData {
         if (tag.contains("fallenAtDefeat")) {
             var fallen = readIds(tag, "fallenAtDefeat");
             returns.forEach((id, defeat) -> outcomes.put(id,
-                    new Siege.ObserverOutcome(defeat, fallen.contains(id), Siege.Revival.NONE, defeat)));
+                    new Siege.ObserverOutcome(defeat, fallen.contains(id), Siege.Revival.NONE, defeat, Siege.NO_BATTLE)));
         }
         for (var item : tag.getList("observerOutcomes", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             int defeat = entry.getInt("defeat");
             outcomes.put(entry.getUUID("player"), new Siege.ObserverOutcome(defeat,
-                    entry.getBoolean("fallen"), readRevival(entry), Math.max(defeat, entry.getInt("lossSequence"))));
+                    entry.getBoolean("fallen"), readRevival(entry), Math.max(defeat, entry.getInt("lossSequence")),
+                    entry.getLong("lossBattle")));
         }
         return outcomes;
     }
@@ -245,6 +247,7 @@ public final class SiegeData extends SavedData {
         saved.remove(REVIVAL_SEQUENCE);
         ObserverItems.discard(saved);
         saved.putInt(OBSERVER_LOSS, siege.settledLosses(id, previous));
+        saved.putLong(LOSS_BATTLE, siege.settledBattle(id));
         if (siege.awaitingSafeReturn(id)) saved.putBoolean(RETURN_PENDING, true);
         player.put(Player.PERSISTED_NBT_TAG, saved);
         if (loss == Siege.ObserverLoss.RESPAWN) {
@@ -261,8 +264,9 @@ public final class SiegeData extends SavedData {
         long fell = saved.getLong(OBSERVED);
         long revived = saved.getLong(REVIVED);
         var event = revival(Math.max(fell, revived), saved.getBoolean(ROLLBACK), saved.getLong(REVIVAL_SEQUENCE));
-        return new Siege.Observation(event, saved.getInt(OBSERVED_DEFEATS), fell > revived,
-                settledDefeat(saved), saved.getInt(RETURNED), saved.getInt(RETURN_PENDING) > 0);
+        var receipt = new Siege.LossReceipt(settledDefeat(saved), saved.getLong(LOSS_BATTLE),
+                saved.getInt(RETURNED), saved.getInt(RETURN_PENDING) > 0);
+        return new Siege.Observation(event, saved.getInt(OBSERVED_DEFEATS), fell > revived, receipt);
     }
 
     private static Siege.Revival revival(long battle, boolean rollback, long sequence) {
@@ -466,6 +470,7 @@ public final class SiegeData extends SavedData {
             var entry = writeRevival(id, outcome.lastReturn());
             entry.putInt("defeat", outcome.defeat());
             entry.putInt("lossSequence", outcome.sequence());
+            entry.putLong("lossBattle", outcome.battle());
             entry.putBoolean("fallen", outcome.fallen());
             outcomes.add(entry);
         });
