@@ -120,10 +120,16 @@ public final class SiegePause {
         var source = command.getContext().getSource();
         if (source.getEntity() instanceof ServerPlayer player && restricted(player) && !isResume(command)) {
             event.setCanceled(true);
-            var reason = MiningWorlds.awaitingReturn(player) || player.level().dimension() == MiningGate.WORLD
-                    ? "everdeep.gate.loading" : "everdeep.admission.waiting";
-            source.sendFailure(Component.translatable(active(player.server) ? "everdeep.pause.locked" : reason));
+            source.sendFailure(Component.translatable(reason(SiegeData.get(player.server).siege(), player.getUUID(),
+                    MiningWorlds.awaitingReturn(player) || player.level().dimension() == MiningGate.WORLD)));
         }
+    }
+
+    static String reason(Siege siege, UUID id, boolean mining) {
+        if (siege.paused()) return "everdeep.pause.locked";
+        var view = siege.view().orElse(null);
+        if (view != null && view.watchOnly(id)) return SiegeMessages.admissionKey(view, id);
+        return mining ? "everdeep.gate.loading" : "everdeep.admission.waiting";
     }
 
     private static int resume(ServerPlayer player, long battle) {

@@ -7,10 +7,13 @@ import java.util.UUID;
 import net.minecraft.network.chat.Component;
 
 final class SiegeMessages {
+    static String admissionKey(Siege.View view, UUID player) {
+        return "everdeep.admission." + view.admission(player).name().toLowerCase(Locale.ROOT);
+    }
+
     static Component personal(Siege.View view, UUID player, Component phase) {
-        var admission = view.admission(player).name().toLowerCase(Locale.ROOT);
         return Component.translatable("everdeep.siege.personal",
-                Component.translatable("everdeep.admission." + admission), phase);
+                Component.translatable(admissionKey(view, player)), phase);
     }
 
     static Component phase(Siege.View view, UUID player) {

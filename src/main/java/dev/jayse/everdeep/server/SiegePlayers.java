@@ -92,9 +92,10 @@ public final class SiegePlayers {
                 player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
             }
         }
+        data.settleObserverLoss(player.getPersistentData(), () -> ObserverReturn.resetCondition(player));
         data.reconcileRevival(player.getUUID(), player.getPersistentData());
         WaitingMode.login(player, data.siege());
-        ObserverReturn.attempt(player, data);
+        if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player));
     }
 
@@ -135,6 +136,8 @@ public final class SiegePlayers {
     private static void announce(ServerPlayer player, Siege.View view) {
         applyHearts(player, player, view);
         if (view.stage() == Siege.Stage.DEFEAT) {
+            SiegeData.get(player.server).settleObserverLoss(player.getPersistentData(),
+                    () -> ObserverReturn.resetCondition(player));
             player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
             return;
         }

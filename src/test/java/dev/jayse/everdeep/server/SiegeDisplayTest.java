@@ -26,6 +26,8 @@ class SiegeDisplayTest {
         assertStatus(preparing, guest, "preparing", "preparation");
         siege.advance(preparing.ticksLeft(), List.of(one, two));
         siege.defenderDied(two.id());
+        assertEquals("everdeep.admission.observer", SiegePause.reason(siege, two.id(), false));
+        assertEquals("everdeep.admission.waiting", SiegePause.reason(siege, guest, false));
         siege.disconnected(one, List.of(two));
         assertTrue(siege.paused());
         var battle = siege.view().orElseThrow();

@@ -149,10 +149,27 @@ public final class SiegeData extends SavedData {
 
     void recordObserver(CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        saved.remove(REVIVED);
         saved.putLong(OBSERVED, siege.battleId());
         saved.putInt(OBSERVED_DEFEATS, siege.history().defeats());
         player.put(Player.PERSISTED_NBT_TAG, saved);
         setDirty();
+    }
+
+    void settleObserverLoss(CompoundTag player, Runnable respawn) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (!saved.contains(OBSERVED) || saved.getInt(OBSERVED_DEFEATS) >= siege.history().defeats()) return;
+        boolean fallen = saved.getLong(OBSERVED) > saved.getLong(REVIVED);
+        saved.remove(OBSERVED);
+        saved.remove(OBSERVED_DEFEATS);
+        saved.remove(REVIVED);
+        ObserverItems.discard(saved);
+        if (fallen) respawn.run();
+    }
+
+    boolean canClaimItems(CompoundTag saved) {
+        return saved.getLong(OBSERVED) == saved.getLong(REVIVED)
+                && saved.getInt(OBSERVED_DEFEATS) == siege.history().defeats();
     }
 
     void recordRevival(long battle, CompoundTag player) {

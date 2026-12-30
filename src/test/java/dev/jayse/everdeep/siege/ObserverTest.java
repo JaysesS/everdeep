@@ -46,12 +46,12 @@ class ObserverTest {
         assertFalse(siege.openVote(team));
         var exit = new Cell(core.x() + 4, core.y(), core.z());
         var farther = new Cell(core.x(), core.y() + 4, core.z() + 4);
-        assertFalse(siege.revive(first, point -> new ReturnPoint.Landing(true, 0, false, false),
-                () -> fail(), p -> fail()));
+        assertFalse(siege.revive(first, core, point -> new ReturnPoint.Landing(true, 0, false, false),
+                origin -> fail(), p -> fail()));
         var moves = new ArrayList<ReturnPoint>();
-        assertTrue(siege.revive(first, point -> Set.of(exit, farther).contains(point.feet())
+        assertTrue(siege.revive(first, core, point -> Set.of(exit, farther).contains(point.feet())
                         ? new ReturnPoint.Landing(true, 0, true, false) : ReturnPoint.Landing.BLOCKED,
-                () -> fail(), moves::add));
+                origin -> fail(), moves::add));
         assertEquals(List.of(new ReturnPoint(OVERWORLD, exit)), moves);
         assertTrue(siege.openVote(team));
         assertFalse(siege.openVote(team));
@@ -71,7 +71,7 @@ class ObserverTest {
         assertTrue(siege.ready(first, siege.battleId(), true, team));
         assertTrue(siege.ready(second, siege.battleId(), true, team));
         assertEquals(DEFENDER, left.getLast().view().admission(first));
-        assertFalse(siege.revive(first, p -> fail(), () -> fail(), p -> fail()));
+        assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
         assertEquals(new Siege.History(0, 3), siege.history());
     }
 
@@ -88,7 +88,7 @@ class ObserverTest {
         assertTrue(siege.defenderDied(ally));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
         assertFalse(siege.reconcileRevival(first, Siege.FIRST_BATTLE, 0, 0));
-        assertFalse(siege.revive(first, p -> fail(), () -> fail(), p -> fail()));
+        assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
         assertTrue(siege.lastDefeat().orElseThrow().revivals().isEmpty());
     }
 
@@ -106,11 +106,11 @@ class ObserverTest {
         var status = left.getLast().view();
         assertEquals(RETURNING, status.admission(first));
         assertEquals(6, status.applyHearts(first, 1, 4, 4, true).orElseThrow().extra());
-        assertTrue(siege.revive(first, p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
         siege.onJoin(builder);
         assertEquals(WAITING, left.getLast().view().admission(first));
         assertTrue(left.getLast().view().watchOnly(first));
-        assertFalse(siege.revive(first, p -> fail(), () -> fail(), p -> fail()));
+        assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
     }
 
     @Test
@@ -120,9 +120,28 @@ class ObserverTest {
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         var clearing = new ReturnPoint(OVERWORLD, new Cell(core.x() + 9, core.y(), core.z()));
         var moves = new ArrayList<ReturnPoint>();
-        assertTrue(siege.revive(first, p -> clearing.equals(p) ? new ReturnPoint.Landing(true, 0, true, false)
-                : ReturnPoint.Landing.BLOCKED, () -> fail("nearest clearing is accessible"), moves::add));
+        assertTrue(siege.revive(first, core, p -> clearing.equals(p) ? new ReturnPoint.Landing(true, 0, true, false)
+                : ReturnPoint.Landing.BLOCKED, origin -> fail("nearest clearing is accessible"), moves::add));
         assertEquals(List.of(clearing), moves);
+    }
+
+    @Test
+    void aLoadingSurfaceKeepsPriorityOverTheSharedSpawn() {
+        fall();
+        assertTrue(siege.enemyDied(enemy, team));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        var spawn = new Cell(100, 64, 100);
+        var origins = new ArrayList<Cell>();
+        assertFalse(siege.revive(first, spawn, p -> ReturnPoint.Landing.BLOCKED, origin -> {
+            origins.add(origin);
+            return new ReturnPoint.Surface(null, true);
+        }, p -> fail()));
+        assertEquals(List.of(core), origins);
+        var moves = new ArrayList<ReturnPoint>();
+        assertTrue(siege.revive(first, spawn, p -> spawn.equals(p.feet())
+                        ? new ReturnPoint.Landing(true, 0, true, false) : ReturnPoint.Landing.BLOCKED,
+                origin -> new ReturnPoint.Surface(null, false), moves::add));
+        assertEquals(List.of(new ReturnPoint(OVERWORLD, spawn)), moves);
     }
 
     @Test
@@ -132,15 +151,30 @@ class ObserverTest {
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         var surface = new ReturnPoint(OVERWORLD, new Cell(1, 85, 7));
         var ground = new ReturnPoint.Landing(true, 0, true, false);
-        assertFalse(siege.revive(first, p -> ground, () -> fail(), p -> false));
+        assertFalse(siege.revive(first, core, p -> ground, origin -> fail(), p -> false));
         assertFalse(siege.openVote(team));
-        assertTrue(siege.revive(first, p -> surface.equals(p) ? ground : ReturnPoint.Landing.BLOCKED,
-                () -> surface, point -> {
+        assertTrue(siege.revive(first, core, p -> surface.equals(p) ? ground : ReturnPoint.Landing.BLOCKED,
+                origin -> new ReturnPoint.Surface(surface, false), point -> {
                     assertEquals(surface, point);
-                    assertFalse(siege.revive(first, p -> fail("nested transfer"), () -> fail(), p -> fail()));
+                    assertFalse(siege.revive(first, core, p -> fail("nested transfer"), origin -> fail(), p -> fail()));
                     return true;
                 }));
         assertTrue(siege.openVote(team));
+    }
+
+    @Test
+    void aLateObserverWhoCannotYetVoteDoesNotDelayTheUnanimousChoice() {
+        fall();
+        var survivors = List.of(ally);
+        assertTrue(siege.enemyDied(enemy, survivors));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(survivors));
+        siege.onJoin(builder);
+        assertEquals(RETURNING, left.getLast().view().admission(first));
+        assertFalse(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> false));
+        assertTrue(siege.vote(3, second, WaveRewards.Bonus.DAMAGE, team, n -> fail()));
+        assertEquals(Siege.Stage.PREPARATION, right.getLast().view().stage());
+        assertEquals(RETURNING, left.getLast().view().admission(first));
+        assertEquals(WaveRewards.Bonus.DAMAGE, right.getLast().view().rewards().last());
     }
 
     @Test
@@ -156,7 +190,7 @@ class ObserverTest {
         assertFalse(siege.vote(3, first, WaveRewards.Bonus.CORE, team, n -> fail()));
         siege.advanceVote(1, team, n -> 0);
         assertEquals(1, siege.view().orElseThrow().ticksLeft());
-        assertTrue(siege.revive(first, p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
         assertTrue(siege.vote(3, first, WaveRewards.Bonus.CORE, team, n -> fail()));
         siege.advanceVote(1, team, n -> fail());
         assertEquals(PREPARING, left.getLast().view().admission(first));
@@ -172,11 +206,11 @@ class ObserverTest {
         var reward = right.getLast().view();
         siege.advanceVote(reward.ticksLeft() - 1, survivors, n -> fail());
         siege.onJoin(builder);
-        assertFalse(siege.revive(first, p -> new ReturnPoint.Landing(true, 0, false, false), () -> fail(), p -> fail()));
+        assertFalse(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, false, false), origin -> fail(), p -> fail()));
         siege.advanceVote(1, team, n -> 0);
         assertEquals(Siege.Stage.PREPARATION, left.getLast().view().stage());
         assertEquals(RETURNING, left.getLast().view().admission(first));
-        assertTrue(siege.revive(first, p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
         siege.onJoin(builder);
         assertEquals(PREPARING, left.getLast().view().admission(first));
     }
@@ -190,10 +224,10 @@ class ObserverTest {
         assertTrue(siege.pauseIfNeeded(List.of()));
         siege.onJoin(returned);
         assertTrue(left.getLast().paused());
-        assertFalse(siege.revive(first, p -> fail(), () -> fail(), p -> fail()));
+        assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
         assertTrue(siege.resume(first, siege.battleId(), List.of(returned)));
         assertFalse(siege.openVote(List.of(returned)));
-        assertTrue(siege.revive(first, p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
         assertTrue(siege.openVote(List.of(builder)));
         assertEquals(VOTER, left.getLast().view().admission(first));
     }

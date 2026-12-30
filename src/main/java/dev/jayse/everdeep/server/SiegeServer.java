@@ -62,6 +62,9 @@ public final class SiegeServer {
         if (!server.tickRateManager().runsNormally()) return;
         DefeatReturn.pending(server, data);
         ObserverReturn.pending(server, data);
+        if (server.getTickCount() % 20 == 0) {
+            for (var player : server.getPlayerList().getPlayers()) ObserverItems.deliver(player, data);
+        }
         MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);
         advance(server, data);

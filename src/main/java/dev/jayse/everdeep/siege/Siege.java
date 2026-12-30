@@ -191,16 +191,8 @@ public final class Siege {
         var phase = current == null ? null : current.stage;
         if (!travelStillValid(id, generation, phase)) return false;
         var gate = expeditions.entrances().getOrDefault(id, shared);
-        ReturnPoint target = null;
-        for (var origin : gate.equals(shared) ? List.of(gate) : List.of(gate, shared)) {
-            target = ReturnPoint.near(Dimension.OVERWORLD, origin, p -> inspect.apply(p).possible());
-            if (!travelStillValid(id, generation, phase)) return false;
-            if (target != null) break;
-            var backup = surface.apply(origin);
-            if (backup.loading()) return false;
-            target = backup.point();
-            if (target != null) break;
-        }
+        var target = ReturnPoint.required(gate, shared, 8, inspect, surface,
+                () -> travelStillValid(id, generation, phase));
         if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
                 || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
         generation.forgetEntrance(id);
@@ -691,27 +683,29 @@ public final class Siege {
     public boolean reconcileRevival(UUID id, long fell, int defeats, long revived) {
         if (current == null || current.defeatPending()) return false;
         if (current.stage == Stage.BATTLE && current.livingDefender(id)
-                && fell == battleId && defeats == history.defeats) {
+                && fell == battleId && fell > revived && defeats == history.defeats) {
             markFallen(id);
             if (current.defeatPending()) paused = false;
             return true;
         }
         var pending = new HashMap<>(current.revivals);
-        if (fell > revived && fell < battleId && defeats == history.defeats) pending.merge(id, fell, Math::max);
+        if (fell > revived && defeats == history.defeats && (fell != battleId || current.stage != Stage.BATTLE)) {
+            pending.merge(id, fell, Math::max);
+        }
         if (pending.getOrDefault(id, NO_BATTLE) <= revived) pending.remove(id);
         if (pending.equals(current.revivals)) return false;
         current = current.withRevivals(pending);
         return true;
     }
 
-    public boolean revive(UUID id, Function<ReturnPoint, ReturnPoint.Landing> inspect,
-                          Supplier<ReturnPoint> surface, Predicate<ReturnPoint> teleport) {
+    public boolean revive(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
+                          Function<Cell, ReturnPoint.Surface> surface, Predicate<ReturnPoint> teleport) {
         if (paused || current == null || !current.revivals.containsKey(id) || current.defeatPending()
                 || !reviving.add(id)) return false;
         try {
             var before = current;
-            var point = ReturnPoint.near(Dimension.OVERWORLD, before.center, 16, p -> inspect.apply(p).possible());
-            if (point == null && !paused && current == before) point = surface.get();
+            var point = ReturnPoint.required(before.center, shared, 16, inspect, surface,
+                    () -> !paused && current == before);
             if (point == null || point.dimension() != Dimension.OVERWORLD || !inspect.apply(point).ready()
                     || paused || current != before || !teleport.test(point)) return false;
             if (current == null || !before.revivals.get(id).equals(current.revivals.get(id))) return false;
@@ -750,7 +744,8 @@ public final class Siege {
     }
 
     private void settle(int remaining, WaveRewards rewards, List<Participant> online, IntUnaryOperator draw) {
-        var eligible = online.stream().map(Participant::id).filter(current.defenders::contains).collect(Collectors.toSet());
+        var eligible = online.stream().map(Participant::id)
+                .filter(id -> current.admission(id) == Admission.VOTER).collect(Collectors.toSet());
         if (remaining > 0 && (eligible.isEmpty() || !rewards.votes().keySet().containsAll(eligible))) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
                     current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets, current.revivals);

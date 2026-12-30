@@ -1,5 +1,8 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -26,11 +29,24 @@ public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
         return nearest == null ? fallback.get() : nearest;
     }
 
+    static ReturnPoint required(Cell origin, Cell shared, int limit, Function<ReturnPoint, Landing> inspect,
+                                Function<Cell, Surface> surface, BooleanSupplier valid) {
+        for (var start : origin.equals(shared) ? List.of(origin) : List.of(origin, shared)) {
+            var nearest = near(Siege.Dimension.OVERWORLD, start, limit, p -> inspect.apply(p).possible());
+            if (!valid.getAsBoolean()) return null;
+            if (nearest != null) return nearest;
+            var backup = surface.apply(start);
+            if (backup.loading() || !valid.getAsBoolean()) return null;
+            if (backup.point() != null) return backup.point();
+        }
+        return null;
+    }
+
     static ReturnPoint near(Siege.Dimension dimension, Cell shared, Predicate<ReturnPoint> safe) {
         return near(dimension, shared, 8, safe);
     }
 
-    static ReturnPoint near(Siege.Dimension dimension, Cell shared, int limit, Predicate<ReturnPoint> safe) {
+    private static ReturnPoint near(Siege.Dimension dimension, Cell shared, int limit, Predicate<ReturnPoint> safe) {
         ReturnPoint nearest = null;
         int best = Integer.MAX_VALUE;
         for (int r = 0; r <= limit && r * r < best; r++) {

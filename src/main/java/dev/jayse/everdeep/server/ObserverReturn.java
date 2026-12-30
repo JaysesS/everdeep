@@ -1,8 +1,6 @@
 package dev.jayse.everdeep.server;
 
-import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,16 +9,13 @@ import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 
 final class ObserverReturn {
-    private static final String CURSOR = "everdeep_observer_cursor";
-
     static void watch(ServerPlayer player, SiegeData data) {
         var tag = player.getPersistentData();
         data.recordObserver(tag);
         var saved = tag.getCompound(Player.PERSISTED_NBT_TAG);
-        saved.remove(CURSOR);
         var cursor = player.containerMenu.getCarried();
         if (!cursor.isEmpty()) {
-            saved.put(CURSOR, cursor.save(player.registryAccess()));
+            ObserverItems.hold(saved, cursor.save(player.registryAccess()));
             player.containerMenu.setCarried(ItemStack.EMPTY);
         }
         player.closeContainer();
@@ -52,37 +47,28 @@ final class ObserverReturn {
             WaitingMode.apply(player, siege);
             return true;
         }
-        if (!siege.revive(id, point -> SafeTravel.inspect(player, point),
-                () -> surface(player, SiegeData.pos(before.center())),
+        var world = player.server.overworld();
+        if (!siege.revive(id, SiegeData.cell(world.getSharedSpawnPos()), point -> SafeTravel.inspect(player, point),
+                origin -> SafeTravel.surface(player, world, world.getWorldBorder().clampToBounds(SiegeData.pos(origin))),
                 point -> SafeTravel.move(player, point))) return false;
         MiningWorlds.returned(player);
         WaitingMode.apply(player, siege);
+        SiegePlayers.applyHearts(player, player, before);
+        resetCondition(player);
+        data.recordRevival(before.revivals().get(id), player.getPersistentData());
+        ObserverItems.deliver(player, data);
+        player.inventoryMenu.sendAllDataToRemote();
+        return true;
+    }
+
+    static void resetCondition(ServerPlayer player) {
         player.removeAllEffects();
         player.clearFire();
         player.setTicksFrozen(0);
         player.setAirSupply(player.getMaxAirSupply());
         player.setAbsorptionAmount(0);
         resetFood(player.getFoodData());
-        SiegePlayers.applyHearts(player, player, before);
         player.setHealth(player.getMaxHealth());
-        var tag = player.getPersistentData();
-        var saved = tag.getCompound(Player.PERSISTED_NBT_TAG);
-        if (saved.contains(CURSOR)) {
-            var cursor = ItemStack.parseOptional(player.registryAccess(), saved.getCompound(CURSOR));
-            saved.remove(CURSOR);
-            player.inventoryMenu.setCarried(cursor);
-        }
-        player.inventoryMenu.sendAllDataToRemote();
-        data.recordRevival(before.revivals().get(id), tag);
-        return true;
-    }
-
-    private static ReturnPoint surface(ServerPlayer player, BlockPos center) {
-        var level = player.server.overworld();
-        var nearest = level.getWorldBorder().clampToBounds(center);
-        var landing = SafeTravel.surface(player, level, nearest);
-        if (landing.loading() || landing.point() != null) return landing.point();
-        return SafeTravel.surface(player, level, level.getSharedSpawnPos()).point();
     }
 
     static void resetFood(FoodData food) {
