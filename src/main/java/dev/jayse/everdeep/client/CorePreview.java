@@ -3,6 +3,7 @@ package dev.jayse.everdeep.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.jayse.everdeep.Everdeep;
+import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
 import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.client.Minecraft;
@@ -10,6 +11,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -27,7 +29,10 @@ public final class CorePreview {
         if (!event.isUseItem()) return;
         var game = Minecraft.getInstance();
         var player = game.player;
-        if (player == null || !(player.getItemInHand(event.getHand()).getItem() instanceof CoreItem)) return;
+        if (player == null) return;
+        boolean usingCore = game.hitResult instanceof BlockHitResult hit
+                && player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof CoreBlock;
+        if (!usingCore && !(player.getItemInHand(event.getHand()).getItem() instanceof CoreItem)) return;
         if (!INPUT.allowUse(game.options.keyShift.isDown(), player.isShiftKeyDown())) {
             event.setSwingHand(false);
             event.setCanceled(true);

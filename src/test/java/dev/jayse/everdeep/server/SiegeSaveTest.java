@@ -7,6 +7,7 @@ import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -223,5 +224,27 @@ class SiegeSaveTest {
         assertEquals(List.of(CoreRepair.Payment.IRON), spent);
         assertEquals(1000, data.siege().view().orElseThrow().health());
         assertEquals(Set.of(ENEMY), data.siege().view().orElseThrow().enemies());
+    }
+
+    @Test
+    void storagePersistsCountsBeyondLongWithoutKeepingSessionTokens() {
+        var data = SiegeData.load(battle(4), null);
+        var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
+        var online = List.of(player);
+        var siege = data.siege();
+        assertTrue(siege.view().orElseThrow().assets().stock().isEmpty());
+        siege.deliver("minecraft:raw_iron", 3, online);
+        var tag = data.save(new CompoundTag(), null);
+        var stock = tag.getCompound("stock");
+        var count = BigInteger.valueOf(Long.MAX_VALUE);
+        stock.putByteArray("minecraft:cobblestone", count.toByteArray());
+        var restored = SiegeData.load(tag, null);
+        var active = restored.siege();
+        active.openStorage(player, active.view().orElseThrow().center(), ENEMY);
+        active.deliver("minecraft:cobblestone", 5, online);
+        var copy = SiegeData.load(restored.save(new CompoundTag(), null), null).siege();
+        assertEquals(Map.of("minecraft:raw_iron", BigInteger.valueOf(3),
+                "minecraft:cobblestone", count.add(BigInteger.valueOf(5))), copy.view().orElseThrow().assets().stock());
+        assertTrue(copy.storageAccess(DEFENDER).isEmpty());
     }
 }

@@ -72,6 +72,7 @@ public final class SiegePlayers {
                 notice -> {
                     display.accept(notice);
                     CoreRepairs.refresh(player, notice.view());
+                    CoreStorage.refresh(player, notice.view());
                     RewardPackets.update(player, notice.view(), notice.announcement());
                 });
     }
@@ -99,6 +100,7 @@ public final class SiegePlayers {
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
         data.repairs.cancel(data, player.getUUID());
+        CoreStorage.forget(data, player.getUUID());
         data.siege().view().ifPresent(view ->
                 applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), view));
     }

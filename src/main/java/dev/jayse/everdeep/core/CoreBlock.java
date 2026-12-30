@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.core;
 
 import dev.jayse.everdeep.server.CoreRepairs;
+import dev.jayse.everdeep.server.CoreStorage;
 import dev.jayse.everdeep.server.SiegeData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -22,7 +23,10 @@ public final class CoreBlock extends Block {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (player instanceof ServerPlayer serverPlayer) CoreRepairs.open(serverPlayer, pos);
+        if (player instanceof ServerPlayer serverPlayer) {
+            if (player.isShiftKeyDown()) CoreStorage.open(serverPlayer, pos);
+            else CoreRepairs.open(serverPlayer, pos);
+        }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 

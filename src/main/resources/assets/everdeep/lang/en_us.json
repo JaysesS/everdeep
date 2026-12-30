@@ -37,5 +37,12 @@
   "everdeep.repair.coins": "%2$s treasury coins · +%1$s",
   "everdeep.repair.closed": "Repair unavailable",
   "everdeep.repair.full": "Core already at full health",
-  "everdeep.repair.insufficient": "Not enough of the selected material or coins"
+  "everdeep.repair.insufficient": "Not enough of the selected material or coins",
+  "everdeep.storage.hint": "Storage · Shift + right-click with empty hands",
+  "everdeep.storage.title": "Shared core storage",
+  "everdeep.storage.take": "Select a material to take up to 64 items",
+  "everdeep.storage.received": "Received · %s × %s",
+  "everdeep.storage.empty": "Storage is empty",
+  "everdeep.storage.closed": "Storage unavailable",
+  "everdeep.storage.unavailable": "Inventory full or material unavailable"
 }

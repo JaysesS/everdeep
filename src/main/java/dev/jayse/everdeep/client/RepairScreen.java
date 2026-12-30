@@ -71,6 +71,8 @@ public final class RepairScreen extends Screen {
         graphics.drawCenteredString(font, title, width / 2, height / 2 - 64, 0xffdf91);
         var status = Component.translatable("everdeep.repair.status", menu.health(), menu.maximum(), menu.coins());
         graphics.drawCenteredString(font, status, width / 2, height / 2 - 48, 0xffffff);
+        graphics.drawCenteredString(font, Component.translatable("everdeep.storage.hint"),
+                width / 2, height / 2 + 74, 0xdddddd);
     }
 
     @Override public boolean isPauseScreen() { return false; }

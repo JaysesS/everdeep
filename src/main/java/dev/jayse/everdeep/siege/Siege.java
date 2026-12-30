@@ -3,6 +3,7 @@ package dev.jayse.everdeep.siege;
 import dev.jayse.everdeep.siege.CoreRepair.Offer;
 import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.CoreRepair.Result;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -99,6 +100,7 @@ public final class Siege {
 
     private View current;
     private View lastDefeat;
+    private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
@@ -252,15 +254,16 @@ public final class Siege {
         return pos.y() != center.y() || Math.abs(pos.x() - center.x()) > 1 || Math.abs(pos.z() - center.z()) > 1;
     }
 
-    private boolean canRepair(Participant player, Cell part) {
+    private boolean canUseCore(Participant player, Cell part) {
         if (current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
         if (!player.alive() || player.spectator() || player.dimension() != Dimension.OVERWORLD
                 || pendingReturns.contains(player.id())) return false;
-        return current.stage == Stage.PREPARATION || current.stage == Stage.BATTLE && current.livingDefender(player.id());
+        return current.stage == Stage.PREPARATION || current.stage == Stage.REWARD
+                || current.stage == Stage.BATTLE && current.livingDefender(player.id());
     }
 
     public Optional<Offer> offerRepair(Participant player, Cell part, UUID token, boolean fieldRepair) {
-        if (!canRepair(player, part)) return Optional.empty();
+        if (!canUseCore(player, part) || current.stage == Stage.REWARD) return Optional.empty();
         var pending = repairs.get(player.id());
         if (pending != null && pending.battle() == battleId && pending.stage() == current.stage) {
             return Optional.of(pending);
@@ -285,20 +288,61 @@ public final class Siege {
         if (offer == null || !offer.token().equals(token)) return Result.CLOSED;
         repairs.remove(player);
         if (current == null || offer.battle() != battleId || offer.stage() != current.stage
-                || online.stream().noneMatch(p -> p.id().equals(player) && canRepair(p, offer.part()))) {
+                || online.stream().noneMatch(p -> p.id().equals(player) && canUseCore(p, offer.part()))) {
             return Result.CLOSED;
         }
         if (current.health >= current.maxHealth()) return Result.FULL;
         var assets = current.assets;
         if (payment == Payment.COINS) {
             if (assets.coins() < CoreRepair.PRICE) return Result.INSUFFICIENT;
-            assets = new BaseAssets(assets.coins() - CoreRepair.PRICE, assets.shop(), assets.builderWorks());
+            assets = assets.withCoins(assets.coins() - CoreRepair.PRICE);
         } else if (!spend.test(payment)) return Result.INSUFFICIENT;
         double health = Math.min(current.maxHealth(), current.health + offer.restores(payment));
+        updateCore(health, assets, online);
+        return Result.REPAIRED;
+    }
+
+    private void updateCore(double health, BaseAssets assets, List<Participant> online) {
         current = new View(current.center, health, current.wave, current.ticksLeft, current.stage, current.defenders,
                 current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets);
         online.forEach(member -> member.send(current, false));
-        return Result.REPAIRED;
+    }
+
+    public boolean deliver(String item, int count, List<Participant> online) {
+        if (current == null || current.defeatPending() || count <= 0 || item.isBlank()) return false;
+        updateCore(current.health, current.assets.changeStock(item, count), online);
+        return true;
+    }
+
+    public record StorageAccess(Cell part, UUID token, long next) {}
+
+    public boolean openStorage(Participant player, Cell part, UUID token) {
+        if (!canUseCore(player, part)) return false;
+        storage.put(player.id(), new StorageAccess(part, token, 0));
+        return true;
+    }
+
+    public Optional<StorageAccess> storageAccess(UUID player) {
+        return Optional.ofNullable(storage.get(player));
+    }
+
+    public void closeStorage(UUID player) {
+        storage.remove(player);
+    }
+
+    public int withdraw(UUID player, UUID token, long number, String item, IntUnaryOperator insert,
+                        List<Participant> online) {
+        var access = storage.get(player);
+        if (access == null || !access.token.equals(token) || access.next != number) return 0;
+        storage.put(player, new StorageAccess(access.part, token, number + 1));
+        if (online.stream().noneMatch(p -> p.id().equals(player) && canUseCore(p, access.part))) return 0;
+        var available = current.assets.stock().get(item);
+        if (available == null) return 0;
+        int requested = available.min(BigInteger.valueOf(64)).intValueExact();
+        int given = insert.applyAsInt(requested);
+        if (given < 0 || given > requested) throw new IllegalStateException("Invalid inventory transfer");
+        if (given != 0) updateCore(current.health, current.assets.changeStock(item, -given), online);
+        return given;
     }
 
     public void onBlockReplaced(Cell pos, Consumer<Cell> restoreCore) {
@@ -450,6 +494,7 @@ public final class Siege {
             pendingReturns.addAll(current.defenders);
             current.defenders.forEach(id -> returnDefeats.put(id, history.defeats + 1));
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
+            storage.clear();
             lastDefeat = defeat;
             current = null;
             expeditions.closeAfter(battleId++);
@@ -460,6 +505,7 @@ public final class Siege {
         }
         if (current.remaining() != 0 || online.stream().noneMatch(member -> member.alive() && !member.spectator()
                 && current.livingDefender(member.id()))) return Outcome.UNDECIDED;
+        storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
         expeditions.closeAfter(battleId++);
         current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,

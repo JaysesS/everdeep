@@ -30,6 +30,7 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
         NeoForge.EVENT_BUS.addListener(CoreRepairs::logout);
+        NeoForge.EVENT_BUS.addListener(CoreStorage::logout);
         NeoForge.EVENT_BUS.addListener(true, SiegePlayers::onDeath);
         NeoForge.EVENT_BUS.addListener(WaveAttack::trackAttack);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);

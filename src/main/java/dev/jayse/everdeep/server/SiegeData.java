@@ -9,6 +9,7 @@ import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -41,6 +42,7 @@ public final class SiegeData extends SavedData {
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
     });
+    final CoreStorage storage = new CoreStorage();
     final CoreRepairs repairs = new CoreRepairs();
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
     BorderChangeListener miningBorder;
@@ -177,7 +179,15 @@ public final class SiegeData extends SavedData {
                 works.put(cell(BlockPos.of(entry.getLong("pos"))), entry.getString("block"));
             }
         }
-        return new BaseAssets(tag.getLong("coins"), shop, works);
+        var stored = tag.getCompound("stock");
+        var stock = new HashMap<String, BigInteger>();
+        for (var item : stored.getAllKeys()) {
+            var bytes = stored.getByteArray(item);
+            if (bytes.length == 0) continue;
+            var count = new BigInteger(bytes);
+            if (count.signum() > 0) stock.put(item, count);
+        }
+        return new BaseAssets(tag.getLong("coins"), shop, works, stock);
     }
 
     private static void writeAssets(CompoundTag tag, BaseAssets assets) {
@@ -193,6 +203,9 @@ public final class SiegeData extends SavedData {
             works.add(entry);
         });
         tag.put("works", works);
+        var stock = new CompoundTag();
+        assets.stock().forEach((item, count) -> stock.putByteArray(item, count.toByteArray()));
+        tag.put("stock", stock);
     }
 
     private static WaveRewards readRewards(CompoundTag tag) {

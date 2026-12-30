@@ -2,7 +2,9 @@ package dev.jayse.everdeep;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
+import dev.jayse.everdeep.network.StoragePackets;
 import dev.jayse.everdeep.server.BaseConstruction;
+import dev.jayse.everdeep.server.CoreStorage;
 import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.network.RepairPackets;
@@ -40,6 +42,11 @@ public final class Everdeep {
         bus.addListener((RegisterPayloadHandlersEvent event) -> RepairPackets.register(event, menu -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.RepairScreen.update(menu);
         }));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> StoragePackets.register(event, stock -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.StorageScreen.update(stock);
+        }, receipt -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.StorageScreen.received(receipt);
+        }, CoreStorage::take));
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
         BLOCKS.register(bus);

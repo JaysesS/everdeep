@@ -37,5 +37,12 @@
   "everdeep.repair.coins": "%2$s монет из казны · +%1$s",
   "everdeep.repair.closed": "Ремонт сейчас недоступен",
   "everdeep.repair.full": "Ядро полностью восстановлено",
-  "everdeep.repair.insufficient": "Не хватает выбранного материала или монет"
+  "everdeep.repair.insufficient": "Не хватает выбранного материала или монет",
+  "everdeep.storage.hint": "Хранилище · Shift + ПКМ с пустыми руками",
+  "everdeep.storage.title": "Общее хранилище при ядре",
+  "everdeep.storage.take": "Нажмите на материал, чтобы забрать до 64 шт.",
+  "everdeep.storage.received": "Получено · %s × %s",
+  "everdeep.storage.empty": "Хранилище пусто",
+  "everdeep.storage.closed": "Хранилище сейчас недоступно",
+  "everdeep.storage.unavailable": "Нет места в инвентаре или материал закончился"
 }
