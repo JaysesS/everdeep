@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,6 +25,7 @@ class BaseBoundaryTest {
 
     private final Map<Cell, Cell> partners = new HashMap<>();
     private final Map<Cell, Cell> heads = new HashMap<>();
+    private Consumer<Cell> onRemove = part -> {};
     private final Construction.Demolition world = new Construction.Demolition() {
         @Override public String block(Cell part) { return blocks.get(part); }
         @Override public Cell chestPartner(Cell part) { return partners.get(part); }
@@ -34,6 +36,7 @@ class BaseBoundaryTest {
             assertFalse(heads.entrySet().stream().anyMatch(e -> e.getValue().equals(part) && blocks.containsKey(e.getKey())));
             partners.remove(part);
             blocks.remove(part);
+            onRemove.accept(part);
         }
     };
 
@@ -97,13 +100,28 @@ class BaseBoundaryTest {
     @Test
     void boneMealRestoringAnUnknownSaplingDoesNotConfirmPlacement() {
         String sapling = "minecraft:oak_sapling";
-        assertFalse(Construction.confirms("minecraft:air", sapling, null));
+        blocks.put(unknown, sapling);
+        // The feature temporarily removes and restores the sapling. Neither change places a block item.
+        blocks.remove(unknown);
+        marks.replaced(unknown);
+        blocks.put(unknown, sapling);
+        marks.replaced(unknown);
+        var planted = new Construction.Placement(inside, "minecraft:air", sapling);
+        blocks.put(inside, sapling);
+        planted.confirm(marks, blocks.get(inside));
+        new Construction(marks.snapshot()).demolish(center, world);
+        assertEquals(Map.of(unknown, sapling), blocks);
     }
 
     @Test
     void powderSnowIsPlacedEvenWhenOnlyAnEmptyBucketRemains() {
         String snow = "minecraft:powder_snow";
-        assertTrue(Construction.confirms("minecraft:air", snow, snow));
+        var placement = new Construction.Placement(inside, "minecraft:air", snow);
+        blocks.put(inside, snow);
+        placement.confirm(marks, blocks.get(inside));
+        var restored = new Construction(marks.snapshot());
+        restored.demolish(center, world);
+        assertFalse(blocks.containsKey(inside));
     }
 
     @Test
@@ -120,8 +138,12 @@ class BaseBoundaryTest {
 
     @Test
     void aMatchingNeighborOrAChangeOfChestStateDoesNotProvePlacement() {
-        assertFalse(Construction.confirms("minecraft:chest", "minecraft:chest", "minecraft:chest"));
-        assertFalse(Construction.confirms("minecraft:air", "minecraft:oak_log", "minecraft:oak_sapling"));
+        blocks.put(unknown, "minecraft:chest");
+        blocks.put(natural, "minecraft:oak_log");
+        new Construction.Placement(unknown, "minecraft:chest", "minecraft:chest").confirm(marks, blocks.get(unknown));
+        new Construction.Placement(natural, "minecraft:air", "minecraft:oak_sapling").confirm(marks, blocks.get(natural));
+        marks.demolish(center, world);
+        assertEquals(Set.of(unknown, natural), blocks.keySet());
     }
 
     @Test
@@ -135,6 +157,44 @@ class BaseBoundaryTest {
         marks.placed(innerHalf, blocks.get(innerHalf));
         marks.demolish(center, world);
         assertEquals(Set.of(outerHalf, inside, natural), blocks.keySet());
+    }
+
+    @Test
+    void removingAnInnerWireCannotPopAnUnsupportedOutsideWireInThePreviousChunk() {
+        var origin = new Cell(47, 64, 0);
+        var support = new Cell(15, 64, 0);
+        var external = new Cell(15, 65, 0);
+        var internal = new Cell(17, 65, 0);
+        var next = new Construction();
+        blocks.put(support, "minecraft:stone");
+        blocks.put(external, "minecraft:redstone_wire");
+        blocks.put(internal, "minecraft:redstone_wire");
+        marks.placed(support, blocks.get(support));
+        marks.placed(external, blocks.get(external));
+        next.placed(internal, blocks.get(internal));
+        var drops = new ArrayList<String>();
+        onRemove = part -> {
+            if (part.equals(internal) && next.allowRemovalCallback(part) && !blocks.containsKey(support)) {
+                drops.add(blocks.remove(external));
+            }
+        };
+        marks.demolish(origin, world);
+        next.demolish(origin, world);
+        assertEquals(Map.of(external, "minecraft:redstone_wire"), blocks);
+        assertTrue(drops.isEmpty());
+        assertTrue(next.allowRemovalCallback(internal));
+    }
+
+    @Test
+    void ordinaryRemovalCallbacksResumeAfterAnInterruptedWrite() {
+        chest(inside, 1);
+        onRemove = part -> {
+            assertTrue(marks.allowRemovalCallback(outside));
+            assertFalse(marks.allowRemovalCallback(part));
+            throw new IllegalStateException("interrupted");
+        };
+        assertThrows(IllegalStateException.class, () -> marks.demolish(center, world));
+        assertTrue(marks.allowRemovalCallback(inside));
     }
 
     @Test

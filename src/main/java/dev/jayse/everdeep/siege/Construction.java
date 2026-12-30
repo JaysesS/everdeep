@@ -8,6 +8,7 @@ import java.util.function.Function;
 
 public final class Construction {
     private final Map<Cell, String> marks;
+    private Cell demolishing;
 
     public Construction() {
         this(Map.of());
@@ -21,8 +22,12 @@ public final class Construction {
         return Map.copyOf(marks);
     }
 
-    public static boolean confirms(String before, String actual, String placedByPlayer) {
-        return !before.equals(actual) && actual.equals(placedByPlayer);
+    public record Placement(Cell part, String before, String requested) {
+        public boolean confirm(Construction construction, String actual) {
+            if (before.equals(actual) || !requested.equals(actual)) return false;
+            construction.placed(part, actual);
+            return true;
+        }
     }
 
     public void placed(Cell part, String block) {
@@ -69,6 +74,10 @@ public final class Construction {
         void removeWithoutDrops(Cell part);
     }
 
+    public boolean allowRemovalCallback(Cell part) {
+        return !part.equals(demolishing);
+    }
+
     public void demolish(Cell center, Demolition world) {
         for (var part : losses(center, world::block)) {
             var marked = marks.get(part);
@@ -78,8 +87,13 @@ public final class Construction {
                     && marked.equals(world.block(partner))) world.makeSingle(partner);
             var head = world.extendedHead(part);
             world.clearOwnSlots(part);
-            world.removeWithoutDrops(part);
-            replaced(part);
+            demolishing = part;
+            try {
+                world.removeWithoutDrops(part);
+                replaced(part);
+            } finally {
+                demolishing = null;
+            }
             // Breaking a head first would cause its attached base to drop an item.
             if (head != null && inside(center, head)) world.removeWithoutDrops(head);
         }

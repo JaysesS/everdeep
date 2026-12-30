@@ -45,24 +45,35 @@ public final class BaseConstruction {
         return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
     }
 
-    public static void placed(Level level, BlockPos origin, BlockState before, BlockState placed, LivingEntity placer) {
+    public static Construction.Placement begin(Level level, BlockPos pos, BlockState requested) {
+        return new Construction.Placement(SiegeData.cell(pos), key(level.getBlockState(pos)), key(requested));
+    }
+
+    public static void placed(Level level, BlockPos origin, Construction.Placement placement, LivingEntity placer) {
         if (!(placer instanceof ServerPlayer) || !(level instanceof ServerLevel world)
-                || world.dimension() != Level.OVERWORLD || before == null) return;
-        confirm(world, origin, before, placed);
+                || world.dimension() != Level.OVERWORLD || placement == null
+                || !placement.part().equals(SiegeData.cell(origin))) return;
+        if (!confirm(world, origin, placement) || !world.captureBlockSnapshots) return;
         // For multi-block placements only, e.g. a bed's head or a door's upper half.
-        if (!world.captureBlockSnapshots) return;
         for (var change : world.capturedBlockSnapshots) {
             var pos = change.getPos();
-            if (origin.distManhattan(pos) == 1) confirm(world, pos, change.getState(), placed);
+            if (origin.distManhattan(pos) == 1) {
+                confirm(world, pos, new Construction.Placement(SiegeData.cell(pos), key(change.getState()), placement.requested()));
+            }
         }
     }
 
-    private static void confirm(ServerLevel world, BlockPos pos, BlockState before, BlockState placed) {
-        var actual = key(world.getBlockState(pos));
-        if (!Construction.confirms(key(before), actual, key(placed))) return;
+    private static boolean confirm(ServerLevel world, BlockPos pos, Construction.Placement placement) {
         var chunk = world.getChunkAt(pos);
-        chunk.getData(PLACED).placed(SiegeData.cell(pos), actual);
+        if (!placement.confirm(chunk.getData(PLACED), key(world.getBlockState(pos)))) return false;
         chunk.setUnsaved(true);
+        return true;
+    }
+
+    public static boolean allowRemovalCallback(LevelChunk chunk, BlockPos pos) {
+        if (!(chunk.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD
+                || !chunk.hasData(PLACED)) return true;
+        return chunk.getData(PLACED).allowRemovalCallback(SiegeData.cell(pos));
     }
 
     public static void changed(LevelChunk chunk, BlockPos pos, BlockState before, BlockState after) {
