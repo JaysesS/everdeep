@@ -6,6 +6,11 @@
   "everdeep.core.already_placed": "This world already has a base core",
   "everdeep.core.unsuitable": "Clear a 3×3 area with solid support under each block",
   "everdeep.core.wrong_world": "You can only place a core in the Overworld",
-  "everdeep.core.status": "Base core (%s, %s, %s) · Health %s · Preparing for wave %s · %s min",
-  "everdeep.save.unsupported": "This version of Everdeep cannot read the saved siege format"
+  "everdeep.core.status": "Base core (%s, %s, %s) · Health %s",
+  "everdeep.save.unsupported": "This version of Everdeep cannot read the saved siege format",
+  "everdeep.siege.preparation": "Preparing for wave %s · Enemies %s · %s",
+  "everdeep.siege.battle": "Battle · Wave %s · Enemies %s",
+  "everdeep.siege.group": "%s · %s × %s",
+  "everdeep.direction.north": "From the north",
+  "everdeep.direction.south": "From the south"
 }

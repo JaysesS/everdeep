@@ -69,7 +69,7 @@
 
 ### 03 · [Цикл осады и совместная игра](../siege-cycle/spec.md)
 
-- [ ] [03.01 · Начать объявленную волну по таймеру](../siege-cycle/issues/01-countdown.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+- [x] [03.01 · Начать объявленную волну по таймеру](../siege-cycle/issues/01-countdown.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
 - [ ] [03.02 · Запустить бой по общей готовности](../siege-cycle/issues/02-ready.md) · [№2, 43](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.03 · Отличить конец подкреплений от паузы между группами](../siege-cycle/issues/03-clear.md) · [№11](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.04 · Продолжить сохранённую осаду вручную](../siege-cycle/issues/04-pause.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
@@ -235,6 +235,8 @@
 [Результаты обсуждений](map.md#decisions-so-far) определяют исходные правила. Сюда добавлять выводы выполненных задач выпуска со ссылкой на каждую задачу.
 
 - [02.01](../core/issues/01-place.md) · Одно ядро и одна оплата при двух подтверждениях. В сценарии 1 проверены замена порталом, подтверждение по той же грани и защита от автоповтора с задержкой Shift.
+
+- [03.01](../siege-cycle/issues/01-countdown.md) · Таймер сценария 2 запускает объявленный бой один раз. Вход после объявления не меняет состав, снабжение района обороны тиками не зависит от измерения игроков.
 
 ### История обсуждений
 

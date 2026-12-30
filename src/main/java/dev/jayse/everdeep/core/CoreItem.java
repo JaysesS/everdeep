@@ -51,7 +51,8 @@ public final class CoreItem extends Item {
         var center = context.getClickedPos().relative(context.getClickedFace());
         var target = new Siege.Target(SiegeData.cell(center), SiegeData.cell(context.getClickedPos()));
         var result = data.siege().placeCore(target, dimension(player.level()), player.isShiftKeyDown(),
-                preview(stack, player), new Site(player, stack, block.get()));
+                preview(stack, player), new Site(player, stack, block.get()),
+                SiegeData.participants(player.server));
         if (result == Siege.Placement.PLACED) {
             data.setDirty();
             player.server.getPlayerList().getPlayers().forEach(data::showStatus);

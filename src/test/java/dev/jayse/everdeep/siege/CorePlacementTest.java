@@ -22,7 +22,7 @@ class CorePlacementTest {
         Siege.Target preview;
 
         Siege.Placement click(Siege.Target target, boolean shift) {
-            var result = siege.placeCore(target, OVERWORLD, shift, preview, this);
+            var result = siege.placeCore(target, OVERWORLD, shift, preview, this, 2);
             preview = result == PREVIEW ? target : null;
             return result;
         }
@@ -65,7 +65,7 @@ class CorePlacementTest {
         assertEquals(PLACED, first.click(site, true));
         var announced = siege.view().orElseThrow();
         assertEquals(center, announced.center());
-        assertEquals(1, announced.wave());
+        assertEquals(1, announced.wave().number());
         assertEquals(ALREADY_PLACED, second.click(other, true));
         assertEquals(announced, siege.view().orElseThrow());
         assertEquals(0, first.cores);
@@ -79,7 +79,7 @@ class CorePlacementTest {
     void onlyTheOverworldCanHostTheCore() {
         var builder = new Builder();
         for (var dimension : List.of(MINING, NETHER, END, OTHER)) {
-            assertEquals(WRONG_WORLD, siege.placeCore(site, dimension, true, site, builder));
+            assertEquals(WRONG_WORLD, siege.placeCore(site, dimension, true, site, builder, 2));
         }
         assertTrue(blocks.isEmpty());
         assertTrue(siege.view().isEmpty());
@@ -110,7 +110,7 @@ class CorePlacementTest {
     @Test
     void ordinaryBreakingAndMovingStayForbiddenAcrossReload() {
         new Builder().place();
-        siege.advance(100);
+        siege.advance(100, Set.of());
         var saved = siege.view().orElseThrow();
         var loaded = new Siege(saved);
         for (var part : blocks) {
@@ -118,7 +118,7 @@ class CorePlacementTest {
         }
         assertTrue(loaded.canRemoveOrMove(new Cell(1, 64, -30)));
         assertTrue(loaded.canRemoveOrMove(new Cell(3, 65, -30)));
-        assertEquals(ALREADY_PLACED, loaded.placeCore(site, OVERWORLD, true, site, new Builder()));
+        assertEquals(ALREADY_PLACED, loaded.placeCore(site, OVERWORLD, true, site, new Builder(), 2));
         assertEquals(saved, loaded.view().orElseThrow());
     }
 
@@ -161,7 +161,7 @@ class CorePlacementTest {
         var input = new CoreInput();
         if (input.allowUse(true, false)) builder.click(site, false);
         assertNull(builder.preview);
-        siege.advance(4);
+        siege.advance(4, Set.of());
         if (input.allowUse(true, true)) builder.click(site, true);
         assertTrue(blocks.isEmpty());
         assertEquals(1, builder.cores);

@@ -6,6 +6,11 @@
   "everdeep.core.already_placed": "В мире уже есть ядро базы",
   "everdeep.core.unsuitable": "Нужна свободная площадка 3×3 с твёрдой опорой под каждым блоком",
   "everdeep.core.wrong_world": "Ядро можно установить только в Верхнем мире",
-  "everdeep.core.status": "Ядро базы (%s, %s, %s) · Здоровье %s · Подготовка к волне %s · %s мин",
-  "everdeep.save.unsupported": "Эта версия Everdeep не поддерживает формат сохранённой осады"
+  "everdeep.core.status": "Ядро базы (%s, %s, %s) · Здоровье %s",
+  "everdeep.save.unsupported": "Эта версия Everdeep не поддерживает формат сохранённой осады",
+  "everdeep.siege.preparation": "Подготовка к волне %s · Противников %s · %s",
+  "everdeep.siege.battle": "Оборона · Волна %s · Противников %s",
+  "everdeep.siege.group": "%s · %s × %s",
+  "everdeep.direction.north": "С севера",
+  "everdeep.direction.south": "С юга"
 }

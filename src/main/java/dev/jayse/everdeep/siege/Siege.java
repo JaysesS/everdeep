@@ -3,14 +3,34 @@ package dev.jayse.everdeep.siege;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public final class Siege {
     public static final int BASE_RADIUS = 32;
+    public static final int DEFENCE_RADIUS = 64;
     private static final int CORE_HEALTH = 1000;
-    private static final int FIRST_PREPARATION = 30 * 60 * 20;
 
-    public record View(Cell center, double health, int wave, int ticksLeft) {}
+    public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
+
+    public enum Stage { PREPARATION, BATTLE }
+
+    public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders, int deployed) {
+        public View {
+            defenders = Set.copyOf(defenders);
+        }
+
+        public DefenceArea defenceArea() {
+            return new DefenceArea((center.x() - DEFENCE_RADIUS) >> 4, (center.x() + DEFENCE_RADIUS) >> 4,
+                    (center.z() - DEFENCE_RADIUS) >> 4, (center.z() + DEFENCE_RADIUS) >> 4);
+        }
+
+        public static View preparation(Cell center, double health, Wave wave) {
+            return new View(center, health, wave, wave.preparationTicks(), Stage.PREPARATION, Set.of(), 0);
+        }
+    }
 
     public enum Dimension { OVERWORLD, NETHER, END, MINING, OTHER }
 
@@ -45,7 +65,7 @@ public final class Siege {
         return Optional.ofNullable(current);
     }
 
-    public Placement placeCore(Target target, Dimension dimension, boolean confirming, Target preview, Site site) {
+    public Placement placeCore(Target target, Dimension dimension, boolean confirming, Target preview, Site site, int participants) {
         if (current != null) return Placement.ALREADY_PLACED;
         if (dimension != Dimension.OVERWORLD) return Placement.WRONG_WORLD;
         if (confirming && !target.equals(preview)) return Placement.NEED_PREVIEW;
@@ -61,13 +81,32 @@ public final class Siege {
         }
         if (!confirming) return Placement.PREVIEW;
         if (!site.install(parts)) return Placement.UNSUITABLE;
-        current = new View(center, CORE_HEALTH, 1, FIRST_PREPARATION);
+        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, participants, center));
         return Placement.PLACED;
     }
 
-    public void advance(int ticks) {
+    public boolean advance(int ticks, Set<UUID> living) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
-        if (current == null) return;
-        current = new View(current.center, current.health, current.wave, Math.max(0, current.ticksLeft - ticks));
+        if (current == null || current.stage != Stage.PREPARATION) return false;
+        int remaining = Math.max(0, current.ticksLeft - ticks);
+        boolean start = remaining == 0 && !living.isEmpty();
+        current = new View(current.center, current.health, current.wave, remaining,
+                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), 0);
+        return start;
+    }
+
+    public boolean deploy(Predicate<Wave.Group> spawnOne) {
+        if (current == null || current.stage != Stage.BATTLE) return false;
+        int alreadyDeployed = current.deployed;
+        int deployed = 0;
+        outer: for (var group : current.wave.groups()) {
+            for (int i = 0; i < group.count(); i++) {
+                if (deployed >= alreadyDeployed && !spawnOne.test(group)) break outer;
+                deployed++;
+            }
+        }
+        if (deployed == alreadyDeployed) return false;
+        current = new View(current.center, current.health, current.wave, 0, current.stage, current.defenders, deployed);
+        return true;
     }
 }
