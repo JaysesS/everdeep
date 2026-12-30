@@ -1,4 +1,12 @@
 {
+  "block.everdeep.mining_gate": "Mining Gate",
+  "block.everdeep.return_gate": "Return Gate",
+  "everdeep.gate.entered": "Mining world · Use the return gate on the platform",
+  "everdeep.gate.returned": "Back at your entrance",
+  "everdeep.gate.closed": "Travel is unavailable here or at this stage",
+  "everdeep.gate.blocked": "No safe landing spot available",
+  "everdeep.gate.loading": "Loading the destination",
+  "everdeep.gate.spawn": "Your respawn point remains in the permanent world",
   "block.everdeep.base_core": "Base Core",
   "item.everdeep.base_core": "Base Core",
   "everdeep.core.preview": "Base radius is %s blocks. Shift + right-click the same face to place the core",

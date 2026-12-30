@@ -1,6 +1,8 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards;
@@ -33,6 +35,18 @@ class SiegeSaveTest {
         assertFalse(data.readable());
         assertThrows(IllegalStateException.class, data::siege);
         assertEquals(future, data.save(new CompoundTag(), null));
+    }
+
+    @Test
+    void twoEntrancesAndOneSharedExitSurviveRestartWithoutACore() {
+        var data = new SiegeData();
+        var exit = new Cell(0, 93, 0);
+        var entries = Map.of(DEFENDER, new Cell(-420, 68, -76), new UUID(78, 32), new Cell(520, 72, 400));
+        data.siege().restoreExpeditions(new Expeditions(exit, entries));
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), null);
+        assertEquals(exit, loaded.siege().expeditions().exit());
+        assertEquals(entries, loaded.siege().expeditions().entrances());
+        assertTrue(loaded.siege().view().isEmpty());
     }
 
     private static CompoundTag battle(int format) {

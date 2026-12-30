@@ -1,4 +1,12 @@
 {
+  "block.everdeep.mining_gate": "Блок перехода",
+  "block.everdeep.return_gate": "Обратный блок",
+  "everdeep.gate.entered": "Мир добычи · Обратный блок на площадке",
+  "everdeep.gate.returned": "Возвращение к месту входа",
+  "everdeep.gate.closed": "Сейчас переход недоступен",
+  "everdeep.gate.blocked": "Нет безопасного места для перехода",
+  "everdeep.gate.loading": "Идёт загрузка места прибытия",
+  "everdeep.gate.spawn": "Точка возрождения осталась в обычном мире",
   "block.everdeep.base_core": "Ядро базы",
   "item.everdeep.base_core": "Ядро базы",
   "everdeep.core.preview": "Радиус базы — %s бл. Для установки нажмите Shift + ПКМ по той же грани",

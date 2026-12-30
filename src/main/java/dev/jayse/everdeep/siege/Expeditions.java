@@ -1,0 +1,58 @@
+package dev.jayse.everdeep.siege;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+
+public final class Expeditions {
+    public enum Result { ENTERED, RETURNED, CLOSED, BLOCKED, LOADING }
+
+    public interface Travel {
+        Cell preparePlatform();
+        ReturnPoint surfaceExit(Cell entrance);
+        ReturnPoint.Landing inspect(ReturnPoint point);
+        boolean move(ReturnPoint target);
+    }
+
+    private final Map<UUID, Cell> entrances = new HashMap<>();
+    private Cell exit;
+
+    public Expeditions(Cell exit, Map<UUID, Cell> entrances) {
+        this.exit = exit;
+        this.entrances.putAll(entrances);
+    }
+
+    public Cell exit() {
+        return exit;
+    }
+
+    public Map<UUID, Cell> entrances() {
+        return Map.copyOf(entrances);
+    }
+
+    Result use(UUID id, Siege.Dimension source, Cell gate, Travel travel, BooleanSupplier open) {
+        if (!open.getAsBoolean()) return Result.CLOSED;
+        boolean entering = source == Siege.Dimension.OVERWORLD;
+        if (entering) {
+            if (exit == null) exit = travel.preparePlatform();
+            if (exit == null) return Result.BLOCKED;
+        } else if (source != Siege.Dimension.MINING || !gate.equals(exit) || !entrances.containsKey(id)) {
+            return Result.CLOSED;
+        }
+        var origin = entering ? exit : entrances.get(id);
+        var destination = entering ? Siege.Dimension.MINING : Siege.Dimension.OVERWORLD;
+        var target = ReturnPoint.near(destination, origin, p -> travel.inspect(p).possible());
+        if (target == null && !entering && open.getAsBoolean()) target = travel.surfaceExit(origin);
+        if (!open.getAsBoolean()) return Result.CLOSED;
+        if (target == null || target.dimension() != destination) return Result.BLOCKED;
+        var landing = travel.inspect(target);
+        if (!open.getAsBoolean()) return Result.CLOSED;
+        if (!landing.possible()) return Result.BLOCKED;
+        if (!landing.loaded()) return Result.LOADING;
+        if (!travel.move(target)) return Result.BLOCKED;
+        if (entering) entrances.put(id, gate);
+        else entrances.remove(id);
+        return entering ? Result.ENTERED : Result.RETURNED;
+    }
+}

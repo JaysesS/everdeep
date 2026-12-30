@@ -23,7 +23,7 @@ public final class SiegePlayers {
         if (level.dimension() == Level.OVERWORLD) return Siege.Dimension.OVERWORLD;
         if (level.dimension() == Level.NETHER) return Siege.Dimension.NETHER;
         if (level.dimension() == Level.END) return Siege.Dimension.END;
-        if (level.dimension().location().toString().equals("everdeep:mining")) return Siege.Dimension.MINING;
+        if (level.dimension() == MiningGate.WORLD) return Siege.Dimension.MINING;
         return Siege.Dimension.OTHER;
     }
 

@@ -20,6 +20,11 @@ public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
                               Supplier<ReturnPoint> fallback) {
         if (personal != null && personal.dimension != Siege.Dimension.MINING
                 && personal.dimension != Siege.Dimension.OTHER && safe.test(personal)) return personal;
+        var nearest = near(Siege.Dimension.OVERWORLD, shared, safe);
+        return nearest == null ? fallback.get() : nearest;
+    }
+
+    static ReturnPoint near(Siege.Dimension dimension, Cell shared, Predicate<ReturnPoint> safe) {
         ReturnPoint nearest = null;
         int best = Integer.MAX_VALUE;
         for (int r = 0; r <= 8 && r * r < best; r++) {
@@ -30,7 +35,7 @@ public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
                         int distance = x * x + y * y + z * z;
                         if (distance >= best) continue;
                         var feet = new Cell(shared.x() + x, shared.y() + y, shared.z() + z);
-                        var point = new ReturnPoint(Siege.Dimension.OVERWORLD, feet);
+                        var point = new ReturnPoint(dimension, feet);
                         if (safe.test(point)) {
                             nearest = point;
                             best = distance;
@@ -39,6 +44,6 @@ public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
                 }
             }
         }
-        return nearest == null ? fallback.get() : nearest;
+        return nearest;
     }
 }

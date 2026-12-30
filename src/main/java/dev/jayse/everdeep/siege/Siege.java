@@ -96,6 +96,7 @@ public final class Siege {
     private View current;
     private final Set<UUID> pendingReturns = new HashSet<>();
     private History history = new History(0, 0);
+    private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
 
     public Siege() {}
@@ -113,6 +114,22 @@ public final class Siege {
         current = saved;
         this.battleId = battleId;
         this.history = history;
+    }
+
+    public Expeditions expeditions() {
+        return expeditions;
+    }
+
+    public void restoreExpeditions(Expeditions saved) {
+        expeditions = saved;
+    }
+
+    public Expeditions.Result useGate(UUID id, Dimension from, Cell gate, Expeditions.Travel travel) {
+        var generation = expeditions;
+        var phase = current == null ? null : current.stage;
+        return generation.use(id, from, gate, travel, () -> generation == expeditions
+                && (phase == null ? current == null : phase == Stage.PREPARATION
+                && current != null && current.stage == phase));
     }
 
     public Set<UUID> pendingReturns() {

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {"item": "minecraft:cobblestone"},
+    {"item": "minecraft:cobblestone"},
+    {"item": "minecraft:cobblestone"},
+    {"item": "minecraft:cobblestone"},
+    {"item": "minecraft:copper_ingot"}
+  ],
+  "result": {"id": "everdeep:mining_gate", "count": 1}
+}

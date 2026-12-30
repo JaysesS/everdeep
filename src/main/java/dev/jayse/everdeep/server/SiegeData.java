@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -36,6 +37,7 @@ public final class SiegeData extends SavedData {
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
     });
+    final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
     boolean areaLoaded;
 
     public static SiegeData get(MinecraftServer server) {
@@ -81,6 +83,17 @@ public final class SiegeData extends SavedData {
         } else {
             data.siege = new Siege(null, battleId, history, awaitingReturn);
         }
+        if (data.readable() && tag.contains("miningExit", Tag.TAG_LONG)) {
+            var entries = new HashMap<UUID, Cell>();
+            var list = tag.getList("miningEntrances", Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                var item = list.getCompound(i);
+                if (item.hasUUID("player") && item.contains("gate", Tag.TAG_LONG)) {
+                    entries.put(item.getUUID("player"), cell(BlockPos.of(item.getLong("gate"))));
+                }
+            }
+            data.siege.restoreExpeditions(new Expeditions(cell(BlockPos.of(tag.getLong("miningExit"))), entries));
+        }
         return data;
     }
 
@@ -95,9 +108,11 @@ public final class SiegeData extends SavedData {
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
         var enemies = new HashSet<UUID>();
         loaded.values().forEach(enemies::addAll);
+        var expeditions = siege.expeditions();
         var v = siege.view().orElseThrow();
         siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
                 v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards(), v.assets()), siege.battleId(), siege.history(), siege.pendingReturns());
+        siege.restoreExpeditions(expeditions);
         awaitingEnemies = false;
         setDirty();
         online.forEach(siege::onJoin);
@@ -188,6 +203,18 @@ public final class SiegeData extends SavedData {
         if (!readable()) return unsupported.copy();
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
         tag.putLong("battleId", siege.battleId());
+        var expeditions = siege.expeditions();
+        if (expeditions.exit() != null) {
+            tag.putLong("miningExit", pos(expeditions.exit()).asLong());
+            var entries = new ListTag();
+            expeditions.entrances().forEach((id, gate) -> {
+                var entry = new CompoundTag();
+                entry.putUUID("player", id);
+                entry.putLong("gate", pos(gate).asLong());
+                entries.add(entry);
+            });
+            tag.put("miningEntrances", entries);
+        }
         tag.put("returns", writeIds(siege.pendingReturns()));
         tag.putInt("defeats", siege.history().defeats());
         tag.putInt("bestClearedWave", siege.history().bestClearedWave());
