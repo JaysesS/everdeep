@@ -458,12 +458,12 @@ class SiegeSaveTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"first", "afterHealth", "afterReturn"})
+    @ValueSource(strings = {"first", "afterHealth", "afterReturn", "missedWave"})
     void defeatWhenAPlayerSavedTheirDeathAndTheCoreWasLostBeforeTheyRejoined(String previous) {
         var data = placed();
         var before = beforeLoss(data);
         var player = new CompoundTag();
-        if (!previous.equals("first")) {
+        if (previous.startsWith("after")) {
             loseAndReturn(data, player, previous.equals("afterReturn"));
             data = resume(before, team);
             assertEquals(17, login(data, player, 17));
@@ -471,10 +471,22 @@ class SiegeSaveTest {
         fall(data, player);
         assertFalse(data.siege().disconnected(defender, List.of(ally)));
         var restored = resume(before, List.of(ally));
+        if (previous.equals("missedWave")) {
+            clearWave(restored.siege(), List.of(ally));
+            startSecondWave(restored.siege(), List.of(ally));
+        }
         loseCore(restored.siege());
-        var after = SiegeData.load(restored.save(new CompoundTag(), null), null);
+        var lostWorld = restored.save(new CompoundTag(), null);
+        var after = SiegeData.load(lostWorld, null);
         MiningWorlds.login(new CompoundTag(), after, DEFENDER, player);
         assertEquals(20, login(after, player, 1));
+        assertTrue(after.siege().pendingReturns().contains(DEFENDER));
+        assertFalse(after.siege().returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> false));
+        after = SiegeData.load(lostWorld, null);
+        player = player.copy();
+        MiningWorlds.login(new CompoundTag(), after, DEFENDER, player);
+        assertEquals(14, login(after, player, 14));
         assertTrue(after.siege().pendingReturns().contains(DEFENDER));
         returnAfterLoss(after, player);
         var reloaded = SiegeData.load(after.save(new CompoundTag(), null), null);
@@ -491,6 +503,8 @@ class SiegeSaveTest {
         var player = new CompoundTag();
         loseAndReturn(data, player, true);
         if (rebuilt) {
+            assertTrue(data.siege().returnAfterDefeat(ally.id(), null, new Cell(1, 64, 0),
+                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
             assertTrue(data.siege().renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
             placeCore(data);
             assertTrue(data.siege().advance(data.siege().view().orElseThrow().ticksLeft(), team));
@@ -619,14 +633,57 @@ class SiegeSaveTest {
         assertEquals(15, login(earlier, player.copy(), 15));
     }
 
-    @Test
-    void defeatAfterMissedVictoryRestoresEvenThePlayerSavedBeforeFalling() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void defeatAfterMissedVictoryRestoresEvenThePlayerSavedBeforeFalling(boolean savedBeforeDeath) {
         var player = new CompoundTag();
         var before = player.copy();
-        var after = missVictoryThenDefeat(defendingAlone(player));
-        assertEquals(20, login(after, player, 1));
-        assertEquals(20, login(after, before, 14));
-        assertEquals(9, login(after, before.copy(), 9));
+        var original = defendingAlone(player);
+        assertFalse(original.siege().disconnected(defender, List.of(ally)));
+        var after = missVictoryThenDefeat(original);
+        if (savedBeforeDeath) player = before;
+        MiningWorlds.login(new CompoundTag(), after, DEFENDER, player);
+        assertEquals(20, login(after, player, savedBeforeDeath ? 14 : 1));
+        assertTrue(after.siege().pendingReturns().contains(DEFENDER));
+        returnAfterLoss(after, player);
+        assertEquals(9, login(after, player.copy(), 9));
+        assertFalse(after.siege().pendingReturns().contains(DEFENDER));
+    }
+
+    @Test
+    void defeatKeepsObserverModeUntilSafeArrivalEvenAfterAnotherCoreIsPlaced() {
+        var player = new CompoundTag();
+        var data = missVictoryThenDefeat(defendingAlone(player));
+        var siege = data.siege();
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        placeCore(data);
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        MiningWorlds.login(new CompoundTag(), data, DEFENDER, player);
+        assertEquals(20, login(data, player, 1));
+        var persisted = player.getCompound(Player.PERSISTED_NBT_TAG);
+        var modes = new ArrayList<GameType>();
+        WaitingMode.sync(persisted, GameType.SURVIVAL, siege.watchOnly(DEFENDER), modes::add);
+        assertEquals(List.of(GameType.SPECTATOR), modes);
+        var waiting = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, true, n -> {});
+        assertTrue(siege.resume(DEFENDER, siege.battleId(), List.of(waiting)));
+        assertFalse(siege.ready(DEFENDER, siege.battleId(), true, List.of(waiting)));
+        var pickup = new ItemEntityPickupEvent.Pre(null, null);
+        SiegePlayers.checkPickup(pickup, siege, DEFENDER);
+        assertEquals(TriState.FALSE, pickup.canPickup());
+        var death = new LivingDeathEvent(null, null);
+        assertFalse(SiegePlayers.interceptDeath(death, siege, waiting));
+        assertTrue(death.isCanceled());
+        assertFalse(siege.returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> false));
+        WaitingMode.sync(persisted, GameType.SPECTATOR, siege.watchOnly(DEFENDER), modes::add);
+        assertEquals(List.of(GameType.SPECTATOR), modes);
+        returnAfterLoss(data, player);
+        WaitingMode.sync(persisted, GameType.SPECTATOR, siege.watchOnly(DEFENDER), modes::add);
+        assertEquals(List.of(GameType.SPECTATOR, GameType.SURVIVAL), modes);
+        var restored = new ItemEntityPickupEvent.Pre(null, null);
+        SiegePlayers.checkPickup(restored, siege, DEFENDER);
+        assertEquals(TriState.DEFAULT, restored.canPickup());
+        assertTrue(siege.ready(DEFENDER, siege.battleId(), true, List.of(defender)));
     }
 
     @Test

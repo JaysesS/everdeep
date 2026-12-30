@@ -45,6 +45,7 @@ public final class SiegeData extends SavedData {
     private static final String OBSERVER_LOSS = "everdeep_settled_observer_loss";
     private static final String REVIVED_HEALTH = "everdeep_health_after_revival";
     private static final String RETURNED = "everdeep_returned_after_defeat";
+    private static final String RETURN_PENDING = "everdeep_pending_after_defeat";
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
@@ -226,7 +227,7 @@ public final class SiegeData extends SavedData {
 
     void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth, Runnable respawn) {
         // A replay can finish with the player still online, without another login.
-        if (siege.lastDefeat().isPresent()) reconcileReturn(id, player);
+        reconcileReturn(id, player);
         settleObserverLoss(id, player, respawn);
         restoreObserver(id, player, health.get(), setHealth);
     }
@@ -243,6 +244,7 @@ public final class SiegeData extends SavedData {
         saved.remove(REVIVAL_SEQUENCE);
         ObserverItems.discard(saved);
         saved.putInt(OBSERVER_LOSS, siege.settledLosses(id, previous));
+        if (siege.awaitingSafeReturn(id)) saved.putInt(RETURN_PENDING, siege.history().defeats());
         player.put(Player.PERSISTED_NBT_TAG, saved);
         if (loss == Siege.ObserverLoss.RESPAWN) {
             saved.remove(REVIVED_HEALTH);
@@ -259,7 +261,7 @@ public final class SiegeData extends SavedData {
         long revived = saved.getLong(REVIVED);
         var event = revival(Math.max(fell, revived), saved.getBoolean(ROLLBACK), saved.getLong(REVIVAL_SEQUENCE));
         return new Siege.Observation(event, saved.getInt(OBSERVED_DEFEATS), fell > revived,
-                settledDefeat(saved), saved.getInt(RETURNED));
+                settledDefeat(saved), saved.getInt(RETURNED), saved.getInt(RETURN_PENDING));
     }
 
     private static Siege.Revival revival(long battle, boolean rollback, long sequence) {
@@ -298,6 +300,7 @@ public final class SiegeData extends SavedData {
         int defeat = siege.returnDefeats().get(id);
         var persisted = player.getCompound(Player.PERSISTED_NBT_TAG);
         persisted.putInt(RETURNED, defeat);
+        persisted.remove(RETURN_PENDING);
         player.put(Player.PERSISTED_NBT_TAG, persisted);
         setDirty();
     }

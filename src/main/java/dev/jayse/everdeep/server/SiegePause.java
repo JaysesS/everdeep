@@ -57,7 +57,7 @@ public final class SiegePause {
         var data = SiegeData.get(player.server);
         return data.readable() && (data.siege().paused()
                 || MiningWorlds.mustReturn(player, data)
-                || data.siege().view().map(view -> view.watchOnly(player.getUUID())).orElse(false));
+                || data.siege().watchOnly(player.getUUID()));
     }
 
     public static boolean movementLocked(ServerPlayer player) {
@@ -127,6 +127,7 @@ public final class SiegePause {
 
     static String reason(Siege siege, UUID id, boolean mining) {
         if (siege.paused()) return "everdeep.pause.locked";
+        if (siege.awaitingSafeReturn(id)) return "everdeep.gate.loading";
         var view = siege.view().orElse(null);
         if (view != null && view.watchOnly(id)) return SiegeMessages.admissionKey(view, id);
         return mining ? "everdeep.gate.loading" : "everdeep.admission.waiting";

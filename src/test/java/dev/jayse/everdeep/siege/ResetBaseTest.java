@@ -115,6 +115,9 @@ class ResetBaseTest {
         old.finishBattle(online);
         assertFalse(old.pendingReturns().contains(away));
         var after = new Siege(null, old.battleId(), old.history(), old.pendingReturns());
+        for (var defender : online) {
+            assertTrue(after.returnAfterDefeat(defender.id(), null, home, p -> FREE, () -> fail(), p -> true));
+        }
         var target = new Siege.Target(core, cave);
         var site = new Siege.Site() {
             @Override public boolean freeAndSupported(Cell part) { return true; }

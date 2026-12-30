@@ -20,7 +20,7 @@ final class WaitingMode {
     static void apply(ServerPlayer player, Siege siege) {
         var saved = player.getPersistentData();
         var persisted = saved.getCompound(Player.PERSISTED_NBT_TAG);
-        boolean waiting = siege.view().map(view -> view.watchOnly(player.getUUID())).orElse(false);
+        boolean waiting = siege.watchOnly(player.getUUID());
         sync(persisted, player.gameMode.getGameModeForPlayer(), waiting, player::setGameMode);
         if (persisted.contains(ORIGINAL)) saved.put(Player.PERSISTED_NBT_TAG, persisted);
     }

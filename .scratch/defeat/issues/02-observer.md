@@ -65,6 +65,10 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 
 Прошли `./gradlew -q test --tests '*SiegeSaveTest.defeat*' --tests '*SiegeSaveTest.playerSaved*' --tests '*SiegeSaveTest.aVictoryMissed*' --tests '*SiegeSaveTest.previousRemainder*' --tests '*SiegeSaveTest.pendingReturnFromFormat*' --tests '*Observer*' --tests '*SiegeSaveTest.aCompletedReturn*'` (42), смежная команда проверки после 09e7b8f (201) и `./gradlew -q build` (249). В JAR 0.1.0 проверили точку входа, метаданные, mixin, 15 JSON, по 67 ключей переводов и отсутствие тестовых NBT. Запуск Minecraft остаётся для финальной приёмки.
 
+После FAIL для 1bd6ded в четырёх случаях воспроизвели потерю переноса, в том числе без аварии при пропуске победы и следующего поражения. Восстановление здоровья и успешный перенос подтверждаем отдельно. Сохраняем ожидание у игрока и в мире до безопасного прибытия. При ожидании действует режим наблюдения с запретом движения, подбора и готовности. В двух проверках следующей осады добавили перенос прежних защитников до начала боя. Прежние проверки временных сердец сохранены.
+
+Проверили отмену и повтор при отставании мира, пропуск последней волны, запись персонажа до гибели и после неё, продолжение новой подготовки с паузы, запрет гибели и подбора во время переноса и восстановление прежнего режима. Прошли `./gradlew -q test --tests '*SiegeSaveTest.defeat*' --tests '*SiegeSaveTest.playerSaved*' --tests '*SiegeSaveTest.aVictoryMissed*' --tests '*SiegeSaveTest.previousRemainder*' --tests '*SiegeSaveTest.pendingReturnFromFormat*' --tests '*Observer*' --tests '*SiegeSaveTest.aCompletedReturn*'` (45), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest'` (211) и `./gradlew -q build` (252). Проверены JAR 0.1.0, точка входа, метаданные, mixin, 15 JSON, по 67 ключей переводов. Фактический переход режимов в Minecraft проверяется в 00.27–00.28.
+
 ## Comments
 
 Приёмка c9faad5 выявила риск потери предмета при отключении сразу после возврата. Проверить выдачу с курсора в инвентарь, переполнение и повторный вход.
@@ -84,3 +88,5 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 Приёмка 09e7b8f. Проверить новую гибель с прежним снимком игрока, ожидание безопасного переноса при повторе поражения и вход во вторую волну со снимком после потери ядра. 04.04, 07.03, 11.02 и 00.17 ждут исправления.
 
 Приёмка 5740825. Проверить выход погибшего до записи мира и потерю ядра в его отсутствие, восстановление после повторного боя и более позднего возврата. Зависимые 04.04, 07.03, 11.02 и 00.17 ждут приёмки.
+
+Приёмка 1bd6ded. Проверить безопасный выход из наблюдения после пропуска победы и дальнейшего поражения, отмену переноса и повторную загрузку до записи мира. Зависимые 04.04, 07.03, 11.02 и 00.17 ждут приёмки.

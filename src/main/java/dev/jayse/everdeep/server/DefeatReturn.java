@@ -21,6 +21,7 @@ final class DefeatReturn {
                 MiningWorlds.returned(player);
                 player.clearFire();
                 data.recordReturn(id, player.getPersistentData());
+                WaitingMode.apply(player, siege);
             }
         }
     }

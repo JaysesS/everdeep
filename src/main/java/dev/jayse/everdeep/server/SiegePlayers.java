@@ -54,7 +54,7 @@ public final class SiegePlayers {
     static boolean interceptDeath(LivingDeathEvent event, Siege siege, Participant player) {
         boolean fell = siege.defenderDied(player);
         // Keep the original inventory on the same player, before vanilla spawns drops.
-        if (siege.view().filter(view -> view.watchOnly(player.id())).isPresent()) event.setCanceled(true);
+        if (siege.watchOnly(player.id())) event.setCanceled(true);
         return fell;
     }
 
@@ -65,7 +65,7 @@ public final class SiegePlayers {
     }
 
     static void checkPickup(ItemEntityPickupEvent.Pre event, Siege siege, UUID id) {
-        if (siege.view().filter(view -> view.watchOnly(id)).isPresent()) event.setCanPickup(TriState.FALSE);
+        if (siege.watchOnly(id)) event.setCanPickup(TriState.FALSE);
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
