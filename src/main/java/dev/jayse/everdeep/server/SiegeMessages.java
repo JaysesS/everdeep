@@ -10,13 +10,25 @@ final class SiegeMessages {
         int seconds = (view.ticksLeft() + 19) / 20;
         var time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
         return Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),
-                view.wave().number(), view.wave().count(), time);
+                view.wave().number(), view.remaining(), time);
     }
 
     static Component banner(Siege.View view) {
-        var message = Component.empty().append(phase(view)).append(" · ♥ " + view.health());
-        for (var group : view.wave().groups()) message.append(" · ").append(group(group));
+        var message = Component.empty();
+        if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null
+                && view.ticksLeft() == view.wave().preparationTicks()) {
+            message.append(result(view)).append(" · ");
+        }
+        message.append(phase(view)).append(" · ♥ " + view.health());
+        if (view.stage() != Siege.Stage.REWARD) {
+            for (var group : view.wave().groups()) message.append(" · ").append(group(group));
+        }
         return message;
+    }
+
+    static Component result(Siege.View view) {
+        var key = "everdeep.reward." + view.rewards().last().name().toLowerCase(Locale.ROOT);
+        return Component.translatable("everdeep.reward.result", Component.translatable(key));
     }
 
     static Component group(Wave.Group group) {

@@ -146,8 +146,12 @@ class CountdownTest {
             assertEquals(0, battle.view().ticksLeft());
         }
         var deployed = new ArrayList<Wave.Group>();
-        siege.deploy(deployed::add);
-        siege.deploy(deployed::add);
+        java.util.function.Function<Wave.Group, UUID> spawn = group -> {
+            deployed.add(group);
+            return new UUID(1, deployed.size());
+        };
+        siege.deploy(spawn);
+        siege.deploy(spawn);
         var announced = groups.stream().flatMap(group -> Collections.nCopies(group.count(), group).stream()).toList();
         assertEquals(announced, deployed);
     }
@@ -159,16 +163,20 @@ class CountdownTest {
         var wave = new Wave(1, 2, List.of(north, south));
         var siege = new Siege(Siege.View.preparation(new Cell(1, 65, 2), 1000, wave));
         var spawned = new ArrayList<Wave.Group>();
+        java.util.function.Function<Wave.Group, UUID> spawn = group -> {
+            spawned.add(group);
+            return new UUID(1, spawned.size());
+        };
         assertEquals(3, wave.count());
-        siege.deploy(spawned::add);
+        siege.deploy(spawn);
         assertTrue(spawned.isEmpty());
 
         siege.advance(wave.preparationTicks(), List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING)));
-        siege.deploy(group -> spawned.size() < 2 && spawned.add(group));
+        siege.deploy(group -> spawned.size() < 2 ? spawn.apply(group) : null);
         assertEquals(List.of(north, north), spawned);
         siege = new Siege(siege.view().orElseThrow());
-        siege.deploy(spawned::add);
-        siege.deploy(spawned::add);
+        siege.deploy(spawn);
+        siege.deploy(spawn);
         assertEquals(List.of(north, north, south), spawned);
     }
 }

@@ -3,8 +3,13 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import dev.jayse.everdeep.siege.WaveRewards;
+import dev.jayse.everdeep.siege.WaveRewards.Bonus;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -17,7 +22,8 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 public final class SiegeData extends SavedData {
     private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
+    private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
     boolean areaLoaded;
@@ -43,21 +49,67 @@ public final class SiegeData extends SavedData {
         return new BlockPos(cell.x(), cell.y(), cell.z());
     }
 
-    private static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
+    static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new SiegeData();
         int format = tag.getInt("format");
-        if (format != FORMAT && format != 1) {
+        if (format < 1 || format > FORMAT) {
             data.unsupported = tag.copy();
         } else if (tag.contains("center")) {
             var center = cell(BlockPos.of(tag.getLong("center")));
-            var defenders = new HashSet<UUID>();
-            for (var id : tag.getList("defenders", Tag.TAG_INT_ARRAY)) defenders.add(NbtUtils.loadUUID(id));
+            var defenders = readIds(tag, "defenders");
             var stage = format == 1 ? Siege.Stage.PREPARATION : Siege.Stage.valueOf(tag.getString("stage"));
             Wave wave = format == 1 ? Wave.announce(tag.getInt("wave"), 1, center) : readWave(tag);
+            data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
-                    tag.getInt("ticks"), stage, defenders, tag.getInt("deployed")));
+                    tag.getInt("ticks"), stage, defenders, tag.getInt("deployed"), readIds(tag, "enemies"), readRewards(tag)));
         }
         return data;
+    }
+
+    boolean awaitingEnemies() {
+        return awaitingEnemies;
+    }
+
+    void restoreEnemies(Set<UUID> enemies) {
+        var v = siege.view().orElseThrow();
+        siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
+                v.defenders(), v.deployed(), enemies, v.rewards()));
+        awaitingEnemies = false;
+        setDirty();
+    }
+
+    private static WaveRewards readRewards(CompoundTag tag) {
+        var earned = new EnumMap<Bonus, Integer>(Bonus.class);
+        for (var bonus : Bonus.values()) {
+            int count = tag.getCompound("earned").getInt(bonus.name());
+            if (count > 0) earned.put(bonus, count);
+        }
+        var votes = new HashMap<UUID, Bonus>();
+        var saved = tag.getCompound("votes");
+        for (var key : saved.getAllKeys()) votes.put(UUID.fromString(key), Bonus.valueOf(saved.getString(key)));
+        return new WaveRewards(earned, tag.contains("last") ? Bonus.valueOf(tag.getString("last")) : null, votes);
+    }
+
+    private static void writeRewards(CompoundTag tag, WaveRewards rewards) {
+        var earned = new CompoundTag();
+        rewards.earned().forEach((bonus, count) -> earned.putInt(bonus.name(), count));
+        tag.put("earned", earned);
+        if (rewards.last() != null) tag.putString("last", rewards.last().name());
+        var votes = new CompoundTag();
+        rewards.votes().forEach((id, bonus) -> votes.putString(id.toString(), bonus.name()));
+        tag.put("votes", votes);
+    }
+
+    private static Set<UUID> readIds(CompoundTag tag, String key) {
+        var ids = new HashSet<UUID>();
+        for (var id : tag.getList(key, Tag.TAG_INT_ARRAY)) ids.add(NbtUtils.loadUUID(id));
+        return ids;
+    }
+
+    private static ListTag writeIds(Set<UUID> ids) {
+        var list = new ListTag();
+        ids.forEach(id -> list.add(NbtUtils.createUUID(id)));
+        return list;
     }
 
     private static Wave readWave(CompoundTag tag) {
@@ -74,14 +126,14 @@ public final class SiegeData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         if (!readable()) return unsupported.copy();
-        tag.putInt("format", FORMAT);
+        tag.putInt("format", awaitingEnemies ? 2 : FORMAT);
         siege.view().ifPresent(view -> {
             tag.putLong("center", pos(view.center()).asLong());
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
-            var defenders = new ListTag();
-            view.defenders().forEach(id -> defenders.add(NbtUtils.createUUID(id)));
-            tag.put("defenders", defenders);
+            tag.put("defenders", writeIds(view.defenders()));
+            tag.put("enemies", writeIds(view.enemies()));
+            writeRewards(tag, view.rewards());
             tag.putInt("wave", view.wave().number());
             tag.putInt("participants", view.wave().participants());
             var groups = new ListTag();

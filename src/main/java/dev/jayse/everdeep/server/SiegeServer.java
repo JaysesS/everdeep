@@ -19,6 +19,9 @@ public final class SiegeServer {
         modBus.addListener((RegisterTicketControllersEvent event) -> event.register(tickets));
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);
+        NeoForge.EVENT_BUS.addListener(true, WaveAttack::onDeath);
+        NeoForge.EVENT_BUS.addListener(WaveAttack::onDamage);
+        NeoForge.EVENT_BUS.addListener(WaveAttack::onConversion);
         NeoForge.EVENT_BUS.addListener(this::tick);
     }
 
@@ -37,6 +40,10 @@ public final class SiegeServer {
             data.areaLoaded = active;
         }
         if (!active) return;
+        if (data.awaitingEnemies()) {
+            WaveAttack.loadPreviousBattle(server.overworld(), data, view);
+            return;
+        }
         if (view.stage() == Siege.Stage.PREPARATION) {
             siege.advance(1, online);
             data.setDirty();
@@ -44,6 +51,10 @@ public final class SiegeServer {
         }
         if (view.stage() == Siege.Stage.BATTLE) {
             attack(server.overworld(), data, view);
+            if (siege.finishBattle(online)) data.setDirty();
+        } else if (view.stage() == Siege.Stage.REWARD) {
+            siege.advanceVote(1, online, server.overworld().random::nextInt);
+            data.setDirty();
         }
     }
 

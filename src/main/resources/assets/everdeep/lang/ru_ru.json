@@ -12,5 +12,12 @@
   "everdeep.siege.battle": "Оборона · Волна %s · Противников %s",
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.direction.north": "С севера",
-  "everdeep.direction.south": "С юга"
+  "everdeep.direction.south": "С юга",
+  "everdeep.siege.reward": "Волна %1$s пройдена · Выбор награды · %3$s",
+  "everdeep.reward.title": "Награда за волну %s",
+  "everdeep.reward.time": "До конца голосования %s с",
+  "everdeep.reward.heart": "+1 сердце каждому",
+  "everdeep.reward.core": "+10%% к запасу здоровья ядра",
+  "everdeep.reward.damage": "+10%% урона по противникам волны",
+  "everdeep.reward.result": "Награда команды · %s"
 }

@@ -12,5 +12,12 @@
   "everdeep.siege.battle": "Battle · Wave %s · Enemies %s",
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.direction.north": "From the north",
-  "everdeep.direction.south": "From the south"
+  "everdeep.direction.south": "From the south",
+  "everdeep.siege.reward": "Wave %1$s cleared · Reward vote · %3$s",
+  "everdeep.reward.title": "Wave %s reward",
+  "everdeep.reward.time": "Voting ends in %s s",
+  "everdeep.reward.heart": "+1 heart for everyone",
+  "everdeep.reward.core": "+10%% maximum core health",
+  "everdeep.reward.damage": "+10%% damage against wave enemies",
+  "everdeep.reward.result": "Team reward · %s"
 }

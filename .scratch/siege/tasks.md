@@ -71,7 +71,7 @@
 
 - [x] [03.01 · Начать объявленную волну по таймеру](../siege-cycle/issues/01-countdown.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
 - [ ] [03.02 · Запустить бой по общей готовности](../siege-cycle/issues/02-ready.md) · [№2, 43](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
-- [ ] [03.03 · Отличить конец подкреплений от паузы между группами](../siege-cycle/issues/03-clear.md) · [№11](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [x] [03.03 · Отличить конец подкреплений от паузы между группами](../siege-cycle/issues/03-clear.md) · [№11](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.04 · Продолжить сохранённую осаду вручную](../siege-cycle/issues/04-pause.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.05 · Дождаться следующей волны при первом входе в бой](../siege-cycle/issues/05-admission.md) · [№3](../siege-cycle/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.06 · Вернуть добытчиков к началу боя](../siege-cycle/issues/06-expedition-cutoff.md) · [№2, 3](../siege-cycle/spec.md#testing-decisions) · после [03.02](../siege-cycle/issues/02-ready.md), [01.02](../worlds/issues/02-new-generation.md)
@@ -237,6 +237,8 @@
 - [02.01](../core/issues/01-place.md) · Одно ядро и одна оплата при двух подтверждениях. В сценарии 1 проверены замена порталом, подтверждение по той же грани и защита от автоповтора с задержкой Shift.
 
 - [03.01](../siege-cycle/issues/01-countdown.md) · Один старт по таймеру. Данные каждого игрока сверены на волнах 1, 2, 6, 11. Проверены скрытый чат и сохранение района обороны при уходе в Край.
+
+- [03.03](../siege-cycle/issues/03-clear.md) · До конца резерва бой продолжается. Зачистка с целым ядром и живым защитником открывает общий выбор, один эффект и новый отсчёт.
 
 ### История обсуждений
 

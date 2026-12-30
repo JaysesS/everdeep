@@ -1,15 +1,21 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 public final class SiegePlayers {
+    private static final ResourceLocation HEARTS = ResourceLocation.fromNamespaceAndPath("everdeep", "wave_hearts");
+
     public static Siege.Dimension dimension(Level level) {
         if (level.dimension() == Level.OVERWORLD) return Siege.Dimension.OVERWORLD;
         if (level.dimension() == Level.NETHER) return Siege.Dimension.NETHER;
@@ -34,16 +40,40 @@ public final class SiegePlayers {
     }
 
     private static Participant member(ServerPlayer player) {
+        var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view), true),
+                view -> announce(player, view));
         return new Participant(player.getUUID(), dimension(player.level()), player.isAlive(), player.isSpectator(),
-                new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view), true),
-                        view -> announce(player, view)));
+                notice -> {
+                    display.accept(notice);
+                    RewardPackets.update(player, notice.view(), notice.announcement());
+                });
     }
 
     private static void announce(ServerPlayer player, Siege.View view) {
+        if (view.stage() == Siege.Stage.PREPARATION || view.defenders().contains(player.getUUID())) {
+            applyHearts(player, view.rewards().extraHealth());
+        }
+        if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
+            player.sendSystemMessage(SiegeMessages.result(view));
+        }
         var center = view.center();
         player.sendSystemMessage(Component.translatable("everdeep.core.status",
                 center.x(), center.y(), center.z(), view.health()));
         player.sendSystemMessage(SiegeMessages.phase(view));
-        for (var group : view.wave().groups()) player.sendSystemMessage(SiegeMessages.group(group));
+        if (view.stage() != Siege.Stage.REWARD) {
+            for (var group : view.wave().groups()) player.sendSystemMessage(SiegeMessages.group(group));
+        }
+    }
+
+    private static void applyHearts(ServerPlayer player, int extra) {
+        var attribute = player.getAttribute(Attributes.MAX_HEALTH);
+        if (attribute == null) return;
+        var previous = attribute.getModifier(HEARTS);
+        double was = previous == null ? 0 : previous.amount();
+        if (was == extra) return;
+        if (extra == 0) attribute.removeModifier(HEARTS);
+        else attribute.addOrReplacePermanentModifier(
+                new AttributeModifier(HEARTS, extra, AttributeModifier.Operation.ADD_VALUE));
+        if (player.isAlive()) player.setHealth((float) (player.getHealth() + extra - was));
     }
 }
