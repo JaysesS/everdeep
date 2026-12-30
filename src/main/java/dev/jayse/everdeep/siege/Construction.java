@@ -86,9 +86,9 @@ public final class Construction {
             if (partner != null && part.equals(world.chestPartner(partner))
                     && marked.equals(world.block(partner))) world.makeSingle(partner);
             var head = world.extendedHead(part);
-            world.clearOwnSlots(part);
             demolishing = part;
             try {
+                world.clearOwnSlots(part);
                 world.removeWithoutDrops(part);
                 replaced(part);
             } finally {

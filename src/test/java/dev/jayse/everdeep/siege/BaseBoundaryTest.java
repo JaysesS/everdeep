@@ -25,13 +25,16 @@ class BaseBoundaryTest {
 
     private final Map<Cell, Cell> partners = new HashMap<>();
     private final Map<Cell, Cell> heads = new HashMap<>();
+    private Consumer<Cell> onStorageRemoved = part -> {};
     private Consumer<Cell> onRemove = part -> {};
     private final Construction.Demolition world = new Construction.Demolition() {
         @Override public String block(Cell part) { return blocks.get(part); }
         @Override public Cell chestPartner(Cell part) { return partners.get(part); }
         @Override public void makeSingle(Cell partner) { partners.remove(partner); }
         @Override public Cell extendedHead(Cell part) { return heads.get(part); }
-        @Override public void clearOwnSlots(Cell part) { contents.remove(part); }
+        @Override public void clearOwnSlots(Cell part) {
+            if (contents.remove(part) != null) onStorageRemoved.accept(part);
+        }
         @Override public void removeWithoutDrops(Cell part) {
             assertFalse(heads.entrySet().stream().anyMatch(e -> e.getValue().equals(part) && blocks.containsKey(e.getKey())));
             partners.remove(part);
@@ -114,7 +117,7 @@ class BaseBoundaryTest {
     }
 
     @Test
-    void powderSnowIsPlacedEvenWhenOnlyAnEmptyBucketRemains() {
+    void placedPowderSnowIsRecognizedByTheRequestedBlockAfterReload() {
         String snow = "minecraft:powder_snow";
         var placement = new Construction.Placement(inside, "minecraft:air", snow);
         blocks.put(inside, snow);
@@ -183,6 +186,38 @@ class BaseBoundaryTest {
         assertEquals(Map.of(external, "minecraft:redstone_wire"), blocks);
         assertTrue(drops.isEmpty());
         assertTrue(next.allowRemovalCallback(internal));
+    }
+
+    @Test
+    void removingAChestCannotCascadeThroughAnOutsideComparatorToTheAdjacentWire() {
+        var origin = new Cell(39, 43, 0);
+        var first = new Cell(15, 64, 0);
+        var second = new Cell(15, 64, 1);
+        var comparator = new Cell(15, 65, 0);
+        var wire = new Cell(15, 65, 1);
+        var chest = new Cell(16, 65, 0);
+        var next = new Construction();
+        blocks.put(first, "minecraft:stone");
+        blocks.put(second, "minecraft:stone");
+        blocks.put(comparator, "minecraft:comparator");
+        blocks.put(wire, "minecraft:redstone_wire");
+        blocks.forEach(marks::placed);
+        blocks.put(chest, "minecraft:chest");
+        contents.put(chest, 12);
+        next.placed(chest, blocks.get(chest));
+        var drops = new ArrayList<String>();
+        onStorageRemoved = part -> {
+            if (next.allowRemovalCallback(part) && !blocks.containsKey(first)) {
+                drops.add(blocks.remove(comparator));
+                if (!blocks.containsKey(second)) drops.add(blocks.remove(wire));
+            }
+        };
+        marks.demolish(origin, world);
+        next.demolish(origin, world);
+        assertEquals(Set.of(comparator, wire), blocks.keySet());
+        assertTrue(contents.isEmpty());
+        assertTrue(drops.isEmpty());
+        assertTrue(next.allowRemovalCallback(chest));
     }
 
     @Test

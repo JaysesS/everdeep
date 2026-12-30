@@ -9,13 +9,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
@@ -171,7 +171,11 @@ public final class BaseConstruction {
 
         @Override
         public void clearOwnSlots(Cell part) {
-            if (level.getBlockEntity(SiegeData.pos(part)) instanceof Container ownSlots) ownSlots.clearContent();
+            // Clear ordinary menus' backing lists. Other block entities (e.g. jukeboxes)
+            // are discarded whole: invoking their item removal can emit neighbor updates.
+            if (level.getBlockEntity(SiegeData.pos(part)) instanceof BaseContainerBlockEntity ownSlots) {
+                ownSlots.clearContent();
+            }
         }
 
         @Override
@@ -182,7 +186,8 @@ public final class BaseConstruction {
 
     static void remove(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
-        if (state.hasBlockEntity()) level.removeBlockEntity(pos);
+        // Level.removeBlockEntity also notifies comparators, even with REMOVE_FLAGS.
+        if (state.hasBlockEntity()) level.getChunkAt(pos).removeBlockEntity(pos);
         level.setBlock(pos, state.getFluidState().createLegacyBlock(), REMOVE_FLAGS);
     }
 }
