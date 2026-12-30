@@ -45,7 +45,11 @@ public final class Siege {
         }
     }
 
-    public record Observation(Revival event, int defeats, boolean fallen) {
+    public record Observation(Revival event, int defeats, boolean fallen, int settled, int relocated) {
+        public Observation(Revival event, int defeats, boolean fallen) {
+            this(event, defeats, fallen, defeats, 0);
+        }
+
         public boolean lost(History history) {
             return event.battle != NO_BATTLE && defeats < history.defeats;
         }
@@ -304,6 +308,14 @@ public final class Siege {
         return Math.max(last, lossesBeforeDeath.getOrDefault(id, 0));
     }
 
+    public int settledLosses(UUID id, Observation player) {
+        return Math.max(player.settled, lossSequence(id));
+    }
+
+    public void beginObservation(UUID id, Observation player) {
+        recordPriorLosses(id, Math.max(player.settled, player.relocated));
+    }
+
     public void recordPriorLosses(UUID id, int received) {
         if (received > lossSequence(id)) lossesBeforeDeath.put(id, received);
     }
@@ -320,22 +332,30 @@ public final class Siege {
         observerOutcomes.putAll(saved);
     }
 
-    public ObserverLoss observerLoss(UUID id, Observation saved, int settled) {
+    public ObserverLoss observerLoss(UUID id, Observation saved) {
+        // A logout can save the fall before the world records it. Only settlement
+        // clears the player's observation, so an outstanding fall still needs a respawn.
+        if (saved.fallen && saved.lost(history)) return ObserverLoss.RESPAWN;
         var outcome = observerOutcomes.get(id);
-        if (outcome != null && outcome.sequence > settled
-                && (saved.event.equals(Revival.NONE) || saved.defeats < outcome.defeat)) {
-            return outcome.apply(saved);
-        }
-        if (!saved.lost(history)) return ObserverLoss.NONE;
-        // Early saves may only have the player's record after another core was placed.
-        if (saved.fallen && saved.defeats >= settled) return ObserverLoss.RESPAWN;
-        return ObserverLoss.DISCARD;
+        if (outcome != null && outcome.sequence > saved.settled) return outcome.apply(saved);
+        return saved.lost(history) ? ObserverLoss.DISCARD : ObserverLoss.NONE;
     }
 
-    public boolean reconcileReturn(UUID id, int savedByPlayer) {
+    public boolean reconcileReturn(UUID id, Observation player) {
         int defeat = returnDefeats.getOrDefault(id, 0);
         if (defeat <= 0) return false;
-        if (savedByPlayer < defeat) return pendingReturns.add(id);
+        var outcome = observerOutcomes.get(id);
+        if (player.fallen && outcome != null && player.defeats < outcome.defeat
+                && outcome.sequence == defeat && player.settled >= defeat) {
+            // The player logged out after a new death in a replay. The older world
+            // finished without them and didn't see their previous return receipt.
+            int next = player.settled + 1;
+            observerOutcomes.put(id, new ObserverOutcome(outcome.defeat, true, outcome.lastReturn, next));
+            returnDefeats.put(id, next);
+            pendingReturns.add(id);
+            return true;
+        }
+        if (player.relocated < defeat) return pendingReturns.add(id);
         if (!pendingReturns.remove(id)) return false;
         expeditions.forgetEntrance(id);
         return true;
@@ -794,24 +814,20 @@ public final class Siege {
         return current != null && current.stage == Stage.BATTLE && current.fallen.contains(id);
     }
 
-    public ObserverMode observerMode(UUID id, Observation saved, int settled) {
+    public ObserverMode observerMode(UUID id, Observation saved) {
         if (!observing(id)) return ObserverMode.INACTIVE;
-        if (settled > lossSequence(id) || saved.returned(history.defeats, nextRevival(id))) {
+        if (saved.settled > lossSequence(id) || saved.returned(history.defeats, nextRevival(id))) {
             return ObserverMode.REPLAY;
         }
         return ObserverMode.WATCH;
     }
 
     public boolean reconcileRevival(UUID id, Observation player) {
-        return reconcileRevival(id, player, 0);
-    }
-
-    public boolean reconcileRevival(UUID id, Observation player, int settled) {
         if (current == null || current.defeatPending()) return false;
         boolean sameSiege = player.defeats == history.defeats;
         boolean recorded = false;
-        if (sameSiege && player.fallen && settled > lossSequence(id)) {
-            recordPriorLosses(id, settled);
+        if (sameSiege && !player.event.equals(Revival.NONE) && player.settled > lossSequence(id)) {
+            recordPriorLosses(id, player.settled);
             recorded = true;
         }
         if (observing(id)) return recorded;
@@ -827,7 +843,7 @@ public final class Siege {
             }
             pending = new Revival(event.battle, event.battle >= battleId, event.sequence);
         }
-        if (settled > lossSequence(id)) {
+        if (player.settled > lossSequence(id)) {
             // A later loss also closes an earlier victory, even when its receipt was cleared.
             if (!pending.equals(Revival.NONE)) completedRevivals.put(id, pending);
             pending = Revival.NONE;

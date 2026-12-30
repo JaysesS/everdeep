@@ -56,7 +56,7 @@ final class ObserverReturn {
         WaitingMode.apply(player, siege);
         SiegePlayers.applyHearts(player, player, before);
         resetCondition(player);
-        data.recordRevival(pending, player.getPersistentData());
+        data.recordRevival(id, pending, player.getPersistentData());
         ObserverItems.deliver(player, data);
         player.inventoryMenu.sendAllDataToRemote();
         return true;

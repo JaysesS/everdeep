@@ -196,13 +196,13 @@ public final class SiegeData extends SavedData {
 
     void recordObserver(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        siege.recordPriorLosses(id, Math.max(settledDefeat(saved), saved.getInt(RETURNED)));
+        siege.beginObservation(id, observation(saved));
         saveObservation(player, siege.nextRevival(id), true, siege.lossSequence(id));
     }
 
-    void recordRevival(Siege.Revival revival, CompoundTag player) {
+    void recordRevival(UUID id, Siege.Revival revival, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        saveObservation(player, revival, false, Math.max(settledDefeat(saved), siege.history().defeats()));
+        saveObservation(player, revival, false, siege.settledLosses(id, observation(saved)));
     }
 
     private void saveObservation(CompoundTag player, Siege.Revival event, boolean fallen, int settled) {
@@ -220,7 +220,8 @@ public final class SiegeData extends SavedData {
 
     private static int settledDefeat(CompoundTag saved) {
         // The teleport receipt is a fallback for records predating separate observer outcomes.
-        return saved.contains(OBSERVER_LOSS) ? saved.getInt(OBSERVER_LOSS) : saved.getInt(RETURNED);
+        return saved.contains(OBSERVER_LOSS) ? saved.getInt(OBSERVER_LOSS)
+                : Math.max(saved.getInt(OBSERVED_DEFEATS), saved.getInt(RETURNED));
     }
 
     void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth, Runnable respawn) {
@@ -232,7 +233,8 @@ public final class SiegeData extends SavedData {
 
     void settleObserverLoss(UUID id, CompoundTag player, Runnable respawn) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        var loss = siege.observerLoss(id, observation(saved), settledDefeat(saved));
+        var previous = observation(saved);
+        var loss = siege.observerLoss(id, previous);
         if (loss == Siege.ObserverLoss.NONE) return;
         saved.remove(OBSERVED);
         saved.remove(OBSERVED_DEFEATS);
@@ -240,7 +242,7 @@ public final class SiegeData extends SavedData {
         saved.remove(ROLLBACK);
         saved.remove(REVIVAL_SEQUENCE);
         ObserverItems.discard(saved);
-        saved.putInt(OBSERVER_LOSS, Math.max(settledDefeat(saved), siege.lossSequence(id)));
+        saved.putInt(OBSERVER_LOSS, siege.settledLosses(id, previous));
         player.put(Player.PERSISTED_NBT_TAG, saved);
         if (loss == Siege.ObserverLoss.RESPAWN) {
             saved.remove(REVIVED_HEALTH);
@@ -256,7 +258,8 @@ public final class SiegeData extends SavedData {
         long fell = saved.getLong(OBSERVED);
         long revived = saved.getLong(REVIVED);
         var event = revival(Math.max(fell, revived), saved.getBoolean(ROLLBACK), saved.getLong(REVIVAL_SEQUENCE));
-        return new Siege.Observation(event, saved.getInt(OBSERVED_DEFEATS), fell > revived);
+        return new Siege.Observation(event, saved.getInt(OBSERVED_DEFEATS), fell > revived,
+                settledDefeat(saved), saved.getInt(RETURNED));
     }
 
     private static Siege.Revival revival(long battle, boolean rollback, long sequence) {
@@ -267,13 +270,13 @@ public final class SiegeData extends SavedData {
 
     void reconcileRevival(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        if (siege.reconcileRevival(id, observation(saved), settledDefeat(saved))) setDirty();
+        if (siege.reconcileRevival(id, observation(saved))) setDirty();
     }
 
     void restoreObserver(UUID id, CompoundTag player, float health, Consumer<Float> setHealth) {
         reconcileRevival(id, player);
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        switch (siege.observerMode(id, observation(saved), settledDefeat(saved))) {
+        switch (siege.observerMode(id, observation(saved))) {
             case REPLAY -> {
                 // Preserve both the receipt and actual health while the older battle catches up.
                 if (!saved.contains(REVIVED_HEALTH)) saved.putFloat(REVIVED_HEALTH, health);
@@ -300,8 +303,8 @@ public final class SiegeData extends SavedData {
     }
 
     void reconcileReturn(UUID id, CompoundTag player) {
-        int returned = player.getCompound(Player.PERSISTED_NBT_TAG).getInt(RETURNED);
-        if (siege.reconcileReturn(id, returned)) setDirty();
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (siege.reconcileReturn(id, observation(saved))) setDirty();
     }
 
     boolean awaitingEnemies() {

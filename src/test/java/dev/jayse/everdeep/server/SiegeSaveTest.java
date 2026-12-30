@@ -264,6 +264,11 @@ class SiegeSaveTest {
 
     private SiegeData placed() {
         var data = new SiegeData();
+        placeCore(data);
+        return data;
+    }
+
+    private void placeCore(SiegeData data) {
         var target = new Siege.Target(new Cell(15, 63, 42), new Cell(15, 62, 42));
         var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         var site = new Siege.Site() {
@@ -272,7 +277,6 @@ class SiegeSaveTest {
         };
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(
                 target, Siege.Dimension.OVERWORLD, true, target, site, List.of(player)));
-        return data;
     }
 
     @ParameterizedTest
@@ -409,24 +413,126 @@ class SiegeSaveTest {
         return actual[0];
     }
 
+    private void loseCore(Siege siege) {
+        var solo = List.of(ally);
+        var attacks = new ArrayList<CoreAttack>();
+        assertTrue(siege.deploy(group -> {
+            var id = new UUID(4, attacks.size() + 100);
+            attacks.add(new CoreAttack(id, 15, 64, 42, p -> true));
+            return id;
+        }));
+        for (int tick = 20; tick <= 10000 && !siege.view().orElseThrow().defeatPending(); tick += 20) {
+            siege.strikeCore(tick, attacks, solo);
+        }
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+    }
+
+    private void returnAfterLoss(SiegeData data, CompoundTag player) {
+        assertTrue(data.siege().returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        data.recordReturn(DEFENDER, player);
+    }
+
+    private CompoundTag beforeLoss(SiegeData data) {
+        assertTrue(data.siege().advance(data.siege().view().orElseThrow().ticksLeft(), team));
+        return data.save(new CompoundTag(), null);
+    }
+
+    private void fall(SiegeData data, CompoundTag player) {
+        assertTrue(data.siege().defenderDied(defender));
+        data.recordObserver(DEFENDER, player);
+    }
+
+    private SiegeData resume(CompoundTag snapshot, List<Participant> present) {
+        var data = SiegeData.load(snapshot, null);
+        assertTrue(data.siege().pauseIfNeeded(List.of()));
+        assertTrue(data.siege().resume(ally.id(), data.siege().battleId(), present));
+        return data;
+    }
+
+    private void loseAndReturn(SiegeData data, CompoundTag player, boolean transferred) {
+        fall(data, player);
+        lose(data.siege());
+        assertEquals(20, login(data, player, 1));
+        if (transferred) returnAfterLoss(data, player);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"first", "afterHealth", "afterReturn"})
+    void defeatWhenAPlayerSavedTheirDeathAndTheCoreWasLostBeforeTheyRejoined(String previous) {
+        var data = placed();
+        var before = beforeLoss(data);
+        var player = new CompoundTag();
+        if (!previous.equals("first")) {
+            loseAndReturn(data, player, previous.equals("afterReturn"));
+            data = resume(before, team);
+            assertEquals(17, login(data, player, 17));
+        }
+        fall(data, player);
+        assertFalse(data.siege().disconnected(defender, List.of(ally)));
+        var restored = resume(before, List.of(ally));
+        loseCore(restored.siege());
+        var after = SiegeData.load(restored.save(new CompoundTag(), null), null);
+        MiningWorlds.login(new CompoundTag(), after, DEFENDER, player);
+        assertEquals(20, login(after, player, 1));
+        assertTrue(after.siege().pendingReturns().contains(DEFENDER));
+        returnAfterLoss(after, player);
+        var reloaded = SiegeData.load(after.save(new CompoundTag(), null), null);
+        MiningWorlds.login(new CompoundTag(), reloaded, DEFENDER, player);
+        assertEquals(16, login(reloaded, player, 16));
+        assertFalse(reloaded.siege().pendingReturns().contains(DEFENDER));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void defeatThenVictoryAndANewDeathWhenReplayingTheOriginalBattle(boolean rebuilt) {
+        var data = placed();
+        var before = beforeLoss(data);
+        var player = new CompoundTag();
+        loseAndReturn(data, player, true);
+        if (rebuilt) {
+            assertTrue(data.siege().renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+            placeCore(data);
+            assertTrue(data.siege().advance(data.siege().view().orElseThrow().ticksLeft(), team));
+        } else {
+            data = resume(before, team);
+            assertEquals(17, login(data, player, 17));
+        }
+        fall(data, player);
+        clearWave(data.siege(), team);
+        revive(data, player);
+
+        var replay = resume(before, team);
+        assertEquals(15, login(replay, player, 15));
+        var living = player.copy();
+        fall(replay, player);
+        if (rebuilt) {
+            lose(replay.siege());
+            var after = SiegeData.load(replay.save(new CompoundTag(), null), null);
+            MiningWorlds.login(new CompoundTag(), after, DEFENDER, living);
+            assertTrue(after.siege().pendingReturns().contains(DEFENDER));
+            assertEquals(20, login(after, living, 15));
+        } else {
+            var after = resume(replay.save(new CompoundTag(), null), List.of(ally));
+            assertEquals(1, login(after, living, 15));
+            clearWave(after.siege(), team);
+            assertEquals(1, login(after, living, 1));
+            revive(after, living);
+            assertTrue(after.siege().openVote(team));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"both", "player", "world", "defeat"})
     void defeatAfterAnotherActualDeathInAReplayedBattleRestoresTheObserverAgain(String savedFirst) {
         var data = placed();
-        var siege = data.siege();
         var player = new CompoundTag();
-        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
-        var before = data.save(new CompoundTag(), null);
-        assertTrue(siege.defenderDied(defender));
-        data.recordObserver(DEFENDER, player);
-        lose(siege);
-        assertEquals(20, login(data, player, 1));
-        data.recordReturn(DEFENDER, player);
+        var before = beforeLoss(data);
+        loseAndReturn(data, player, true);
         var replay = SiegeData.load(before, null);
         assertEquals(17, login(replay, player, 17));
         var living = player.copy();
-        assertTrue(replay.siege().defenderDied(defender));
-        replay.recordObserver(DEFENDER, player);
+        fall(replay, player);
         replay = SiegeData.load(savedFirst.equals("player") ? before : replay.save(new CompoundTag(), null), null);
         if (savedFirst.equals("world")) player = living;
         assertEquals(1, login(replay, player, savedFirst.equals("world") ? 17 : 1));
@@ -436,9 +542,7 @@ class SiegeSaveTest {
         MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
         assertEquals(20, login(replay, player, savedFirst.equals("defeat") ? 17 : 1));
         assertTrue(replay.siege().pendingReturns().contains(DEFENDER));
-        assertTrue(replay.siege().returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
-                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
-        replay.recordReturn(DEFENDER, player);
+        returnAfterLoss(replay, player);
         MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
         assertFalse(replay.siege().pendingReturns().contains(DEFENDER));
         assertEquals(16, login(replay, player.copy(), 16));
@@ -463,16 +567,7 @@ class SiegeSaveTest {
         siege = data.siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
         assertTrue(siege.resume(ally.id(), siege.battleId(), solo));
-        var attacks = new ArrayList<CoreAttack>();
-        assertTrue(siege.deploy(group -> {
-            var id = new UUID(4, attacks.size() + 100);
-            attacks.add(new CoreAttack(id, 15, 64, 42, p -> true));
-            return id;
-        }));
-        for (int tick = 20; tick <= 10000 && !siege.view().orElseThrow().defeatPending(); tick += 20) {
-            siege.strikeCore(tick, attacks, solo);
-        }
-        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+        loseCore(siege);
         var after = SiegeData.load(data.save(new CompoundTag(), null), null);
         assertEquals(13, login(after, player, 13));
         assertEquals(20, login(after, fallen, 1));
@@ -658,7 +753,7 @@ class SiegeSaveTest {
         assertNotNull(pending);
         assertTrue(siege.revive(DEFENDER, new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false),
                 origin -> fail(), p -> true));
-        data.recordRevival(pending, player);
+        data.recordRevival(DEFENDER, pending, player);
     }
 
     @Test
@@ -864,7 +959,7 @@ class SiegeSaveTest {
         assertNotNull(revival);
         assertTrue(world.revive(DEFENDER, new Cell(0, 64, 0), point -> new ReturnPoint.Landing(true, 0, true, false),
                 origin -> fail(), p -> true));
-        restored.recordRevival(revival, playerTag);
+        restored.recordRevival(DEFENDER, revival, playerTag);
         assertTrue(restored.canClaimItems(held));
         var inventory = playerTag.getList("Inventory", Tag.TAG_COMPOUND);
         ObserverItems.deliver(held, item -> {
