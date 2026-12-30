@@ -1,0 +1,255 @@
+# Everdeep 1.0.0 — карта задач
+
+[Спецификации](map.md) · [Сквозные проверки](#сквозные-проверки) · [Выпуск 1.0.0](#выпуск-100) · [История](#история-обсуждений) · [Правила трекера](../../docs/agents/issue-tracker.md#отметка-в-карте-задач)
+
+## Notes
+
+В план входят **90 игровых задач**, **12 сквозных проверок** и **6 задач подготовки выпуска**. Ещё 11 закрытых раундов обсуждения собраны в конце. Цель плана — [проверенный комплект для распространения](issues/29-distribution.md). Публикация на внешней площадке в план не входит.
+
+Код `02.01` означает первую задачу темы 02. Префикс 00 обозначает общие задачи в Siege. После названия стоят ссылки на игровые сценарии с символом №, затем на прямые блокировки. Номера вопросов из [реестра](../start-questions.md#приложение-реестр-решений) указаны отдельно в файлах задач.
+
+**С чего начать.** По [порядку из реестра](../start-questions.md#приложение-реестр-решений) №15 сначала проверить установку [02.01](../core/issues/01-place.md), подготовку [03.01](../siege-cycle/issues/01-countdown.md), зачистку [03.03](../siege-cycle/issues/03-clear.md), урон [02.03](../core/issues/03-hits.md) и поражение [04.03](../defeat/issues/03-last-defender.md). Для независимого старта также доступны вылазка [01.01](../worlds/issues/01-expedition.md), сумки [07.01](../expedition-gear/issues/01-bags.md), ручной бур [07.04](../expedition-gear/issues/04-hand-drill.md), охладитель [07.09](../expedition-gear/issues/09-cooler.md), джетпак [07.10](../expedition-gear/issues/10-jetpack.md) и инструкция [00.25](issues/25-guide.md). Перед выбором сверить актуальные статусы.
+
+### Как отметить выполнение
+
+1. Брать свободную задачу, у которой все записи из `Blocked by` имеют `Status: resolved`. Перед началом поставить `Status: claimed`. Метка `ready-for-agent` сама по себе не снимает блокировки.
+2. После выполнения всех критериев отметить их в файле задачи и записать в `## Answer` результат, проверенные сценарии и команды.
+3. **В той же правке** поставить `Status: resolved`, заменить `[ ]` на `[x]` только у соответствующей строки этой карты и добавить краткий вывод со ссылкой в [Decisions so far](#decisions-so-far). Если задача открыта повторно, снять отметку. При неполной проверке оставить строку открытой и записать причину в `## Comments`.
+
+### Общие условия приёмки
+
+- Для каждой игровой задачи довести действие до результата в моде. Включить необходимые регистрации, сохранение, адаптеры NeoForge, действия клиента, ресурсы и отображение. Заданные тестом входные данные позволяют проверять один сценарий до реализации смежного. В итоговой сборке игроку доступны реальные способы выполнить эти действия.
+- Следовать [архитектуре](../architecture/spec.md) и [правилам проекта](../../AGENTS.md). Решения принимает логический сервер. Игровые правила и сценарии использования не зависят от Minecraft. Ввод и отображение подключаются на физическом клиенте. Через общий вход проверять оба мира, управляемое время, случайность и данные каждого участника. Первую проверку подключить вместе с первой реализуемой механикой.
+- В [балансе](../balance/spec.md) различать согласованные значения, первую модель и условия примеров. Для открытых формулировок сверяться с реестром. `DEFAULT` и `REFERENCE` обозначают обратимые решения для старта. Неопределённые значения не считать утверждёнными.
+- Сценарии 1–52 и [сквозной сценарий](spec.md#сквозной-сценарий-на-уровне-кода) проверять в коде без запуска Minecraft. После правок кода или ресурсов выполнить сборку и проверить JAR по правилам проекта. Отдельная приёмка поставки в игре в задачах 00.27 и 00.28 требует согласованного запуска.
+
+### Указатель
+
+На стыке тем один сценарий может проверяться в соседнем разделе. Перенос буров из сценария 49 проверяет [07.08](../expedition-gear/issues/08-relocate.md), дальность турелей из сценария 40 — [13.03](../research/issues/03-range.md), большинство при выборе технологии из сценария 24 — [13.01](../research/issues/01-study.md).
+
+| Тема | Задачи | Игровые сценарии |
+| --- | ---: | --- |
+| [01 · Обычный мир и мир добычи](#worlds) | 4 | [№36, 44, 45, 49](../worlds/spec.md#testing-decisions) |
+| [02 · Ядро и граница базы](#core) | 5 | [№1, 12, 37, 50, 51](../core/spec.md#testing-decisions) |
+| [03 · Цикл осады и совместная игра](#siege-cycle) | 6 | [№2, 3, 11, 43](../siege-cycle/spec.md#testing-decisions) |
+| [04 · Гибель защитников и полное поражение](#defeat) | 6 | [№13, 17, 26](../defeat/spec.md#testing-decisions) |
+| [05 · Состав волн и подкрепления](#waves) | 8 | [№4, 5, 22, 38](../waves/spec.md#testing-decisions) |
+| [06 · Штурм базы](#assault) | 7 | [№6, 7, 8, 9, 10](../assault/spec.md#testing-decisions) |
+| [07 · Снаряжение для вылазок](#expedition-gear) | 11 | [№27, 28, 29, 30, 31, 46, 47, 48](../expedition-gear/spec.md#testing-decisions) |
+| [08 · Пассивные артефакты](#artifacts) | 5 | [№33, 34, 35](../artifacts/spec.md#testing-decisions) |
+| [09 · Оборонительные орудия](#weapons) | 5 | [№23, 32, 39, 40](../weapons/spec.md#testing-decisions) |
+| [10 · Казна базы и магазин](#economy) | 5 | [№14, 15, 16](../economy/spec.md#testing-decisions) |
+| [11 · Награды за волну и голосования](#wave-rewards) | 6 | [№24, 41, 42](../wave-rewards/spec.md#testing-decisions) |
+| [12 · Постоянные награды и очки исследований](#permanent-rewards) | 7 | [№18, 19](../permanent-rewards/spec.md#testing-decisions) |
+| [13 · Дерево исследований](#research) | 9 | [№20, 21](../research/spec.md#testing-decisions) |
+| [14 · Интерфейс и книга «Итоги осады»](#interface) | 6 | [№25, 52](../interface/spec.md#testing-decisions) |
+| [00 · Сквозные проверки](#сквозные-проверки) | 12 | [Две осады](issues/17-two-evenings.md) |
+| [00 · Выпуск 1.0.0](#выпуск-100) | 6 | [Комплект](issues/29-distribution.md) |
+
+<a id="worlds"></a>
+
+### 01 · [Обычный мир и мир добычи](../worlds/spec.md)
+
+- [ ] [01.01 · Первая вылазка и обратный путь](../worlds/issues/01-expedition.md) · [№36](../worlds/spec.md#testing-decisions) · без блокировок
+- [ ] [01.02 · Обновить выработки один раз для всей команды](../worlds/issues/02-new-generation.md) · [№36, 44](../worlds/spec.md#testing-decisions) · после [01.01](../worlds/issues/01-expedition.md)
+- [ ] [01.03 · Пройти через готовые порталы в постоянные измерения](../worlds/issues/03-portals.md) · [№45](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
+- [ ] [01.04 · Завершить прерванную смену мира добычи](../worlds/issues/04-resume-swap.md) · [№44](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
+
+<a id="core"></a>
+
+### 02 · [Ядро и граница базы](../core/spec.md)
+
+- [ ] [02.01 · Скрафтить и установить одно неподвижное ядро](../core/issues/01-place.md) · [№1](../core/spec.md#testing-decisions) · без блокировок
+- [ ] [02.02 · Сохранить внешнюю часть построек при потере базы](../core/issues/02-boundary.md) · [№37](../core/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+- [ ] [02.03 · Повредить ядро через любую доступную часть](../core/issues/03-hits.md) · [№1](../core/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+- [ ] [02.04 · Оплатить ремонт материалом или монетами](../core/issues/04-repair.md) · [№12](../core/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+- [ ] [02.05 · Забрать общую добычу через ядро](../core/issues/05-storage.md) · [№50, 51](../core/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+
+<a id="siege-cycle"></a>
+
+### 03 · [Цикл осады и совместная игра](../siege-cycle/spec.md)
+
+- [ ] [03.01 · Начать объявленную волну по таймеру](../siege-cycle/issues/01-countdown.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+- [ ] [03.02 · Запустить бой по общей готовности](../siege-cycle/issues/02-ready.md) · [№2, 43](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [ ] [03.03 · Отличить конец подкреплений от паузы между группами](../siege-cycle/issues/03-clear.md) · [№11](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [ ] [03.04 · Продолжить сохранённую осаду вручную](../siege-cycle/issues/04-pause.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [ ] [03.05 · Дождаться следующей волны при первом входе в бой](../siege-cycle/issues/05-admission.md) · [№3](../siege-cycle/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [ ] [03.06 · Вернуть добытчиков к началу боя](../siege-cycle/issues/06-expedition-cutoff.md) · [№2, 3](../siege-cycle/spec.md#testing-decisions) · после [03.02](../siege-cycle/issues/02-ready.md), [01.02](../worlds/issues/02-new-generation.md)
+
+<a id="defeat"></a>
+
+### 04 · [Гибель защитников и полное поражение](../defeat/spec.md)
+
+- [ ] [04.01 · Возродиться во время подготовки](../defeat/issues/01-ordinary-death.md) · [№26](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [ ] [04.02 · Вернуть наблюдателя до выбора награды](../defeat/issues/02-observer.md) · [№13](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
+- [ ] [04.03 · Завершить осаду при гибели команды или ядра](../defeat/issues/03-last-defender.md) · [№17](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md), [02.03](../core/issues/03-hits.md)
+- [ ] [04.04 · Сохранить бой для отключившегося союзника](../defeat/issues/04-offline-ally.md) · [№13, 17](../defeat/spec.md#testing-decisions) · после [04.02](../defeat/issues/02-observer.md), [04.03](../defeat/issues/03-last-defender.md), [03.04](../siege-cycle/issues/04-pause.md)
+- [ ] [04.05 · Удалить базу и начать заново в том же мире](../defeat/issues/05-reset-base.md) · [№17](../defeat/spec.md#testing-decisions), [№37](../core/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [02.02](../core/issues/02-boundary.md)
+- [ ] [04.06 · Применить потери участника при повторном входе](../defeat/issues/06-inventory-loss.md) · [№17](../defeat/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [03.05](../siege-cycle/issues/05-admission.md)
+
+<a id="waves"></a>
+
+### 05 · [Состав волн и подкрепления](../waves/spec.md)
+
+- [ ] [05.01 · Объявить и вывести рядовых по бюджету сложности](../waves/issues/01-roster.md) · [№4](../waves/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [ ] [05.02 · Удержать объявленное направление вторжения](../waves/issues/02-invasion.md) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [05.03 · Встретить мини-босса или босса по расписанию](../waves/issues/03-schedule.md) · [№4](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [05.04 · Провести бой с первым боссом Everdeep](../waves/issues/04-boss.md) · [№4](../waves/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md)
+- [ ] [05.05 · Учесть лавовый ров до первой волны](../waves/issues/05-adapt.md) · [№5](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [05.06 · Отразить «Стремительный штурм»](../waves/issues/06-rush.md) · [№38](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [05.07 · Вывести резерв без превышения ста живых](../waves/issues/07-reinforcements.md) · [№22](../waves/spec.md#testing-decisions) · после [05.02](../waves/issues/02-invasion.md), [03.03](../siege-cycle/issues/03-clear.md)
+- [ ] [05.08 · Восстановить незавершённый выход подкрепления](../waves/issues/08-resume-reserve.md) · [№22](../waves/spec.md#testing-decisions) · после [05.07](../waves/issues/07-reinforcements.md), [03.04](../siege-cycle/issues/04-pause.md)
+
+<a id="assault"></a>
+
+### 06 · [Штурм базы](../assault/spec.md)
+
+- [ ] [06.01 · Отвлечь атакующего от ядра и оборвать погоню](../assault/issues/01-target.md) · [№6](../assault/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md), [02.03](../core/issues/03-hits.md)
+- [ ] [06.02 · Пробить преграду общими ударами](../assault/issues/02-breach.md) · [№8](../assault/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [06.03 · Сравнить обход с проломом и сообщить о проходе](../assault/issues/03-route.md) · [№7](../assault/spec.md#testing-decisions) · после [06.01](../assault/issues/01-target.md), [06.02](../assault/issues/02-breach.md)
+- [ ] [06.04 · Обойти видимую ловушку осторожным противником](../assault/issues/04-traps.md) · [№7](../assault/spec.md#testing-decisions) · после [06.03](../assault/issues/03-route.md)
+- [ ] [06.05 · Сохранить пролом и подобрать содержимое сундука](../assault/issues/05-aftermath.md) · [№9](../assault/spec.md#testing-decisions) · после [06.02](../assault/issues/02-breach.md), [03.03](../siege-cycle/issues/03-clear.md)
+- [ ] [06.06 · Перейти ров по мосту моба-строителя](../assault/issues/06-builder.md) · [№10](../assault/spec.md#testing-decisions) · после [06.03](../assault/issues/03-route.md), [04.05](../defeat/issues/05-reset-base.md)
+- [ ] [06.07 · Завершить зачистку при недоступном ядре](../assault/issues/07-stranded.md) · [№7](../assault/spec.md#testing-decisions) · после [06.03](../assault/issues/03-route.md), [05.02](../waves/issues/02-invasion.md)
+
+<a id="expedition-gear"></a>
+
+### 07 · [Снаряжение для вылазок](../expedition-gear/spec.md)
+
+- [ ] [07.01 · Изготовить и улучшить две сумки](../expedition-gear/issues/01-bags.md) · [№27](../expedition-gear/spec.md#testing-decisions) · без блокировок
+- [ ] [07.02 · Распределить добычу между сумками и инвентарём](../expedition-gear/issues/02-pickup.md) · [№28](../expedition-gear/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md)
+- [ ] [07.03 · Вернуть или потерять заполненные сумки](../expedition-gear/issues/03-bag-fate.md) · [№28](../expedition-gear/spec.md#testing-decisions), [№17](../defeat/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md), [01.01](../worlds/issues/01-expedition.md), [04.02](../defeat/issues/02-observer.md), [04.06](../defeat/issues/06-inventory-loss.md)
+- [ ] [07.04 · Пройти ручным буром камень и руду за цикл](../expedition-gear/issues/04-hand-drill.md) · [№29](../expedition-gear/spec.md#testing-decisions) · без блокировок
+- [ ] [07.05 · Заправить автоматический бур и получить первый слой](../expedition-gear/issues/05-auto-drill.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [02.05](../core/issues/05-storage.md)
+- [ ] [07.06 · Пройти смешанный слой и демонтировать бур](../expedition-gear/issues/06-mixed-layer.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md)
+- [ ] [07.07 · Снабжать базу во время обороны](../expedition-gear/issues/07-remote-drill.md) · [№48](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md), [03.04](../siege-cycle/issues/04-pause.md)
+- [ ] [07.08 · Перенести буры после победы и потерять при поражении](../expedition-gear/issues/08-relocate.md) · [№49](../worlds/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md), [01.03](../worlds/issues/03-portals.md), [04.03](../defeat/issues/03-last-defender.md)
+- [ ] [07.09 · Перекрыть выбранную лаву охладителем](../expedition-gear/issues/09-cooler.md) · [№31](../expedition-gear/spec.md#testing-decisions) · без блокировок
+- [ ] [07.10 · Взлететь в джетпаке вместо нагрудника](../expedition-gear/issues/10-jetpack.md) · [№46, 47](../expedition-gear/spec.md#testing-decisions) · без блокировок
+- [ ] [07.11 · Восстановить тягу на опоре](../expedition-gear/issues/11-charge.md) · [№47](../expedition-gear/spec.md#testing-decisions) · после [07.10](../expedition-gear/issues/10-jetpack.md)
+
+<a id="artifacts"></a>
+
+### 08 · [Пассивные артефакты](../artifacts/spec.md)
+
+- [ ] [08.01 · Носить одно перо лёгкости в любой сумке](../artifacts/issues/01-feather.md) · [№34](../artifacts/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md)
+- [ ] [08.02 · Защититься от стрел, огня и лавы](../artifacts/issues/02-wards.md) · [№33](../artifacts/spec.md#testing-decisions) · после [08.01](../artifacts/issues/01-feather.md)
+- [ ] [08.03 · Ускорить ходьбу и бег кольцом ветра](../artifacts/issues/03-wind.md) · после [08.01](../artifacts/issues/01-feather.md)
+- [ ] [08.04 · Совместить кольца горняка и старателя](../artifacts/issues/04-series.md) · [№35](../artifacts/spec.md#testing-decisions) · после [08.01](../artifacts/issues/01-feather.md), [07.04](../expedition-gear/issues/04-hand-drill.md)
+- [ ] [08.05 · Сохранить прочность талисманом мастера](../artifacts/issues/05-talisman.md) · после [08.01](../artifacts/issues/01-feather.md), [07.04](../expedition-gear/issues/04-hand-drill.md)
+
+<a id="weapons"></a>
+
+### 09 · [Оборонительные орудия](../weapons/spec.md)
+
+- [ ] [09.01 · Защитить подход арбалетной турелью](../weapons/issues/01-turret.md) · [№39](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [09.02 · Разбить группу камнемётом](../weapons/issues/02-launcher.md) · [№23](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [09.03 · Довести выпущенный снаряд до первого столкновения](../weapons/issues/03-projectiles.md) · [№23, 39](../weapons/spec.md#testing-decisions) · после [09.01](../weapons/issues/01-turret.md), [09.02](../weapons/issues/02-launcher.md)
+- [ ] [09.04 · Задержать противника поршневым отбойником](../weapons/issues/04-pusher.md) · [№23](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [09.05 · Сравнить оборону ворот с игроком и орудиями](../weapons/issues/05-benchmark.md) · [№32](../weapons/spec.md#testing-decisions) · после [09.03](../weapons/issues/03-projectiles.md), [09.04](../weapons/issues/04-pusher.md), [06.03](../assault/issues/03-route.md), [05.07](../waves/issues/07-reinforcements.md)
+
+<a id="economy"></a>
+
+### 10 · [Казна базы и магазин](../economy/spec.md)
+
+- [ ] [10.01 · Зачислить заработок всей команде](../economy/issues/01-income.md) · [№14](../economy/spec.md#testing-decisions), [№22](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [ ] [10.02 · Купить припасы у ядра во время подготовки](../economy/issues/02-purchase.md) · [№15, 16](../economy/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
+- [ ] [10.03 · Открыть товары самостоятельной добычей и крафтом](../economy/issues/03-unlock.md) · [№15](../economy/spec.md#testing-decisions) · после [10.02](../economy/issues/02-purchase.md)
+- [ ] [10.04 · Открыть товар при доставке буром](../economy/issues/04-drill-stock.md) · [№15](../economy/spec.md#testing-decisions) · после [10.03](../economy/issues/03-unlock.md), [07.05](../expedition-gear/issues/05-auto-drill.md)
+- [ ] [10.05 · Разделить последние монеты между покупкой и ремонтом](../economy/issues/05-contention.md) · [№16](../economy/spec.md#testing-decisions) · после [10.02](../economy/issues/02-purchase.md), [02.04](../core/issues/04-repair.md)
+
+<a id="wave-rewards"></a>
+
+### 11 · [Награды за волну и голосования](../wave-rewards/spec.md)
+
+- [ ] [11.01 · Выбрать одну награду после победы](../wave-rewards/issues/01-vote.md) · [№24, 42](../wave-rewards/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
+- [ ] [11.02 · Сохранить право голоса при возвращении](../wave-rewards/issues/02-electorate.md) · [№24](../wave-rewards/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md), [04.02](../defeat/issues/02-observer.md), [03.04](../siege-cycle/issues/04-pause.md)
+- [ ] [11.03 · Повторно увеличить здоровье команды и ядра](../wave-rewards/issues/03-health.md) · [№41](../wave-rewards/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md), [04.03](../defeat/issues/03-last-defender.md)
+- [ ] [11.04 · Усилить стоящие и новые укрепления](../wave-rewards/issues/04-walls.md) · после [11.01](../wave-rewards/issues/01-vote.md), [06.02](../assault/issues/02-breach.md)
+- [ ] [11.05 · Усилить попадания команды по волне](../wave-rewards/issues/05-damage.md) · после [11.01](../wave-rewards/issues/01-vote.md), [09.03](../weapons/issues/03-projectiles.md)
+- [ ] [11.06 · Снизить стоимость ремонта за монеты](../wave-rewards/issues/06-discount.md) · после [11.01](../wave-rewards/issues/01-vote.md), [02.04](../core/issues/04-repair.md)
+
+<a id="permanent-rewards"></a>
+
+### 12 · [Постоянные награды и очки исследований](../permanent-rewards/spec.md)
+
+- [ ] [12.01 · Различить гибель босса и первую победу мира](../permanent-rewards/issues/01-first-boss.md) · [№19](../permanent-rewards/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md), [03.03](../siege-cycle/issues/03-clear.md)
+- [ ] [12.02 · Выбрать постоянную награду даже при раннем поражении](../permanent-rewards/issues/02-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [11.01](../wave-rewards/issues/01-vote.md)
+- [ ] [12.03 · Получить отдельный выбор за каждого босса](../permanent-rewards/issues/03-consecutive.md) · [№18, 19](../permanent-rewards/spec.md#testing-decisions) · после [12.01](../permanent-rewards/issues/01-first-boss.md), [12.02](../permanent-rewards/issues/02-choice.md)
+- [ ] [12.04 · Довести до конца прерванную выдачу](../permanent-rewards/issues/04-resume-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.03](../permanent-rewards/issues/03-consecutive.md)
+- [ ] [12.05 · Изготовить заново открытые орудия](../permanent-rewards/issues/05-weapons.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [09.01](../weapons/issues/01-turret.md), [09.02](../weapons/issues/02-launcher.md), [09.04](../weapons/issues/04-pusher.md)
+- [ ] [12.06 · Открывать автоматический бур и артефакты](../permanent-rewards/issues/06-equipment.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [07.05](../expedition-gear/issues/05-auto-drill.md), [08.02](../artifacts/issues/02-wards.md), [08.03](../artifacts/issues/03-wind.md), [08.04](../artifacts/issues/04-series.md), [08.05](../artifacts/issues/05-talisman.md)
+- [ ] [12.07 · Добавить скидку в будущие голосования](../permanent-rewards/issues/07-unlock-discount.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [11.06](../wave-rewards/issues/06-discount.md)
+
+<a id="research"></a>
+
+### 13 · [Дерево исследований](../research/spec.md)
+
+- [ ] [13.01 · Изучить технологию большинством голосов](../research/issues/01-study.md) · [№20](../research/spec.md#testing-decisions), [№24](../wave-rewards/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md)
+- [ ] [13.02 · Открыть вторую технологию по всем предпосылкам](../research/issues/02-branches.md) · [№20](../research/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md)
+- [ ] [13.03 · Достать дальнюю цель турелью](../research/issues/03-range.md) · [№40](../weapons/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md), [09.01](../weapons/issues/01-turret.md)
+- [ ] [13.04 · Назначить приоритет босса отдельной турели](../research/issues/04-targeting.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
+- [ ] [13.05 · Подать стрелы из соседней воронки](../research/issues/05-hopper.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
+- [ ] [13.06 · Сложить усиление стен и здоровья ядра](../research/issues/06-fortify.md) · после [13.01](../research/issues/01-study.md), [11.03](../wave-rewards/issues/03-health.md), [11.04](../wave-rewards/issues/04-walls.md)
+- [ ] [13.07 · Повысить эффективность ремонта в бою](../research/issues/07-field-repair.md) · [№12](../core/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [02.04](../core/issues/04-repair.md)
+- [ ] [13.08 · Купить увеличенные партии хлеба и стрел](../research/issues/08-supplies.md) · после [13.02](../research/issues/02-branches.md), [10.02](../economy/issues/02-purchase.md)
+- [ ] [13.09 · Вернуться из вылазки к действующему ядру](../research/issues/09-return.md) · [№21](../research/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [01.01](../worlds/issues/01-expedition.md)
+
+<a id="interface"></a>
+
+### 14 · [Интерфейс и книга «Итоги осады»](../interface/spec.md)
+
+- [ ] [14.01 · Увидеть объявление волны из шахты и подтвердить готовность](../interface/issues/01-briefing.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [03.06](../siege-cycle/issues/06-expedition-cutoff.md), [05.01](../waves/issues/01-roster.md)
+- [ ] [14.02 · Отличить подкрепления от победы и заметить повреждения](../interface/issues/02-combat.md) · [№22](../waves/spec.md#testing-decisions) · после [05.07](../waves/issues/07-reinforcements.md), [02.03](../core/issues/03-hits.md)
+- [ ] [14.03 · Показать личный статус и причину отказа](../interface/issues/03-access.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [04.04](../defeat/issues/04-offline-ally.md), [03.05](../siege-cycle/issues/05-admission.md)
+- [ ] [14.04 · Найти и забрать материал после пересортировки](../interface/issues/04-storage-search.md) · [№52](../interface/spec.md#testing-decisions), [№51](../core/spec.md#testing-decisions) · после [02.05](../core/issues/05-storage.md)
+- [ ] [14.05 · Сделать выбор на общем экране голосования](../interface/issues/05-ballots.md) · [№24](../wave-rewards/spec.md#testing-decisions) · после [11.02](../wave-rewards/issues/02-electorate.md), [12.03](../permanent-rewards/issues/03-consecutive.md), [13.02](../research/issues/02-branches.md)
+- [ ] [14.06 · Открыть и перечитать «Итоги осады»](../interface/issues/06-book.md) · [№25](../interface/spec.md#testing-decisions), [№19](../permanent-rewards/spec.md#testing-decisions) · после [10.01](../economy/issues/01-income.md), [12.03](../permanent-rewards/issues/03-consecutive.md)
+
+### Сквозные проверки
+
+- [ ] [00.12 · Загрузить осаду с её исходными параметрами](issues/12-restore.md) · после [03.04](../siege-cycle/issues/04-pause.md), [05.06](../waves/issues/06-rush.md)
+- [ ] [00.13 · Сопоставить добычу за короткую и длинную вылазки](issues/13-yield.md) · после [07.02](../expedition-gear/issues/02-pickup.md), [07.06](../expedition-gear/issues/06-mixed-layer.md), [08.04](../artifacts/issues/04-series.md), [08.05](../artifacts/issues/05-talisman.md)
+- [ ] [00.14 · Измерить угрозу защитнику и ядру на одинаковых подходах](issues/14-first-hit.md) · после [05.04](../waves/issues/04-boss.md), [06.03](../assault/issues/03-route.md)
+- [ ] [00.15 · Проверить, на что хватит одной вылазки и дохода](issues/15-defence-cost.md) · после [00.13](issues/13-yield.md), [00.14](issues/14-first-hit.md), [09.05](../weapons/issues/05-benchmark.md), [10.01](../economy/issues/01-income.md), [10.04](../economy/issues/04-drill-stock.md), [11.06](../wave-rewards/issues/06-discount.md)
+- [ ] [00.16 · Сравнить открытия после ранних и длинных осад](issues/16-progress.md) · после [00.15](issues/15-defence-cost.md), [12.03](../permanent-rewards/issues/03-consecutive.md), [12.05](../permanent-rewards/issues/05-weapons.md), [12.06](../permanent-rewards/issues/06-equipment.md), [12.07](../permanent-rewards/issues/07-unlock-discount.md), [13.02](../research/issues/02-branches.md)
+- [ ] [00.17 · Пройти сквозной сценарий двух игроков за две осады](issues/17-two-evenings.md) · [№43](../siege-cycle/spec.md#testing-decisions) · после [03.06](../siege-cycle/issues/06-expedition-cutoff.md), [04.02](../defeat/issues/02-observer.md), [04.05](../defeat/issues/05-reset-base.md), [04.06](../defeat/issues/06-inventory-loss.md), [10.05](../economy/issues/05-contention.md), [12.04](../permanent-rewards/issues/04-resume-choice.md), [13.09](../research/issues/09-return.md), [14.06](../interface/issues/06-book.md)
+- [ ] [00.18 · Отразить сороковую волну при работе буров](issues/18-load.md) · после [05.08](../waves/issues/08-resume-reserve.md), [06.03](../assault/issues/03-route.md), [07.07](../expedition-gear/issues/07-remote-drill.md), [07.08](../expedition-gear/issues/08-relocate.md), [09.03](../weapons/issues/03-projectiles.md)
+- [ ] [00.19 · Восстановить поколение, добычу и награды после сбоя](issues/19-recover.md) · [№44](../worlds/spec.md#testing-decisions) · после [01.04](../worlds/issues/04-resume-swap.md), [07.08](../expedition-gear/issues/08-relocate.md), [12.04](../permanent-rewards/issues/04-resume-choice.md)
+- [ ] [00.20 · Донести добычу через порталы до начала боя](issues/20-lava-run.md) · после [01.03](../worlds/issues/03-portals.md), [04.01](../defeat/issues/01-ordinary-death.md), [07.03](../expedition-gear/issues/03-bag-fate.md), [07.09](../expedition-gear/issues/09-cooler.md), [07.11](../expedition-gear/issues/11-charge.md), [08.02](../artifacts/issues/02-wards.md), [08.03](../artifacts/issues/03-wind.md), [14.01](../interface/issues/01-briefing.md)
+- [ ] [00.21 · Выдержать штурм перестроенных укреплений](issues/21-second-line.md) · после [05.05](../waves/issues/05-adapt.md), [06.04](../assault/issues/04-traps.md), [06.05](../assault/issues/05-aftermath.md), [06.06](../assault/issues/06-builder.md), [06.07](../assault/issues/07-stranded.md), [14.02](../interface/issues/02-combat.md)
+- [ ] [00.22 · Отразить босса с изученными технологиями](issues/22-combined-defence.md) · после [11.05](../wave-rewards/issues/05-damage.md), [13.03](../research/issues/03-range.md), [13.04](../research/issues/04-targeting.md), [13.05](../research/issues/05-hopper.md), [13.06](../research/issues/06-fortify.md), [13.07](../research/issues/07-field-repair.md), [13.08](../research/issues/08-supplies.md), [13.09](../research/issues/09-return.md)
+- [ ] [00.23 · Сверить действия двух клиентов при смене осады](issues/23-rejoin.md) · [№51](../core/spec.md#testing-decisions) · после [14.03](../interface/issues/03-access.md), [14.04](../interface/issues/04-storage-search.md), [14.05](../interface/issues/05-ballots.md), [00.12](issues/12-restore.md)
+
+### Выпуск 1.0.0
+
+- [ ] [00.24 · Проверить доступность предметов и оформление в сборке](issues/24-content.md) · после [01.01](../worlds/issues/01-expedition.md), [05.04](../waves/issues/04-boss.md), [07.09](../expedition-gear/issues/09-cooler.md), [07.10](../expedition-gear/issues/10-jetpack.md), [10.05](../economy/issues/05-contention.md), [12.05](../permanent-rewards/issues/05-weapons.md), [12.06](../permanent-rewards/issues/06-equipment.md), [13.01](../research/issues/01-study.md), [14.06](../interface/issues/06-book.md)
+- [ ] [00.25 · Подготовить инструкцию игроку и владельцу сервера](issues/25-guide.md) · без блокировок
+- [ ] [00.26 · Собрать проверяемый кандидат Everdeep 1.0.0](issues/26-candidate.md) · после [00.16](issues/16-progress.md), [00.17](issues/17-two-evenings.md), [00.18](issues/18-load.md), [00.19](issues/19-recover.md), [00.20](issues/20-lava-run.md), [00.21](issues/21-second-line.md), [00.22](issues/22-combined-defence.md), [00.23](issues/23-rejoin.md), [00.24](issues/24-content.md)
+- [ ] [00.27 · Проверить установку кандидата в одиночной игре](issues/27-single-player.md) · после [00.26](issues/26-candidate.md)
+- [ ] [00.28 · Проверить установку на выделенном сервере с двумя игроками](issues/28-dedicated.md) · после [00.26](issues/26-candidate.md)
+- [ ] [00.29 · Подготовить проверенный комплект Everdeep 1.0.0 к распространению](issues/29-distribution.md) · после [00.25](issues/25-guide.md), [00.27](issues/27-single-player.md), [00.28](issues/28-dedicated.md)
+
+## Decisions so far
+
+[Результаты обсуждений](map.md#decisions-so-far) определяют исходные правила. Сюда добавлять выводы выполненных задач выпуска со ссылкой на каждую задачу.
+
+### История обсуждений
+
+- [x] [00.01 · Как противники волны штурмуют базу и что остаётся после боя?](issues/01-siege-ai.md)
+- [x] [00.02 · Как действуют правила штурма в спорных ситуациях?](issues/02-siege-edge-cases.md) · после 00.01
+- [x] [00.03 · Как команда зарабатывает валюту и что может докупить перед боем?](issues/03-economy.md)
+- [x] [00.04 · Что игроки сохраняют после проигранной осады?](issues/04-permanent-rewards.md) · после 00.03
+- [x] [00.05 · Как команда развивает дерево исследований между осадами?](issues/05-research-tree.md) · после 00.04
+- [x] [00.06 · Какие правила применяем после пяти раундов обсуждения?](issues/06-design-decisions.md) · после 00.05
+- [x] [00.07 · Что войдёт в первую играбельную версию?](issues/07-first-version.md) · после 00.06
+- [x] [00.08 · Какие сумки, буры и другие инструменты из модов могут пригодиться в вылазках Everdeep?](issues/08-mining-research.md) · после 00.06
+- [x] [00.09 · Что взять в вылазку помимо шахтёрской кирки?](issues/09-expedition-gear.md) · после 00.07, 00.08
+- [x] [00.10 · Какие характеристики меняются с редкостью и как оценивать орудия?](issues/10-drills-and-artifacts.md) · после 00.09
+- [x] [00.11 · Как действуют артефакты, как оценивать силу орудий и что обновляется после волны?](issues/11-equipment-and-mining-world.md) · после 00.10
+
+## Fog
+
+- Вопросы перед началом разработки разобраны в [аудите](../start-questions.md). Способ получения блока перехода и джетпака в выживании уточняется в [01.01](../worlds/issues/01-expedition.md) и [07.10](../expedition-gear/issues/10-jetpack.md). Атака и особое появление первого босса проверяются в [05.04](../waves/issues/04-boss.md).
+- Расход угля, цены изготовления, урон, темп открытий и пределы нагрузки требуют измерений в [00.13](issues/13-yield.md)–[00.16](issues/16-progress.md), [09.05](../weapons/issues/05-benchmark.md), [00.18](issues/18-load.md) и [00.28](issues/28-dedicated.md). Пределы для движка не выводить из тестов игровой логики.
+- Если отключившиеся защитники не вернутся, пауза может длиться бессрочно. Сохранить действующее правило в [03.04](../siege-cycle/issues/04-pause.md) и проверить при совместной игре в [00.28](issues/28-dedicated.md). Идеи за пределами первой версии из [вопроса 33](spec.md#33-идеи-из-исходного-обсуждения) не входят в выпуск.
