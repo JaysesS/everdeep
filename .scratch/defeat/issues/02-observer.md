@@ -41,6 +41,10 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 
 Прошли `./gradlew -q test --tests '*SiegeSaveTest.previousRemainder*' --tests '*ObserverTest.restartingTheSame*' --tests '*ObserverTest.aCave*' --tests '*ObserverTest.aLoadingSurface*' --tests '*SiegeSaveTest.defeatRestores*' --tests '*SiegeSaveTest.playerSaved*' --tests '*ObserverItemsTest'` (11), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest'` (182) и `./gradlew -q build` (230). Проверены JAR 0.1.0, точка входа, метаданные, mixin, 15 JSON и по 67 ключей. Игровая проверка остаётся для 00.27–00.28.
 
+После замечаний к d85d373 воспроизвели три ошибки. В пределах осады мир хранит последний возврат каждого наблюдателя и порядковый номер события. Отставший персонаж проходит восстановление один раз без повторного зачёта гибели. Проверили следующую гибель под тем же номером боя, отставание записи при завершении голосования и сохранение на паузе с двумя конфликтующими статусами.
+
+Прошли `./gradlew -q test --tests '*SiegeSaveTest.previousRemainder*' --tests '*ObserverTest.restartingTheSame*' --tests '*ObserverTest.aCave*' --tests '*ObserverTest.aLoadingSurface*' --tests '*SiegeSaveTest.defeatRestores*' --tests '*SiegeSaveTest.playerSaved*' --tests '*ObserverItemsTest' --tests '*SiegeSaveTest.pendingReturnFromFormat*' --tests '*SiegeSaveTest.aVictoryMissed*'` (13), смежная команда предыдущей проверки (183) и `./gradlew -q build` (231). Проверены JAR 0.1.0, точка входа, метаданные, mixin, 15 JSON и по 67 ключей. Дополнительно через `javac` и `java -ea` прочитали двоичные NBT мира и игрока из baa1ea8. После снятия паузы остался статус OBSERVER без переноса до победы. Проверка не запускала Minecraft.
+
 ## Comments
 
 Приёмка c9faad5 выявила риск потери предмета при отключении сразу после возврата. Проверить выдачу с курсора в инвентарь, переполнение и повторный вход.
@@ -48,3 +52,5 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 Повторная приёмка 02624e4. Проверить выдачу остатка при двух разных снимках, вход после отката к подготовке и поверхность у общей точки. Зависимые 04.04, 07.03, 11.02, 00.17 ждут исправления.
 
 Приёмка baa1ea8. После отката подготовки отметка возврата может совпасть с номером повторного боя. Старая запись о предыдущей гибели может разрешить досрочный перенос вопреки более новой гибели в мире. Проверить обе очередности, включая реальную смену волн. Зависимые задачи по-прежнему отложены.
+
+Приёмка d85d373. Воспроизвести старую гибель после восстановления и повторного старта, отставший снимок перед вторым возвратом и конфликт незаконченного возврата с текущей гибелью в записях версии 5. Зависимые задачи остаются заблокированы.

@@ -380,7 +380,7 @@ class SiegeSaveTest {
         var dead = new CompoundTag();
         var living = new CompoundTag();
         assertTrue(siege.defenderDied(DEFENDER));
-        data.recordObserver(dead);
+        data.recordObserver(DEFENDER, dead);
         var conditions = new ArrayList<UUID>();
         data.settleObserverLoss(dead, () -> fail("the battle is not over"));
         assertFalse(siege.strikeCore(20, List.of(new CoreAttack(ENEMY, 0.5, 1, 0.5, p -> true)), List.of()).isEmpty());
@@ -402,6 +402,39 @@ class SiegeSaveTest {
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
     }
 
+    private void revive(SiegeData data, CompoundTag player) {
+        var siege = data.siege();
+        var pending = siege.view().orElseThrow().revivals().get(DEFENDER);
+        assertNotNull(pending);
+        assertTrue(siege.revive(DEFENDER, new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false),
+                origin -> fail(), p -> true));
+        data.recordRevival(pending, player);
+    }
+
+    @Test
+    void pendingReturnFromFormatFiveCannotOverrideCurrentDeathWhilePaused() {
+        var world = battle(5);
+        world.putLong("battleId", 2);
+        world.putBoolean("paused", true);
+        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
+        world.getList("defenders", Tag.TAG_INT_ARRAY).add(NbtUtils.createUUID(ally.id()));
+        var fallen = new ListTag();
+        fallen.add(NbtUtils.createUUID(DEFENDER));
+        world.put("fallen", fallen);
+        var stale = new CompoundTag();
+        stale.putUUID("player", DEFENDER);
+        stale.putLong("battle", 1);
+        var pending = new ListTag();
+        pending.add(stale);
+        world.put("revivals", pending);
+        var siege = SiegeData.load(world, null).siege();
+        assertTrue(siege.resume(ally.id(), 2, List.of(ally)));
+        assertFalse(siege.revive(DEFENDER, new Cell(0, 64, 0), p -> fail("before victory"), c -> fail(), p -> fail()));
+        assertEquals(Siege.Admission.OBSERVER, siege.view().orElseThrow().admission(DEFENDER));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(List.of(ally)));
+        assertEquals(2, siege.view().orElseThrow().revivals().get(DEFENDER).battle());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void previousRemainderIsAvailableOnceAfterTwoVictoriesWithAnOlderPlayerRecord(boolean beforeFirstReturn) {
@@ -417,7 +450,7 @@ class SiegeSaveTest {
             assertTrue(data.siege().advance(data.siege().view().orElseThrow().ticksLeft(), team));
             var previous = player.copy();
             assertTrue(data.siege().defenderDied(DEFENDER));
-            data.recordObserver(player);
+            data.recordObserver(DEFENDER, player);
             var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
             if (battleId == 1) {
                 ObserverItems.hold(saved, coal);
@@ -437,9 +470,7 @@ class SiegeSaveTest {
             var siege = restored.siege();
             var pending = siege.view().orElseThrow().revivals().get(DEFENDER);
             assertEquals(battleId, pending.battle());
-            assertTrue(siege.revive(DEFENDER, new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false),
-                    origin -> fail(), p -> true));
-            restored.recordRevival(pending, player);
+            revive(restored, player);
             player = player.copy();
             restored.reconcileRevival(DEFENDER, player);
             assertFalse(siege.view().orElseThrow().watchOnly(DEFENDER));
@@ -472,35 +503,57 @@ class SiegeSaveTest {
         var tag = new CompoundTag();
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
         assertTrue(siege.defenderDied(defender));
-        data.recordObserver(tag);
+        data.recordObserver(DEFENDER, tag);
+        var firstDeath = tag.copy();
         var restored = SiegeData.load(before, null);
         restored.reconcileRevival(DEFENDER, tag);
         var pendingRollback = restored.save(new CompoundTag(), null);
         restored = SiegeData.load(pendingRollback, null);
         var game = restored.siege();
         assertEquals(Siege.Admission.RETURNING, game.view().orElseThrow().admission(DEFENDER));
-        var rollback = game.view().orElseThrow().revivals().get(DEFENDER);
-        assertTrue(game.revive(DEFENDER, new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
-        restored.recordRevival(rollback, tag);
+        revive(restored, tag);
         var replay = SiegeData.load(pendingRollback, null);
         replay.reconcileRevival(DEFENDER, tag);
         assertFalse(replay.siege().revive(DEFENDER, new Cell(0, 64, 0), p -> fail(), c -> fail(), p -> fail()));
         var compensated = tag.copy();
         assertTrue(game.advance(game.view().orElseThrow().ticksLeft(), team));
+        var repeatedBattle = restored.save(new CompoundTag(), null);
+        if (!stalePlayer) {
+            var oldPlayer = SiegeData.load(repeatedBattle, null);
+            oldPlayer.reconcileRevival(DEFENDER, firstDeath);
+            assertTrue(oldPlayer.siege().view().orElseThrow().livingDefender(DEFENDER));
+            revive(oldPlayer, firstDeath);
+            oldPlayer.reconcileRevival(DEFENDER, firstDeath);
+            assertEquals(Siege.Admission.DEFENDER, oldPlayer.siege().view().orElseThrow().admission(DEFENDER));
+        }
         restored.reconcileRevival(DEFENDER, tag);
         assertTrue(game.view().orElseThrow().livingDefender(DEFENDER));
         assertTrue(game.defenderDied(defender));
-        restored.recordObserver(tag);
+        restored.recordObserver(DEFENDER, tag);
+        var playerAhead = SiegeData.load(repeatedBattle, null);
+        playerAhead.reconcileRevival(DEFENDER, tag);
+        assertEquals(Siege.Admission.OBSERVER, playerAhead.siege().view().orElseThrow().admission(DEFENDER));
         if (stalePlayer) tag = compensated;
         restored = SiegeData.load(restored.save(new CompoundTag(), null), null);
         game = restored.siege();
         restored.reconcileRevival(DEFENDER, tag);
         assertEquals(Siege.Admission.OBSERVER, game.view().orElseThrow().admission(DEFENDER));
         clearWave(game, team);
+        var beforeSecondReturn = tag.copy();
         restored.reconcileRevival(DEFENDER, tag);
         assertFalse(game.openVote(team));
-        assertTrue(game.revive(DEFENDER, new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
+        revive(restored, tag);
         assertTrue(game.openVote(team));
+        assertTrue(game.vote(1, DEFENDER, WaveRewards.Bonus.HEART, team, n -> fail()));
+        assertTrue(game.vote(1, ally.id(), WaveRewards.Bonus.HEART, team, n -> fail()));
+        var afterVote = restored.save(new CompoundTag(), null);
+        var reloaded = SiegeData.load(afterVote, null);
+        reloaded.reconcileRevival(DEFENDER, beforeSecondReturn);
+        assertEquals(Siege.Admission.RETURNING, reloaded.siege().view().orElseThrow().admission(DEFENDER));
+        revive(reloaded, beforeSecondReturn);
+        reloaded = SiegeData.load(afterVote, null);
+        reloaded.reconcileRevival(DEFENDER, beforeSecondReturn);
+        assertEquals(Siege.Admission.PREPARING, reloaded.siege().view().orElseThrow().admission(DEFENDER));
     }
 
     @Test
@@ -514,7 +567,7 @@ class SiegeSaveTest {
         var world = data.save(new CompoundTag(), null);
         var playerTag = new CompoundTag();
         assertTrue(siege.defenderDied(builder));
-        data.recordObserver(playerTag);
+        data.recordObserver(DEFENDER, playerTag);
         var restored = SiegeData.load(world, null);
         assertTrue(restored.siege().pauseIfNeeded(List.of()));
         restored.reconcileRevival(DEFENDER, playerTag);
@@ -536,7 +589,7 @@ class SiegeSaveTest {
         playerTag.put("Inventory", MiningRecoveryTest.inventory("iron_pickaxe", 1));
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
         assertTrue(siege.defenderDied(observer));
-        data.recordObserver(playerTag);
+        data.recordObserver(DEFENDER, playerTag);
         var held = playerTag.getCompound(Player.PERSISTED_NBT_TAG);
         var coal = MiningRecoveryTest.inventory("coal", 4).getCompound(0);
         ObserverItems.hold(held, coal);

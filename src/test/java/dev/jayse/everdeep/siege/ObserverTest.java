@@ -78,6 +78,7 @@ class ObserverTest {
     @Test
     void aLaterDefeatCancelsTheReturnOfAnOfflineObserver() {
         fall();
+        var originalDeath = new Siege.Observation(siege.nextRevival(first), 0, true);
         var online = List.of(ally);
         assertTrue(siege.enemyDied(enemy, online));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
@@ -87,7 +88,7 @@ class ObserverTest {
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), online));
         assertTrue(siege.defenderDied(ally));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
-        assertFalse(siege.reconcileRevival(first, new Siege.Observation(Siege.FIRST_BATTLE, 0, Siege.Revival.NONE)));
+        assertFalse(siege.reconcileRevival(first, originalDeath));
         assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
         assertTrue(siege.lastDefeat().orElseThrow().revivals().isEmpty());
     }
@@ -131,7 +132,7 @@ class ObserverTest {
         fall();
         var restored = new Siege(preparation);
         assertTrue(restored.advance(40, List.of(ally)));
-        assertTrue(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, Siege.Revival.NONE)));
+        assertTrue(restored.reconcileRevival(first, new Siege.Observation(siege.nextRevival(first), 0, true)));
         restored.onJoin(builder);
         assertEquals(RETURNING, left.getLast().view().admission(first));
         var rollback = left.getLast().view().revivals().get(first);
@@ -143,7 +144,7 @@ class ObserverTest {
         assertTrue(restored.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, restored.finishBattle(team));
         assertTrue(restored.vote(3, second, WaveRewards.Bonus.HEART, team, n -> fail()));
-        assertFalse(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, rollback)));
+        assertFalse(restored.reconcileRevival(first, new Siege.Observation(rollback, 0, false)));
         assertEquals(PREPARING, restored.view().orElseThrow().admission(first));
     }
 

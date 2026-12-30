@@ -32,25 +32,25 @@ public final class Siege {
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
     public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
     public record History(int defeats, int bestClearedWave) {}
-    public record Revival(long battle, boolean rollback) {
-        public static final Revival NONE = new Revival(NO_BATTLE, false);
+    public record Revival(long battle, boolean rollback, long sequence) {
+        public static final Revival NONE = new Revival(NO_BATTLE, false, 0);
+
+        boolean includesDeath(Revival death) {
+            return sequence > death.sequence || sequence == death.sequence && battle >= death.battle;
+        }
 
         boolean covers(Revival pending) {
-            return battle >= pending.battle && (!rollback || pending.rollback);
+            return includesDeath(pending) && (sequence > pending.sequence || !rollback || pending.rollback);
         }
     }
 
-    public record Observation(long fell, int defeats, Revival revived) {
-        public boolean fallen() {
-            return fell > revived.battle;
-        }
-
+    public record Observation(Revival event, int defeats, boolean fallen) {
         public boolean lost(History history) {
-            return fell != NO_BATTLE && defeats < history.defeats;
+            return event.battle != NO_BATTLE && defeats < history.defeats;
         }
 
         public boolean canClaimItems(History history) {
-            return revived.battle != NO_BATTLE && !fallen() && defeats == history.defeats;
+            return event.battle != NO_BATTLE && !fallen && defeats == history.defeats;
         }
     }
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
@@ -67,6 +67,10 @@ public final class Siege {
             defenders = Set.copyOf(defenders);
             fallen = Set.copyOf(fallen);
             lastCoreHits = Map.copyOf(lastCoreHits);
+            if (!java.util.Collections.disjoint(fallen, revivals.keySet())) {
+                revivals = new HashMap<>(revivals);
+                revivals.keySet().removeAll(fallen);
+            }
             revivals = Map.copyOf(revivals);
         }
 
@@ -156,6 +160,7 @@ public final class Siege {
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
     private final Set<UUID> reviving = new HashSet<>();
+    private final Map<UUID, Revival> completedRevivals = new HashMap<>();
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
@@ -681,6 +686,7 @@ public final class Siege {
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
             storage.clear();
             lastDefeat = defeat;
+            completedRevivals.clear();
             current = null;
             expeditions.closeAfter(battleId++);
             coreParts(defeat.center).forEach(removeCore);
@@ -693,7 +699,7 @@ public final class Siege {
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
         var revivals = new HashMap<>(current.revivals);
-        current.fallen.forEach(id -> revivals.put(id, new Revival(battleId, false)));
+        current.fallen.forEach(id -> revivals.put(id, nextRevival(id)));
         expeditions.closeAfter(battleId++);
         current = new View(current.center, current.health, current.wave, 0, Stage.RETURNING, current.defenders,
                 Set.of(), current.deployed, Map.of(), current.rewards, current.assets, revivals);
@@ -701,21 +707,48 @@ public final class Siege {
         return Outcome.VICTORY;
     }
 
+    public Map<UUID, Revival> completedRevivals() {
+        return Map.copyOf(completedRevivals);
+    }
+
+    public void restoreRevivals(Map<UUID, Revival> restored) {
+        completedRevivals.putAll(restored);
+    }
+
+    public Revival nextRevival(UUID id) {
+        var previous = completedRevivals.getOrDefault(id, Revival.NONE);
+        return new Revival(battleId, false, previous.sequence + 1);
+    }
+
     public boolean reconcileRevival(UUID id, Observation player) {
         if (current == null || current.defeatPending()) return false;
         if (current.stage == Stage.BATTLE && current.fallen.contains(id)) return false;
-        var pending = new HashMap<>(current.revivals);
-        if (player.fallen() && player.defeats == history.defeats) {
-            if (current.stage == Stage.BATTLE && player.fell == battleId && current.livingDefender(id)) {
+        // World and player saves can each be ahead of the other by a completed return.
+        var completed = completedRevivals.getOrDefault(id, Revival.NONE);
+        var event = player.event;
+        var pending = current.revivals.getOrDefault(id, completed);
+        boolean sameSiege = player.defeats == history.defeats;
+        if (sameSiege && player.fallen && !pending.includesDeath(event)) {
+            if (current.stage == Stage.BATTLE && event.battle == battleId && current.livingDefender(id)) {
                 markFallen(id);
                 if (current.defeatPending()) paused = false;
                 return true;
             }
-            pending.putIfAbsent(id, new Revival(player.fell, player.fell >= battleId));
+            pending = new Revival(event.battle, event.battle >= battleId, event.sequence);
         }
-        if (pending.containsKey(id) && player.revived.covers(pending.get(id))) pending.remove(id);
-        if (pending.equals(current.revivals)) return false;
-        current = current.withRevivals(pending);
+        boolean recorded = false;
+        if (sameSiege && !player.fallen && event.covers(pending)) {
+            if (!completed.covers(event)) {
+                completedRevivals.put(id, event);
+                recorded = true;
+            }
+            pending = Revival.NONE;
+        }
+        if (pending.equals(current.revivals.getOrDefault(id, Revival.NONE))) return recorded;
+        var updated = new HashMap<>(current.revivals);
+        if (pending.equals(Revival.NONE)) updated.remove(id);
+        else updated.put(id, pending);
+        current = current.withRevivals(updated);
         return true;
     }
 
@@ -731,7 +764,7 @@ public final class Siege {
                     || paused || current != before || !teleport.test(point)) return false;
             if (current == null || !before.revivals.get(id).equals(current.revivals.get(id))) return false;
             var remaining = new HashMap<>(current.revivals);
-            remaining.remove(id);
+            completedRevivals.put(id, remaining.remove(id));
             current = current.withRevivals(remaining);
             expeditions.forgetEntrance(id);
             return true;

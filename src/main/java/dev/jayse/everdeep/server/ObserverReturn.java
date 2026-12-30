@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 final class ObserverReturn {
     static void watch(ServerPlayer player, SiegeData data) {
         var tag = player.getPersistentData();
-        data.recordObserver(tag);
+        data.recordObserver(player.getUUID(), tag);
         var saved = tag.getCompound(Player.PERSISTED_NBT_TAG);
         var cursor = player.containerMenu.getCarried();
         if (!cursor.isEmpty()) {
@@ -43,7 +43,8 @@ final class ObserverReturn {
                 || player.isRemoved() || player.wonGame) return false;
         // A world saved before victory can be loaded alongside an already returned player.
         data.reconcileRevival(id, player.getPersistentData());
-        if (!siege.view().orElseThrow().revivals().containsKey(id)) {
+        var pending = siege.view().orElseThrow().revivals().get(id);
+        if (pending == null) {
             WaitingMode.apply(player, siege);
             return true;
         }
@@ -55,7 +56,7 @@ final class ObserverReturn {
         WaitingMode.apply(player, siege);
         SiegePlayers.applyHearts(player, player, before);
         resetCondition(player);
-        data.recordRevival(before.revivals().get(id), player.getPersistentData());
+        data.recordRevival(pending, player.getPersistentData());
         ObserverItems.deliver(player, data);
         player.inventoryMenu.sendAllDataToRemote();
         return true;
