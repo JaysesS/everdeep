@@ -33,8 +33,8 @@ public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonu
 
     public record Health(double health, int extra) {}
 
-    public Optional<Health> applyHearts(double health, double previousExtra, double equippedExtra) {
-        if (equippedExtra == extraHealth()) return Optional.empty();
+    public Optional<Health> applyHearts(double health, double previousExtra, double equippedExtra, boolean alive) {
+        if (!alive || equippedExtra == extraHealth()) return Optional.empty();
         return Optional.of(new Health(health + extraHealth() - previousExtra, extraHealth()));
     }
 
