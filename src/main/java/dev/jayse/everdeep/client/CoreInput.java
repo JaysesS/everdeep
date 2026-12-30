@@ -10,6 +10,10 @@ public final class CoreInput {
         return shiftKeyDown == sneaking;
     }
 
+    public boolean allowBlockUse(boolean handsEmpty, boolean shiftKeyDown, boolean sneaking) {
+        return !handsEmpty || allowUse(shiftKeyDown, sneaking);
+    }
+
     public void release() {
         held = false;
     }

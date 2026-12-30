@@ -1,4 +1,4 @@
-package dev.jayse.everdeep.server;
+package dev.jayse.everdeep.network;
 
 import dev.jayse.everdeep.network.StoragePackets.Update;
 import java.math.BigInteger;

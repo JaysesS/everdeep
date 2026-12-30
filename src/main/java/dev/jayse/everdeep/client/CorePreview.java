@@ -32,8 +32,13 @@ public final class CorePreview {
         if (player == null) return;
         boolean usingCore = game.hitResult instanceof BlockHitResult hit
                 && player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof CoreBlock;
-        if (!usingCore && !(player.getItemInHand(event.getHand()).getItem() instanceof CoreItem)) return;
-        if (!INPUT.allowUse(game.options.keyShift.isDown(), player.isShiftKeyDown())) {
+        boolean coreItem = player.getItemInHand(event.getHand()).getItem() instanceof CoreItem;
+        if (!usingCore && !coreItem) return;
+        boolean shift = game.options.keyShift.isDown();
+        boolean sneaking = player.isShiftKeyDown();
+        boolean handsEmpty = player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty();
+        boolean allowed = coreItem ? INPUT.allowUse(shift, sneaking) : INPUT.allowBlockUse(handsEmpty, shift, sneaking);
+        if (!allowed) {
             event.setSwingHand(false);
             event.setCanceled(true);
         }
