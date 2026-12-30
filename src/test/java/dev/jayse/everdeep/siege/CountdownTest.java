@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,11 +33,24 @@ class CountdownTest {
         var center = new Cell(-7, 69, 8);
         var wave = Wave.announce(number, 2, center);
         var siege = new Siege(Siege.View.preparation(center, 1000, wave));
-        int duration = siege.view().orElseThrow().ticksLeft();
-        assertFalse(siege.advance(1, List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING))));
-        var team = List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING),
-                player(newcomer, Siege.Dimension.END));
-        assertFalse(siege.advance(duration - 2, team));
+        var initial = siege.view().orElseThrow();
+        int duration = initial.ticksLeft();
+        var home = player(builder, Siege.Dimension.OVERWORLD);
+        var away = player(miner, Siege.Dimension.MINING);
+        var late = player(newcomer, Siege.Dimension.END);
+        var first = List.of(home, away);
+        first.forEach(siege::onJoin);
+        for (var member : first) assertEquals(initial, received.get(member.id()).getFirst().view());
+
+        assertFalse(siege.advance(20, first));
+        var team = List.of(home, away, late);
+        siege.onJoin(late);
+        for (var member : team) {
+            var status = received.get(member.id()).getLast().view();
+            assertEquals(duration - 20, status.ticksLeft());
+            assertEquals(wave, status.wave());
+        }
+        assertFalse(siege.advance(duration - 21, team));
 
         var remaining = siege.view().orElseThrow();
         assertEquals(Siege.Stage.PREPARATION, remaining.stage());
@@ -53,6 +67,11 @@ class CountdownTest {
         assertEquals(wave, attack.wave());
         assertEquals(Set.of(builder, miner, newcomer), attack.defenders());
         assertEquals(0, attack.ticksLeft());
+        for (var member : team) {
+            var notice = received.get(member.id()).getLast();
+            assertTrue(notice.announcement());
+            assertEquals(attack, notice.view());
+        }
         assertFalse(restored.advance(duration, team));
         assertFalse(new Siege(attack).advance(1, team));
     }
@@ -88,6 +107,13 @@ class CountdownTest {
     }
 
     @Test
+    void firstModelDefenceRadiusCoversChunksAroundNegativeCoordinates() {
+        var siege = placeWithTwoPlayers();
+        var team = List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING));
+        assertEquals(new Siege.DefenceArea(-5, 3, -4, 4), siege.activeArea(team).orElseThrow());
+    }
+
+    @Test
     void announcementAndCountdownFollowAllPlayersBetweenWorlds() {
         var siege = placeWithTwoPlayers();
         var announcement = received.get(builder).getFirst();
@@ -96,7 +122,7 @@ class CountdownTest {
         assertEquals(2, announcement.view().wave().participants());
         assertEquals(1, announcement.view().wave().number());
         int duration = announcement.view().ticksLeft();
-        var group = announcement.view().wave().groups().getFirst();
+        var groups = announcement.view().wave().groups();
         var first = List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING));
         assertFalse(siege.advance(20, first));
         var late = player(newcomer, Siege.Dimension.NETHER);
@@ -110,7 +136,7 @@ class CountdownTest {
         var distant = List.of(player(builder, Siege.Dimension.END), player(miner, Siege.Dimension.END),
                 player(newcomer, Siege.Dimension.END));
         var area = siege.activeArea(distant).orElseThrow();
-        assertEquals(new Siege.DefenceArea(-5, 3, -4, 4), area);
+        assertEquals(siege.activeArea(first).orElseThrow(), area);
         assertTrue(siege.advance(duration - 20, distant));
         assertEquals(area, siege.activeArea(distant).orElseThrow());
         for (var participant : distant) {
@@ -122,7 +148,8 @@ class CountdownTest {
         var deployed = new ArrayList<Wave.Group>();
         siege.deploy(deployed::add);
         siege.deploy(deployed::add);
-        assertEquals(java.util.Collections.nCopies(group.count(), group), deployed);
+        var announced = groups.stream().flatMap(group -> Collections.nCopies(group.count(), group).stream()).toList();
+        assertEquals(announced, deployed);
     }
 
     @Test
