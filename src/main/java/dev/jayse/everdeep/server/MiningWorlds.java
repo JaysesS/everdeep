@@ -37,7 +37,9 @@ public final class MiningWorlds {
         if (!(event.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return;
         var server = world.getServer();
         var data = SiegeData.get(server);
-        if (data.readable()) storage(server).everdeep$select(folderOnLoad(data.siege()));
+        if (!data.readable()) return;
+        if (data.siege().pauseIfNeeded(List.of())) data.setDirty();
+        storage(server).everdeep$select(folderOnLoad(data.siege()));
     }
 
     static long folderOnLoad(Siege siege) {

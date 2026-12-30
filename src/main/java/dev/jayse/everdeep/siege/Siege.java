@@ -99,6 +99,7 @@ public final class Siege {
     }
 
     private View current;
+    private boolean paused;
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
@@ -152,7 +153,7 @@ public final class Siege {
 
     public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
                              Function<Cell, ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
-        if (pendingReturns.contains(id)) return false;
+        if (paused || pendingReturns.contains(id)) return false;
         var gate = expeditions.entrances().getOrDefault(id, shared);
         var target = ReturnPoint.choose(null, gate, p -> inspect.apply(p).possible(), () -> fallback.apply(gate));
         if (target == null || !inspect.apply(target).ready() || !teleport.test(target)) return false;
@@ -162,7 +163,7 @@ public final class Siege {
 
     public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
                              LongFunction<MiningPortals.Platform> prepare) {
-        if (!expeditions.changing() || !present.isEmpty()) return false;
+        if (paused || !expeditions.changing() || !present.isEmpty()) return false;
         for (var player : online) {
             if (player.dimension() != Dimension.MINING) continue;
             if (!player.dead() || !player.removed()) return false;
@@ -180,7 +181,7 @@ public final class Siege {
     public Expeditions.Result useGate(UUID id, Dimension from, Cell gate, Expeditions.Travel travel) {
         var generation = expeditions;
         var phase = current == null ? null : current.stage;
-        return generation.use(id, from, gate, travel, () -> generation == expeditions && !pendingReturns.contains(id)
+        return generation.use(id, from, gate, travel, () -> !paused && generation == expeditions && !pendingReturns.contains(id)
                 && canStayInMine(generation.generation()) && phase == (current == null ? null : current.stage));
     }
 
@@ -215,7 +216,7 @@ public final class Siege {
     public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared,
                                      Function<ReturnPoint, ReturnPoint.Landing> inspect,
                                      Supplier<ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
-        if (!pendingReturns.contains(id)) return false;
+        if (paused || !pendingReturns.contains(id)) return false;
         var point = ReturnPoint.choose(personal, shared, p -> inspect.apply(p).possible(), fallback);
         if (point == null || !inspect.apply(point).ready() || !teleport.test(point)) return false;
         pendingReturns.remove(id);
@@ -256,7 +257,7 @@ public final class Siege {
     }
 
     private boolean canUseCore(Participant player, Cell part) {
-        if (current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
+        if (paused || current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
         if (!player.alive() || player.spectator() || player.dimension() != Dimension.OVERWORLD
                 || pendingReturns.contains(player.id())) return false;
         return current.stage == Stage.PREPARATION && current.ticksLeft > 0 || current.stage == Stage.REWARD
@@ -310,7 +311,7 @@ public final class Siege {
     }
 
     public boolean deliver(String item, int count, List<Participant> online) {
-        if (current == null || current.defeatPending() || count <= 0 || item.isBlank()) return false;
+        if (paused || current == null || current.defeatPending() || count <= 0 || item.isBlank()) return false;
         updateCore(current.health, current.assets.changeStock(item, count), online);
         return true;
     }
@@ -378,13 +379,48 @@ public final class Siege {
         return Optional.ofNullable(lastDefeat);
     }
 
+    public boolean paused() {
+        return paused;
+    }
+
+    private boolean participant(Participant member) {
+        if (member.spectator()) return false;
+        return switch (current.stage) {
+            case PREPARATION -> true;
+            case BATTLE -> member.alive() && current.livingDefender(member.id());
+            case REWARD -> current.defenders.contains(member.id());
+            case DEFEAT -> false;
+        };
+    }
+
+    public boolean pauseIfNeeded(List<Participant> online) {
+        if (paused || current == null || current.defeatPending() || online.stream().anyMatch(this::participant)) {
+            return false;
+        }
+        paused = true;
+        ready.clear();
+        repairs.clear();
+        storage.clear();
+        online.forEach(member -> member.paused(current));
+        return true;
+    }
+
+    public boolean resume(UUID id, long battle, List<Participant> online) {
+        if (!paused || battle != battleId || online.stream().noneMatch(member ->
+                member.id().equals(id) && member.alive() && participant(member))) return false;
+        paused = false;
+        online.forEach(this::onJoin);
+        return true;
+    }
+
     public void onJoin(Participant member) {
-        if (current != null) member.send(current, true);
+        if (paused) member.paused(current);
+        else if (current != null) member.send(current, true);
         else if (lastDefeat != null && lastDefeat.defenders.contains(member.id())) member.send(lastDefeat, true);
     }
 
     public Optional<DefenceArea> activeArea(List<Participant> online) {
-        return online.isEmpty() ? Optional.empty() : view().map(View::defenceArea);
+        return paused || online.isEmpty() ? Optional.empty() : view().map(View::defenceArea);
     }
 
     public void disconnected(UUID player) {
@@ -396,7 +432,7 @@ public final class Siege {
     }
 
     public boolean ready(UUID player, long battle, boolean confirm, List<Participant> online) {
-        if (battle != battleId || current == null || current.stage != Stage.PREPARATION
+        if (paused || battle != battleId || current == null || current.stage != Stage.PREPARATION
                 || current.ticksLeft <= 0 || expeditions.changing()) return false;
         var living = livingPlayers(online);
         if (!living.contains(player)) return false;
@@ -414,7 +450,7 @@ public final class Siege {
 
     public boolean advance(int ticks, List<Participant> online) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
-        if (current == null || current.stage != Stage.PREPARATION || expeditions.changing()) return false;
+        if (paused || current == null || current.stage != Stage.PREPARATION || expeditions.changing()) return false;
         if (online.isEmpty()) {
             ready.clear();
             return false;
@@ -441,7 +477,7 @@ public final class Siege {
     }
 
     public boolean deploy(Function<Wave.Group, UUID> spawnOne) {
-        if (current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
+        if (paused || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
         var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;
         int deployed = 0;
@@ -466,7 +502,7 @@ public final class Siege {
 
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online,
                                       Runnable pendingRepair) {
-        if (current == null || current.stage != Stage.BATTLE || current.defeatPending()) return Map.of();
+        if (paused || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return Map.of();
         var hits = new HashMap<UUID, Cell>();
         var last = new HashMap<>(current.lastCoreHits);
         double health = current.health;
@@ -491,11 +527,12 @@ public final class Siege {
 
     public double damageToEnemy(UUID enemy, double damage) {
         if (current == null || !current.enemies().contains(enemy)) return damage;
+        if (paused) return 0;
         return damage * current.rewards.attackMultiplier();
     }
 
     public boolean enemyDied(UUID id, List<Participant> online) {
-        if (current == null || current.stage != Stage.BATTLE || !current.enemies().contains(id)) return false;
+        if (paused || current == null || current.stage != Stage.BATTLE || !current.enemies().contains(id)) return false;
         var enemies = new HashMap<>(current.lastCoreHits);
         enemies.remove(id);
         current = current.combat(current.health, current.fallen, current.deployed, enemies);
@@ -505,7 +542,7 @@ public final class Siege {
 
     public boolean defenderDied(UUID id) {
         ready.remove(id);
-        if (current == null || current.stage != Stage.BATTLE || !current.livingDefender(id)) return false;
+        if (paused || current == null || current.stage != Stage.BATTLE || !current.livingDefender(id)) return false;
         var fallen = new HashSet<>(current.fallen);
         fallen.add(id);
         current = current.combat(current.health, fallen, current.deployed, current.lastCoreHits);
@@ -521,7 +558,7 @@ public final class Siege {
     }
 
     public Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
-        if (battle != battleId || current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
+        if (paused || battle != battleId || current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
         if (current.defeatPending()) {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
@@ -550,7 +587,7 @@ public final class Siege {
 
     public boolean vote(int wave, UUID player, WaveRewards.Bonus bonus, List<Participant> online,
                         IntUnaryOperator draw) {
-        if (current == null || current.stage != Stage.REWARD || current.wave.number() != wave) return false;
+        if (paused || current == null || current.stage != Stage.REWARD || current.wave.number() != wave) return false;
         if (!current.defenders.contains(player) || online.stream().noneMatch(p -> p.id().equals(player))) return false;
         if (!current.rewards.options().contains(bonus)) return false;
         settle(current.ticksLeft, current.rewards.vote(player, bonus), online, draw);
@@ -558,7 +595,7 @@ public final class Siege {
     }
 
     public void advanceVote(int ticks, List<Participant> online, IntUnaryOperator draw) {
-        if (current == null || current.stage != Stage.REWARD || online.isEmpty()) return;
+        if (paused || current == null || current.stage != Stage.REWARD || online.isEmpty()) return;
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
         settle(Math.max(0, current.ticksLeft - ticks), current.rewards, online, draw);
     }

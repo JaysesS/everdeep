@@ -28,6 +28,9 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(PortalSite::frameDrops);
         NeoForge.EVENT_BUS.addListener(MiningGate::keepSpawn);
         NeoForge.EVENT_BUS.addListener(ReadyCommands::register);
+        NeoForge.EVENT_BUS.addListener(SiegePause::register);
+        NeoForge.EVENT_BUS.addListener(SiegePause::limitCommands);
+        NeoForge.EVENT_BUS.addListener(SiegePause::beforeTick);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogout);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
@@ -44,9 +47,16 @@ public final class SiegeServer {
 
     private void tick(ServerTickEvent.Post event) {
         var server = event.getServer();
-        if (!server.tickRateManager().runsNormally()) return;
         var data = SiegeData.get(server);
         if (!data.readable()) return;
+        if (data.siege().paused()) {
+            if (data.areaLoaded) {
+                updateApproaches(server.overworld(), data.siege().view().orElseThrow(), false);
+                data.areaLoaded = false;
+            }
+            return;
+        }
+        if (!server.tickRateManager().runsNormally()) return;
         DefeatReturn.pending(server, data);
         MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);
@@ -59,6 +69,7 @@ public final class SiegeServer {
         var view = siege.view().orElse(null);
         if (view == null) return;
         var online = SiegePlayers.online(server);
+        SiegePause.check(server, data, online);
         boolean active = view.defeatPending() || siege.activeArea(online).isPresent();
         if (data.areaLoaded != active) {
             updateApproaches(server.overworld(), view, active);

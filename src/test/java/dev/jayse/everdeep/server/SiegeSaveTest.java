@@ -247,4 +247,53 @@ class SiegeSaveTest {
                 "minecraft:cobblestone", count.add(BigInteger.valueOf(5))), copy.view().orElseThrow().assets().stock());
         assertTrue(copy.storageAccess(DEFENDER).isEmpty());
     }
+
+    @Test
+    void pausedSaveNeedsAnExplicitResumeAfterEachRestart() {
+        var data = SiegeData.load(battle(4), null);
+        var offline = data.siege();
+        var before = offline.view().orElseThrow();
+        assertTrue(offline.pauseIfNeeded(List.of()));
+        var notices = new ArrayList<Participant.Notice>();
+        var player = new Participant(DEFENDER, Siege.Dimension.NETHER, true, false, notices::add);
+        var returned = SiegeData.load(data.save(new CompoundTag(), null), null);
+        returned.onJoin(player);
+        assertTrue(notices.getFirst().paused());
+        assertEquals(before, notices.getFirst().view());
+        var again = SiegeData.load(returned.save(new CompoundTag(), null), null);
+        notices.clear();
+        again.onJoin(player);
+        assertTrue(notices.getFirst().paused());
+        assertTrue(again.siege().resume(DEFENDER, offline.battleId(), List.of(player)));
+        assertEquals(before, notices.getLast().view());
+        assertFalse(notices.getLast().paused());
+        assertFalse(SiegeData.load(again.save(new CompoundTag(), null), null).siege().paused());
+    }
+
+    @Test
+    void returningFromAnotherWorldRestoresTheExactPreparationTime() {
+        var saved = battle(4);
+        saved.putString("stage", "PREPARATION");
+        saved.putInt("ticks", 2397);
+        saved.putInt("deployed", 0);
+        var data = SiegeData.load(saved, null);
+        var notices = new ArrayList<Participant.Notice>();
+        var end = new Participant(DEFENDER, Siege.Dimension.END, true, false, notices::add);
+        var team = List.of(end);
+        assertFalse(data.siege().pauseIfNeeded(team));
+        data.siege().advance(13, team);
+        data.siege().disconnected(DEFENDER);
+        assertTrue(data.siege().pauseIfNeeded(List.of()));
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var siege = restored.siege();
+        notices.clear();
+        restored.onJoin(end);
+        assertTrue(notices.getFirst().paused());
+        assertEquals(2384, notices.getFirst().view().ticksLeft());
+        assertFalse(siege.advance(40000, team));
+        assertTrue(siege.resume(DEFENDER, siege.battleId(), team));
+        assertEquals(2384, notices.getLast().view().ticksLeft());
+        siege.advance(1, team);
+        assertEquals(2383, siege.view().orElseThrow().ticksLeft());
+    }
 }

@@ -49,5 +49,10 @@
   "everdeep.ready.unready": "[Отозвать]",
   "everdeep.ready.confirmed": "%s подтверждает готовность · Готовы %s",
   "everdeep.ready.withdrawn": "%s отзывает готовность · Готовы %s",
-  "everdeep.ready.unchanged": "Готовность не изменилась. Проверьте текущую волну и этап осады."
+  "everdeep.ready.unchanged": "Готовность не изменилась. Проверьте текущую волну и этап осады.",
+  "everdeep.pause.resume": "[Продолжить осаду]",
+  "everdeep.pause.recovering": "Оборона · Волна %s · Пересчёт противников после продолжения",
+  "everdeep.pause.status": "Осада приостановлена · %s · Здоровье ядра %s · Монет %s",
+  "everdeep.pause.denied": "Продолжить осаду может участник текущего этапа",
+  "everdeep.pause.locked": "Пауза · Продолжить осаду можно в чате"
 }

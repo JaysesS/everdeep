@@ -42,6 +42,7 @@ public final class SiegeData extends SavedData {
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
     });
+    final SiegePause pause = new SiegePause();
     final CoreStorage storage = new CoreStorage();
     final CoreRepairs repairs = new CoreRepairs();
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
@@ -129,6 +130,7 @@ public final class SiegeData extends SavedData {
             Cell planned = tag.contains("miningNextExit", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("miningNextExit"))) : null;
             data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries, planned));
         }
+        if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }
 
@@ -150,7 +152,7 @@ public final class SiegeData extends SavedData {
     }
 
     void onJoin(Participant member) {
-        if (!awaitingEnemies()) siege.onJoin(member);
+        if (siege.paused() || !awaitingEnemies()) siege.onJoin(member);
     }
 
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
@@ -275,6 +277,7 @@ public final class SiegeData extends SavedData {
         if (!readable()) return unsupported.copy();
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
         tag.putLong("battleId", siege.battleId());
+        tag.putBoolean("paused", siege.paused());
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());
         tag.putLong("nextMiningGeneration", expeditions.next());

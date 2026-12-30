@@ -45,7 +45,10 @@ public final class SiegePlayers {
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable()) data.siege().disconnected(player.getUUID());
+        if (!data.readable()) return;
+        data.siege().disconnected(player.getUUID());
+        var remaining = online(player.server).stream().filter(p -> !p.id().equals(player.getUUID())).toList();
+        SiegePause.check(player.server, data, remaining);
     }
 
     static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -76,6 +79,11 @@ public final class SiegePlayers {
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(),
                 notice -> {
+                    if (notice.paused()) {
+                        SiegePause.show(player, notice.view());
+                        return;
+                    }
+                    if (SiegeData.get(player.server).awaitingEnemies()) return;
                     display.accept(notice);
                     CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());

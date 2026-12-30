@@ -104,6 +104,8 @@ class MiningRecoveryTest {
         assertEquals(1, data.siege().history().bestClearedWave());
         assertEquals(gate, data.siege().expeditions().exit());
         assertTrue(data.siege().canStayInMine(1));
+        left.clear();
+        right.clear();
         for (var member : online) data.onJoin(member);
         assertEquals(settled, left.getLast().view());
         assertEquals(left.getLast(), right.getLast());

@@ -121,6 +121,10 @@ final class WaveAttack {
     }
 
     static void onDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity().level() instanceof ServerLevel level && SiegePause.active(level.getServer())) {
+            event.setCanceled(true);
+            return;
+        }
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         var entity = event.getEntity();
         if (!entity.getTags().contains(WAVE)) return;

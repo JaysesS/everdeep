@@ -10,9 +10,13 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
         return new Participant(id, dimension, entityAlive || endCredits, spectator, receive);
     }
 
-    public record Notice(Siege.View view, boolean announcement) {}
+    public record Notice(Siege.View view, boolean announcement, boolean paused) {}
 
     public void send(Siege.View view, boolean announcement) {
-        receive.accept(new Notice(view, announcement));
+        receive.accept(new Notice(view, announcement, false));
+    }
+
+    public void paused(Siege.View view) {
+        receive.accept(new Notice(view, true, true));
     }
 }

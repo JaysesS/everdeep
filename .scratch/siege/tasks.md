@@ -72,7 +72,7 @@
 - [x] [03.01 · Начать объявленную волну по таймеру](../siege-cycle/issues/01-countdown.md) · [№2](../siege-cycle/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
 - [x] [03.02 · Запустить бой по общей готовности](../siege-cycle/issues/02-ready.md) · [№2, 43](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [x] [03.03 · Отличить конец подкреплений от паузы между группами](../siege-cycle/issues/03-clear.md) · [№11](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
-- [ ] [03.04 · Продолжить сохранённую осаду вручную](../siege-cycle/issues/04-pause.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
+- [x] [03.04 · Продолжить сохранённую осаду вручную](../siege-cycle/issues/04-pause.md) · [№3](../siege-cycle/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.05 · Дождаться следующей волны при первом входе в бой](../siege-cycle/issues/05-admission.md) · [№3](../siege-cycle/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [ ] [03.06 · Вернуть добытчиков к началу боя](../siege-cycle/issues/06-expedition-cutoff.md) · [№2, 3](../siege-cycle/spec.md#testing-decisions) · после [03.02](../siege-cycle/issues/02-ready.md), [01.02](../worlds/issues/02-new-generation.md)
 
@@ -261,6 +261,8 @@
 - [02.05](../core/issues/05-storage.md) · Оба игрока делят 100 на 64 и 36. Повтор не тратит запас. Проверены частичная выдача, оба исхода и Shift + ПКМ с блоком во второй руке.
 
 - [03.02](../siege-cycle/issues/02-ready.md) · Общая готовность и таймер дают один старт. Проверены отзыв на последнем тике перед волнами 2, 6 и 11, потеря готовности при выходе и смерти, закрытие действий при нуле.
+
+- [03.04](../siege-cycle/issues/04-pause.md) · Порталы сохраняют отсчёт. После выхода команды вход не снимает паузу. Возвращение защитника и ручная команда продолжают бой с сохранённого места.
 
 ### История обсуждений
 
