@@ -117,7 +117,6 @@ public final class SiegeData extends SavedData {
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
                     lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals")), battleId, history, awaitingReturn, returns);
-            data.siege.restoreRevivals(readRevivals(tag, "completedRevivals"));
         } else {
             Siege.View last = null;
             if (tag.contains("lastDefeat", Tag.TAG_COMPOUND)) {
@@ -129,6 +128,7 @@ public final class SiegeData extends SavedData {
             }
             data.siege = new Siege(last, battleId, history, awaitingReturn, returns);
         }
+        data.siege.restoreRevivals(readRevivals(tag, "completedRevivals"));
         data.siege.restoreObserverOutcomes(readObserverOutcomes(tag, returns));
         for (var item : tag.getList("lossesBeforeDeath", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
@@ -244,6 +244,12 @@ public final class SiegeData extends SavedData {
         var previous = observation(saved);
         var loss = siege.observerLoss(id, previous);
         if (loss == Siege.ObserverLoss.NONE) return;
+        if (loss == Siege.ObserverLoss.RECOVER_BEFORE_CORE) {
+            saved.putBoolean(RETURN_PENDING, true);
+            recordRevival(id, previous.event().afterRollback(), player);
+            respawn.run();
+            return;
+        }
         saved.remove(OBSERVED);
         saved.remove(OBSERVED_DEFEATS);
         saved.remove(REVIVED);
@@ -507,10 +513,10 @@ public final class SiegeData extends SavedData {
             writeBattle(defeat, view);
             tag.put("lastDefeat", defeat);
         });
+        tag.put("completedRevivals", writeRevivals(siege.completedRevivals()));
         siege.view().ifPresent(view -> {
             writeBattle(tag, view);
             tag.put("revivals", writeRevivals(view.revivals()));
-            tag.put("completedRevivals", writeRevivals(siege.completedRevivals()));
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("enemies", writeIds(view.enemies()));

@@ -23,6 +23,7 @@ final class DefeatReturn {
                 data.recordReturn(id, player.getPersistentData());
                 WaitingMode.apply(player, siege);
                 if (siege.view().isPresent()) data.onJoin(SiegePlayers.member(player));
+                ObserverItems.deliver(player, data);
             }
         }
     }

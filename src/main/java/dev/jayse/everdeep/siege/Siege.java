@@ -43,6 +43,10 @@ public final class Siege {
         boolean covers(Revival pending) {
             return includesDeath(pending) && (sequence > pending.sequence || !rollback || pending.rollback);
         }
+
+        public Revival afterRollback() {
+            return new Revival(battle, true, sequence);
+        }
     }
 
     public record LossReceipt(int settled, long battle, int relocated, boolean waiting) {}
@@ -57,7 +61,7 @@ public final class Siege {
         }
 
         public boolean canClaimItems(History history) {
-            return event.battle != NO_BATTLE && !fallen && defeats == history.defeats;
+            return event.battle != NO_BATTLE && !fallen && !receipt.waiting && defeats == history.defeats;
         }
 
         boolean returned(int previousDefeats, Revival expected) {
@@ -65,7 +69,7 @@ public final class Siege {
         }
     }
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
-    public enum ObserverLoss { NONE, DISCARD, RESPAWN }
+    public enum ObserverLoss { NONE, DISCARD, RESPAWN, RECOVER_BEFORE_CORE }
     public enum ObserverMode { INACTIVE, WATCH, REPLAY }
 
     public record ObserverOutcome(int defeat, boolean fallen, Revival lastReturn, int sequence, long battle,
@@ -374,6 +378,7 @@ public final class Siege {
         // A logout can save the fall before the world records it. Only settlement
         // clears the player's observation, so an outstanding fall still needs a respawn.
         if (saved.fallen && saved.lost(history)) return ObserverLoss.RESPAWN;
+        if (saved.fallen && current == null) return ObserverLoss.RECOVER_BEFORE_CORE;
         var outcome = observerOutcomes.get(id);
         if (outcome != null && outcome.sequence > saved.receipt.settled) return outcome.apply(saved);
         return saved.lost(history) ? ObserverLoss.DISCARD : ObserverLoss.NONE;
@@ -381,10 +386,11 @@ public final class Siege {
 
     public boolean reconcileReturn(UUID id, Observation player) {
         boolean updated = recoverOutcome(id, player);
+        var loss = observerLoss(id, player);
         // Only last-wave defenders always need a return. For earlier observers the
         // player's own receipt determines whether the victory was already delivered.
         if (player.receipt.waiting || player.receipt.relocated < returnDefeats.getOrDefault(id, 0)
-                || observerLoss(id, player) == ObserverLoss.RESPAWN) {
+                || loss == ObserverLoss.RESPAWN || loss == ObserverLoss.RECOVER_BEFORE_CORE) {
             return pendingReturns.add(id) || updated;
         }
         if (!pendingReturns.remove(id)) return updated;
@@ -885,7 +891,7 @@ public final class Siege {
     }
 
     public boolean reconcileRevival(UUID id, Observation player) {
-        if (current == null || current.defeatPending()) return false;
+        if (current != null && current.defeatPending()) return false;
         boolean sameSiege = player.defeats == history.defeats;
         boolean recorded = false;
         if (sameSiege && !player.event.equals(Revival.NONE) && player.receipt.settled > lossSequence(id)) {
@@ -896,6 +902,11 @@ public final class Siege {
         // World and player saves can each be ahead of the other by a completed return.
         var completed = completedRevivals.getOrDefault(id, Revival.NONE);
         var event = player.event;
+        if (current == null) {
+            if (!player.returned(history.defeats, completed) || completed.covers(event)) return recorded;
+            completedRevivals.put(id, event);
+            return true;
+        }
         var pending = current.revivals.getOrDefault(id, completed);
         if (sameSiege && player.fallen && !pending.includesDeath(event)) {
             if (current.stage == Stage.BATTLE && event.battle == battleId && current.livingDefender(id)) {
@@ -903,7 +914,7 @@ public final class Siege {
                 if (current.defeatPending()) paused = false;
                 return true;
             }
-            pending = new Revival(event.battle, event.battle >= battleId, event.sequence);
+            pending = event.battle >= battleId ? event.afterRollback() : event;
         }
         if (player.receipt.settled > lossSequence(id)) {
             // A later loss also closes an earlier victory, even when its receipt was cleared.

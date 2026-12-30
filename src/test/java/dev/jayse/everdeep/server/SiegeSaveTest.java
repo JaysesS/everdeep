@@ -1164,6 +1164,97 @@ class SiegeSaveTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void playerSavedWhileWatchingReturnsSafelyWhenTheWorldPredatesTheCore(boolean rebuildBeforeLanding) {
+        var original = new SiegeData();
+        var emptyWorld = original.save(new CompoundTag(), null);
+        placeCore(original);
+        var siege = original.siege();
+        for (var member : team) assertTrue(siege.ready(member.id(), siege.battleId(), true, team));
+        var player = new CompoundTag();
+        fall(original, player);
+        var held = player.getCompound(Player.PERSISTED_NBT_TAG);
+        var coal = MiningRecoveryTest.inventory("coal", 4).getCompound(0);
+        ObserverItems.hold(held, coal);
+        var modes = new ArrayList<GameType>();
+        WaitingMode.sync(held, GameType.SURVIVAL, true, modes::add);
+        assertFalse(siege.disconnected(defender, List.of(ally)));
+
+        var recovery = SiegeData.load(emptyWorld, null);
+        player = player.copy();
+        MiningWorlds.login(new CompoundTag(), recovery, DEFENDER, player);
+        assertTrue(recovery.siege().awaitingSafeReturn(DEFENDER));
+        assertEquals(20, login(recovery, player, 1));
+        held = player.getCompound(Player.PERSISTED_NBT_TAG);
+        WaitingMode.sync(held, modes.getLast(), recovery.siege().watchOnly(DEFENDER), modes::add);
+        assertEquals(List.of(GameType.SPECTATOR), modes);
+        assertFalse(recovery.canClaimItems(held));
+        assertFalse(recovery.siege().returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> false));
+        if (rebuildBeforeLanding) placeCore(recovery);
+
+        var restored = SiegeData.load(recovery.save(new CompoundTag(), null), null);
+        player = player.copy();
+        assertEquals(16, login(restored, player, 16));
+        assertTrue(restored.siege().watchOnly(DEFENDER));
+        returnAfterLoss(restored, player);
+        held = player.getCompound(Player.PERSISTED_NBT_TAG);
+        WaitingMode.sync(held, modes.getLast(), restored.siege().watchOnly(DEFENDER), modes::add);
+        assertEquals(List.of(GameType.SPECTATOR, GameType.SURVIVAL), modes);
+        assertTrue(restored.canClaimItems(held));
+        var items = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(held, item -> {
+            items.add(item);
+            return null;
+        });
+        assertEquals(List.of(coal), items);
+        assertEquals(0, restored.siege().history().defeats());
+        if (!rebuildBeforeLanding) placeCore(restored);
+        beforeLoss(restored);
+        assertFalse(restored.siege().disconnected(defender, List.of(ally)));
+        assertEquals(15, login(restored, player, 15));
+        assertFalse(restored.siege().watchOnly(DEFENDER));
+        assertEquals(Siege.Admission.DEFENDER, restored.siege().view().orElseThrow().admission(DEFENDER));
+        ObserverItems.deliver(held, item -> fail("duplicate cursor"));
+        fall(restored, player);
+        clearWave(restored.siege(), team);
+        assertEquals(Siege.Stage.RETURNING, restored.siege().view().orElseThrow().stage());
+        revive(restored, player);
+        assertTrue(restored.siege().openVote(team));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void playerSavedBeforeOrAfterLandingCanRecoverWhenOnlyOneRecordIsCurrent(boolean playerAhead) {
+        var player = new CompoundTag();
+        defendingAlone(player);
+        var fallen = player.copy();
+        var recovery = new SiegeData();
+        assertEquals(20, login(recovery, player, 1));
+        returnAfterLoss(recovery, player);
+        var earlier = (playerAhead ? new SiegeData() : recovery).save(new CompoundTag(), null);
+        var restored = SiegeData.load(earlier, null);
+        if (playerAhead) {
+            assertEquals(13, login(restored, player, 13));
+            assertFalse(restored.siege().watchOnly(DEFENDER));
+        }
+        placeCore(restored);
+        beforeLoss(restored);
+        var after = resume(restored.save(new CompoundTag(), null), List.of(ally));
+        if (!playerAhead) {
+            assertEquals(1, login(after, fallen, 1));
+            assertEquals(Siege.Admission.RETURNING, after.siege().view().orElseThrow().admission(DEFENDER));
+            revive(after, fallen);
+            player = fallen;
+        }
+        assertEquals(15, login(after, player, 15));
+        assertEquals(Siege.Admission.DEFENDER, after.siege().view().orElseThrow().admission(DEFENDER));
+        fall(after, player);
+        assertEquals(1, login(after, player, 1));
+        assertEquals(Siege.Admission.OBSERVER, after.siege().view().orElseThrow().admission(DEFENDER));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void playerSavedInTheNextBattleCanRecoverOnAnOlderPreparationBeforeFightingAgain(boolean stalePlayer) {
         var data = placed();
         var siege = data.siege();
