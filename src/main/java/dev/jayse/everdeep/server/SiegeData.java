@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -149,8 +150,7 @@ public final class SiegeData extends SavedData {
         var pending = new HashMap<UUID, Siege.Revival>();
         for (var item : tag.getList(key, Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
-            pending.put(entry.getUUID("player"), revival(entry.getLong("battle"),
-                    entry.getBoolean("rollback"), entry.getLong("sequence")));
+            pending.put(entry.getUUID("player"), readRevival(entry));
         }
         return pending;
     }
@@ -164,11 +164,14 @@ public final class SiegeData extends SavedData {
         }
         for (var item : tag.getList("observerOutcomes", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
-            var cancelled = revival(entry.getLong("battle"), entry.getBoolean("rollback"), entry.getLong("sequence"));
             outcomes.put(entry.getUUID("player"), new Siege.ObserverOutcome(entry.getInt("defeat"),
-                    entry.getBoolean("fallen"), cancelled));
+                    entry.getBoolean("fallen"), readRevival(entry)));
         }
         return outcomes;
+    }
+
+    private static Siege.Revival readRevival(CompoundTag entry) {
+        return revival(entry.getLong("battle"), entry.getBoolean("rollback"), entry.getLong("sequence"));
     }
 
     private static CompoundTag writeRevival(UUID id, Siege.Revival revival) {
@@ -202,12 +205,19 @@ public final class SiegeData extends SavedData {
         saved.remove(REVIVED_HEALTH);
         saved.putLong(OBSERVED, event.battle());
         saved.putInt(OBSERVED_DEFEATS, siege.history().defeats());
+        saved.putInt(OBSERVER_LOSS, siege.history().defeats());
         player.put(Player.PERSISTED_NBT_TAG, saved);
         setDirty();
     }
 
     private static int settledDefeat(CompoundTag saved) {
-        return Math.max(saved.getInt(OBSERVER_LOSS), saved.getInt(RETURNED));
+        // The teleport receipt is a fallback for records predating separate observer outcomes.
+        return saved.contains(OBSERVER_LOSS) ? saved.getInt(OBSERVER_LOSS) : saved.getInt(RETURNED);
+    }
+
+    void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth, Runnable respawn) {
+        settleObserverLoss(id, player, respawn);
+        restoreObserver(id, player, health.get(), setHealth);
     }
 
     void settleObserverLoss(UUID id, CompoundTag player, Runnable respawn) {
@@ -437,7 +447,7 @@ public final class SiegeData extends SavedData {
         tag.put("returns", writeIds(siege.pendingReturns()));
         var outcomes = new ListTag();
         siege.observerOutcomes().forEach((id, outcome) -> {
-            var entry = writeRevival(id, outcome.cancelled());
+            var entry = writeRevival(id, outcome.lastReturn());
             entry.putInt("defeat", outcome.defeat());
             entry.putBoolean("fallen", outcome.fallen());
             outcomes.add(entry);

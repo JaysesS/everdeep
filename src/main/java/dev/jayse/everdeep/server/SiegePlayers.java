@@ -99,8 +99,8 @@ public final class SiegePlayers {
     }
 
     private static void restoreCondition(ServerPlayer player, SiegeData data) {
-        data.settleObserverLoss(player.getUUID(), player.getPersistentData(), () -> ObserverReturn.resetCondition(player));
-        data.restoreObserver(player.getUUID(), player.getPersistentData(), player.getHealth(), player::setHealth);
+        data.restoreCondition(player.getUUID(), player.getPersistentData(), player::getHealth, player::setHealth,
+                () -> ObserverReturn.resetCondition(player));
     }
 
     public static void unsupported(ServerPlayer player) {

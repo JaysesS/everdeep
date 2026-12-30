@@ -53,17 +53,20 @@ public final class Siege {
         public boolean canClaimItems(History history) {
             return event.battle != NO_BATTLE && !fallen && defeats == history.defeats;
         }
+
+        boolean returned(int previousDefeats, Revival expected) {
+            return defeats == previousDefeats && !fallen && event.covers(expected);
+        }
     }
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
     public enum ObserverLoss { NONE, DISCARD, RESPAWN }
     public enum ObserverMode { INACTIVE, WATCH, REPLAY }
 
-    public record ObserverOutcome(int defeat, boolean fallen, Revival cancelled) {
+    public record ObserverOutcome(int defeat, boolean fallen, Revival lastReturn) {
         ObserverLoss apply(Observation player) {
             if (fallen) return ObserverLoss.RESPAWN;
-            if (cancelled.equals(Revival.NONE)) return ObserverLoss.DISCARD;
-            boolean alreadyReturned = player.defeats == defeat - 1 && !player.fallen && player.event.covers(cancelled);
-            return alreadyReturned ? ObserverLoss.DISCARD : ObserverLoss.RESPAWN;
+            if (lastReturn.equals(Revival.NONE)) return ObserverLoss.DISCARD;
+            return player.returned(defeat - 1, lastReturn) ? ObserverLoss.DISCARD : ObserverLoss.RESPAWN;
         }
     }
 
@@ -281,11 +284,13 @@ public final class Siege {
     }
 
     private void rememberObservers(View loss, int defeat) {
-        for (var id : loss.defenders) {
-            observerOutcomes.put(id, new ObserverOutcome(defeat, loss.fallen.contains(id), Revival.NONE));
+        var affected = new HashSet<>(loss.defenders);
+        affected.addAll(completedRevivals.keySet());
+        affected.addAll(loss.revivals.keySet());
+        for (var id : affected) {
+            var lastReturn = loss.revivals.getOrDefault(id, completedRevivals.getOrDefault(id, Revival.NONE));
+            observerOutcomes.put(id, new ObserverOutcome(defeat, loss.fallen.contains(id), lastReturn));
         }
-        loss.revivals.forEach((id, cancelled) ->
-                observerOutcomes.put(id, new ObserverOutcome(defeat, false, cancelled)));
     }
 
     public Map<UUID, ObserverOutcome> observerOutcomes() {
@@ -772,7 +777,7 @@ public final class Siege {
 
     public ObserverMode observerMode(UUID id, Observation saved, int settled) {
         if (!observing(id)) return ObserverMode.INACTIVE;
-        if (settled > history.defeats || saved.canClaimItems(history) && saved.event.covers(nextRevival(id))) {
+        if (settled > history.defeats || saved.returned(history.defeats, nextRevival(id))) {
             return ObserverMode.REPLAY;
         }
         return ObserverMode.WATCH;
@@ -795,7 +800,7 @@ public final class Siege {
             pending = new Revival(event.battle, event.battle >= battleId, event.sequence);
         }
         boolean recorded = false;
-        if (sameSiege && !player.fallen && event.covers(pending)) {
+        if (player.returned(history.defeats, pending)) {
             if (!completed.covers(event)) {
                 completedRevivals.put(id, event);
                 recorded = true;

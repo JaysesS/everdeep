@@ -8,6 +8,8 @@ import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +19,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -398,9 +401,69 @@ class SiegeSaveTest {
 
     private float login(SiegeData world, CompoundTag player, float health) {
         float[] actual = {health};
-        world.settleObserverLoss(DEFENDER, player, () -> actual[0] = 20);
-        world.restoreObserver(DEFENDER, player, actual[0], hp -> actual[0] = hp);
+        world.restoreCondition(DEFENDER, player, () -> actual[0], hp -> actual[0] = hp, () -> actual[0] = 20);
         return actual[0];
+    }
+
+    @Test
+    void defeatAfterAnotherActualDeathInAReplayedBattleRestoresTheObserverAgain() {
+        var data = placed();
+        var siege = data.siege();
+        var player = new CompoundTag();
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        var before = data.save(new CompoundTag(), null);
+        assertTrue(siege.defenderDied(defender));
+        data.recordObserver(DEFENDER, player);
+        lose(siege);
+        assertEquals(20, login(data, player, 1));
+        data.recordReturn(DEFENDER, player);
+        var replay = SiegeData.load(before, null);
+        assertEquals(17, login(replay, player, 17));
+        assertTrue(replay.siege().defenderDied(defender));
+        replay.recordObserver(DEFENDER, player);
+        replay = SiegeData.load(replay.save(new CompoundTag(), null), null);
+        assertEquals(1, login(replay, player, 1));
+        lose(replay.siege());
+        assertEquals(20, login(replay, player, 1));
+        assertEquals(16, login(replay, player.copy(), 16));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void defeatAfterWorldSavedReturnChecksPlayerReceiptEvenIfAbsent(boolean leftDuringBattle) {
+        var player = new CompoundTag();
+        var before = player.copy();
+        var data = defendingAlone(player);
+        var fallen = player.copy();
+        var siege = data.siege();
+        clearWave(siege, team);
+        revive(data, player);
+        assertTrue(siege.openVote(team));
+        var solo = List.of(ally);
+        var voters = leftDuringBattle ? team : solo;
+        assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, voters, n -> fail()));
+        if (leftDuringBattle) assertTrue(siege.vote(1, DEFENDER, WaveRewards.Bonus.CORE, team, n -> fail()));
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), voters));
+        data = SiegeData.load(data.save(new CompoundTag(), null), null);
+        siege = data.siege();
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        assertTrue(siege.resume(ally.id(), siege.battleId(), solo));
+        var attacks = new ArrayList<CoreAttack>();
+        assertTrue(siege.deploy(group -> {
+            var id = new UUID(4, attacks.size() + 100);
+            attacks.add(new CoreAttack(id, 15, 64, 42, p -> true));
+            return id;
+        }));
+        for (int tick = 20; tick <= 10000 && !siege.view().orElseThrow().defeatPending(); tick += 20) {
+            siege.strikeCore(tick, attacks, solo);
+        }
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+        var after = SiegeData.load(data.save(new CompoundTag(), null), null);
+        assertEquals(13, login(after, player, 13));
+        assertEquals(20, login(after, fallen, 1));
+        assertEquals(20, login(after, before, 14));
+        assertEquals(8, login(after, before.copy(), 8));
     }
 
     @Test
@@ -440,16 +503,19 @@ class SiegeSaveTest {
         assertEquals(10, login(after, player.copy(), 10));
     }
 
+    private CompoundTag formatFive(String file) throws IOException {
+        try (var input = new DataInputStream(getClass().getResourceAsStream("format5/" + file))) {
+            return NbtIo.read(input);
+        }
+    }
+
     @Test
-    void defeatFromAnOlderFormatFiveWorldStillRestoresTheObserverAfterRebuilding() {
-        var player = new CompoundTag();
-        var data = defendingAlone(player);
-        lose(data.siege());
-        var old = data.save(new CompoundTag(), null);
-        var rebuilt = placed().save(new CompoundTag(), null);
-        for (var key : List.of("defeats", "returns", "returnDefeats", "battleId")) rebuilt.put(key, old.get(key));
+    void defeatFromAnOlderFormatFiveWorldStillRestoresTheObserverAfterRebuilding() throws IOException {
+        // Generated with 392160d. The player quit after dying, the ally lost and rebuilt.
+        var player = formatFive("player.nbt");
+        var rebuilt = formatFive("world.nbt");
+        assertEquals(5, rebuilt.getInt("format"));
         assertFalse(rebuilt.contains("lastDefeat"));
-        rebuilt.remove("observerOutcomes");
         var after = SiegeData.load(rebuilt, null);
         assertEquals(20, login(after, player, 1));
         assertEquals(12, login(after, player.copy(), 12));
