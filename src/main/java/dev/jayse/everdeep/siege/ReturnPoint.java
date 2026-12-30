@@ -4,6 +4,8 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
+    public record Surface(ReturnPoint point, boolean loading) {}
+
     public record Landing(boolean sturdyBelow, double height, boolean loaded, boolean occupied) {
         public static final Landing BLOCKED = new Landing(false, 0, true, false);
 

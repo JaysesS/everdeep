@@ -116,6 +116,10 @@ public final class Siege {
         this.history = history;
     }
 
+    public static boolean canSetSpawn(Dimension dimension) {
+        return dimension != Dimension.MINING;
+    }
+
     public Expeditions expeditions() {
         return expeditions;
     }

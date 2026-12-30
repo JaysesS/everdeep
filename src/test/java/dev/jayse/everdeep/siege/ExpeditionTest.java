@@ -21,7 +21,7 @@ class ExpeditionTest {
 
     private final class Miner implements Expeditions.Travel {
         final UUID id;
-        final Cell spawn;
+        ReturnPoint spawn;
         ReturnPoint position;
         final Map<String, String> carried = new HashMap<>(Map.of("head", "helmet", "bag", "coal"));
         Set<Cell> blocked = Set.of();
@@ -33,7 +33,7 @@ class ExpeditionTest {
 
         Miner(int number, Cell entry) {
             id = new UUID(1, number);
-            spawn = entry;
+            spawn = new ReturnPoint(OVERWORLD, entry);
             position = new ReturnPoint(OVERWORLD, entry);
         }
 
@@ -43,7 +43,9 @@ class ExpeditionTest {
             return exit;
         }
 
-        @Override public ReturnPoint surfaceExit(Cell entrance) { return backup; }
+        @Override public ReturnPoint.Surface surfaceExit(Cell entrance) {
+            return new ReturnPoint.Surface(backup, !loaded);
+        }
 
         @Override public ReturnPoint.Landing inspect(ReturnPoint point) {
             duringInspection.run();
@@ -61,6 +63,10 @@ class ExpeditionTest {
             return siege.useGate(id, position.dimension(), gate, this);
         }
 
+        void setSpawnHere() {
+            if (Siege.canSetSpawn(position.dimension())) spawn = position;
+        }
+
         String block(Cell pos) {
             assertEquals(MINING, position.dimension());
             return mine.get(pos);
@@ -71,6 +77,31 @@ class ExpeditionTest {
     void twoGatesReachOneMineAndReturnTheSamePlayersToTheirOwnEntrances() {
         var first = new Miner(1, firstGate);
         var second = new Miner(2, secondGate);
+        first.spawn = null;
+        second.spawn = null;
+        first.setSpawnHere();
+        second.setSpawnHere();
+        assertEquals(first.position, first.spawn);
+        assertEquals(second.position, second.spawn);
+        visitTogether(first, second, ore);
+        assertTrue(siege.view().isEmpty());
+        var target = new Siege.Target(new Cell(0, 70, 0), new Cell(0, 69, 0));
+        var site = new Siege.Site() {
+            @Override public boolean freeAndSupported(Cell part) { return true; }
+            @Override public boolean install(List<Cell> parts) { return true; }
+        };
+        var team = List.of(new Participant(first.id, OVERWORLD, true, false, n -> {}),
+                new Participant(second.id, OVERWORLD, true, false, n -> {}));
+        siege.placeCore(target, OVERWORLD, true, target, site, team);
+        var otherOre = new Cell(20, 16, -7);
+        mine.put(otherOre, "iron");
+        first.carried.remove("hand");
+        visitTogether(first, second, otherOre);
+        assertFalse(mine.containsKey(ore));
+        assertEquals(Siege.Stage.PREPARATION, siege.view().orElseThrow().stage());
+    }
+
+    private void visitTogether(Miner first, Miner second, Cell deposit) {
         assertEquals(Expeditions.Result.ENTERED, first.activate(firstGate));
         second.blocked = Set.of(first.position.feet());
         assertEquals(Expeditions.Result.ENTERED, second.activate(secondGate));
@@ -78,9 +109,11 @@ class ExpeditionTest {
         assertNotEquals(first.position, second.position);
         assertEquals("return_gate", first.block(exit));
         assertEquals("return_gate", second.block(exit));
-        assertEquals("iron", first.block(ore));
-        first.carried.put("hand", mine.remove(ore));
-        assertNull(second.block(ore));
+        first.setSpawnHere();
+        second.setSpawnHere();
+        assertEquals("iron", first.block(deposit));
+        first.carried.put("hand", mine.remove(deposit));
+        assertNull(second.block(deposit));
         assertEquals(Expeditions.Result.RETURNED, second.activate(exit));
         assertEquals(new ReturnPoint(OVERWORLD, secondGate), second.position);
         assertEquals(MINING, first.position.dimension());
@@ -88,8 +121,8 @@ class ExpeditionTest {
         assertEquals(new ReturnPoint(OVERWORLD, firstGate), first.position);
         assertEquals(Map.of("head", "helmet", "bag", "coal", "hand", "iron"), first.carried);
         assertEquals(Map.of("head", "helmet", "bag", "coal"), second.carried);
-        assertEquals(firstGate, first.spawn);
-        assertTrue(siege.view().isEmpty());
+        assertEquals(new ReturnPoint(OVERWORLD, firstGate), first.spawn);
+        assertEquals(new ReturnPoint(OVERWORLD, secondGate), second.spawn);
     }
 
     @Test
@@ -124,6 +157,12 @@ class ExpeditionTest {
         var miner = new Miner(1, firstGate);
         assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
         miner.buried = true;
+        miner.loaded = false;
+        assertEquals(Expeditions.Result.LOADING, miner.activate(exit));
+        assertEquals(MINING, miner.position.dimension());
+        assertEquals(firstGate, siege.expeditions().entrances().get(miner.id));
+        miner.loaded = true;
+        assertEquals(Expeditions.Result.BLOCKED, miner.activate(exit));
         miner.backup = new ReturnPoint(OVERWORLD, new Cell(-30, 110, 100));
         miner.blocked = Set.of(miner.backup.feet());
         assertEquals(Expeditions.Result.BLOCKED, miner.activate(exit));

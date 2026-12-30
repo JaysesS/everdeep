@@ -10,7 +10,7 @@ public final class Expeditions {
 
     public interface Travel {
         Cell preparePlatform();
-        ReturnPoint surfaceExit(Cell entrance);
+        ReturnPoint.Surface surfaceExit(Cell entrance);
         ReturnPoint.Landing inspect(ReturnPoint point);
         boolean move(ReturnPoint target);
     }
@@ -43,7 +43,11 @@ public final class Expeditions {
         var origin = entering ? exit : entrances.get(id);
         var destination = entering ? Siege.Dimension.MINING : Siege.Dimension.OVERWORLD;
         var target = ReturnPoint.near(destination, origin, p -> travel.inspect(p).possible());
-        if (target == null && !entering && open.getAsBoolean()) target = travel.surfaceExit(origin);
+        if (target == null && !entering && open.getAsBoolean()) {
+            var surface = travel.surfaceExit(origin);
+            if (surface.loading()) return Result.LOADING;
+            target = surface.point();
+        }
         if (!open.getAsBoolean()) return Result.CLOSED;
         if (target == null || target.dimension() != destination) return Result.BLOCKED;
         var landing = travel.inspect(target);

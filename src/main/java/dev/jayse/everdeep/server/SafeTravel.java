@@ -97,12 +97,12 @@ final class SafeTravel {
         return pos.atY(chunk.getHeight(type, pos.getX() & 15, pos.getZ() & 15) + 1);
     }
 
-    static ReturnPoint surface(ServerPlayer player, ServerLevel level, BlockPos spawn) {
+    static ReturnPoint.Surface surface(ServerPlayer player, ServerLevel level, BlockPos spawn) {
         for (var column : BlockPos.withinManhattan(spawn, 8, 0, 8)) {
             if (!level.getWorldBorder().isWithinBounds(column)) continue;
             var top = top(level, column, Heightmap.Types.MOTION_BLOCKING);
             var point = new ReturnPoint(Siege.Dimension.OVERWORLD, SiegeData.cell(top));
-            if (inspect(player, point).possible()) return point;
+            if (inspect(player, point).possible()) return new ReturnPoint.Surface(point, false);
         }
         // No usable ground near spawn. Only build in empty space above the surface.
         for (var column : BlockPos.withinManhattan(spawn, 12, 0, 12)) {
@@ -110,7 +110,7 @@ final class SafeTravel {
             var top = top(level, column, Heightmap.Types.WORLD_SURFACE);
             var floor = column.atY(Math.max(top.getY() + 2, spawn.getY()));
             if (level.isOutsideBuildHeight(floor.above(2))) continue;
-            if (!loaded(player, level, floor)) return null;
+            if (!loaded(player, level, floor)) return new ReturnPoint.Surface(null, true);
             var area = new AABB(floor).inflate(1, 0, 1).expandTowards(0, 2, 0);
             if (!level.getEntities(null, area).isEmpty()) continue;
             if (BlockPos.betweenClosedStream(floor.offset(-1, 0, -1), floor.offset(1, 2, 1))
@@ -118,8 +118,9 @@ final class SafeTravel {
             for (var block : BlockPos.betweenClosed(floor.offset(-1, 0, -1), floor.offset(1, 0, 1))) {
                 level.setBlock(block, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
-            return new ReturnPoint(Siege.Dimension.OVERWORLD, SiegeData.cell(floor.above()));
+            var point = new ReturnPoint(Siege.Dimension.OVERWORLD, SiegeData.cell(floor.above()));
+            return new ReturnPoint.Surface(point, false);
         }
-        return null;
+        return new ReturnPoint.Surface(null, false);
     }
 }

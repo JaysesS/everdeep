@@ -33,7 +33,7 @@ public final class MiningGate extends Block {
     }
 
     static void keepSpawn(PlayerSetSpawnEvent event) {
-        if (event.getSpawnLevel() == WORLD && event.getNewSpawn() != null) {
+        if (event.getNewSpawn() != null && !Siege.canSetSpawn(SiegePlayers.dimension(event.getSpawnLevel()))) {
             event.setCanceled(true);
             event.getEntity().displayClientMessage(Component.translatable("everdeep.gate.spawn"), true);
         }
@@ -112,7 +112,7 @@ public final class MiningGate extends Block {
         }
 
         @Override
-        public ReturnPoint surfaceExit(Cell entrance) {
+        public ReturnPoint.Surface surfaceExit(Cell entrance) {
             return SafeTravel.surface(player, player.server.overworld(), SiegeData.pos(entrance));
         }
 

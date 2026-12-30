@@ -16,7 +16,7 @@ final class DefeatReturn {
             var world = server.overworld();
             var spawn = world.getSharedSpawnPos();
             if (siege.returnAfterDefeat(id, personal(player), SiegeData.cell(spawn),
-                    point -> SafeTravel.inspect(player, point), () -> SafeTravel.surface(player, world, spawn),
+                    point -> SafeTravel.inspect(player, point), () -> SafeTravel.surface(player, world, spawn).point(),
                     point -> SafeTravel.move(player, point))) {
                 player.clearFire();
                 data.setDirty();

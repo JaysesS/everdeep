@@ -5,6 +5,7 @@ import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,10 +21,14 @@ public final class SiegePlayers {
     private static final ResourceLocation HEARTS = ResourceLocation.fromNamespaceAndPath("everdeep", "wave_hearts");
 
     public static Siege.Dimension dimension(Level level) {
-        if (level.dimension() == Level.OVERWORLD) return Siege.Dimension.OVERWORLD;
-        if (level.dimension() == Level.NETHER) return Siege.Dimension.NETHER;
-        if (level.dimension() == Level.END) return Siege.Dimension.END;
-        if (level.dimension() == MiningGate.WORLD) return Siege.Dimension.MINING;
+        return dimension(level.dimension());
+    }
+
+    static Siege.Dimension dimension(ResourceKey<Level> dimension) {
+        if (dimension == Level.OVERWORLD) return Siege.Dimension.OVERWORLD;
+        if (dimension == Level.NETHER) return Siege.Dimension.NETHER;
+        if (dimension == Level.END) return Siege.Dimension.END;
+        if (dimension == MiningGate.WORLD) return Siege.Dimension.MINING;
         return Siege.Dimension.OTHER;
     }
 
