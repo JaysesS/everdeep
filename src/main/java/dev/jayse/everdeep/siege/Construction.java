@@ -70,7 +70,7 @@ public final class Construction {
         Cell chestPartner(Cell part);
         void makeSingle(Cell partner);
         Cell extendedHead(Cell base);
-        void clearOwnSlots(Cell part);
+        void discardStorage(Cell part);
         void removeWithoutDrops(Cell part);
     }
 
@@ -88,14 +88,17 @@ public final class Construction {
             var head = world.extendedHead(part);
             demolishing = part;
             try {
-                world.clearOwnSlots(part);
+                world.discardStorage(part);
                 world.removeWithoutDrops(part);
                 replaced(part);
             } finally {
                 demolishing = null;
             }
             // Breaking a head first would cause its attached base to drop an item.
-            if (head != null && inside(center, head)) world.removeWithoutDrops(head);
+            if (head != null && inside(center, head)) {
+                world.discardStorage(head);
+                world.removeWithoutDrops(head);
+            }
         }
     }
 

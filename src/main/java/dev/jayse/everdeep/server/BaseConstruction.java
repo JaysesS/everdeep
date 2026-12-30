@@ -131,7 +131,7 @@ public final class BaseConstruction {
         }
     }
 
-    private record Demolition(ServerLevel level) implements Construction.Demolition {
+    record Demolition(Level level) implements Construction.Demolition {
         @Override
         public String block(Cell part) {
             var pos = SiegeData.pos(part);
@@ -170,12 +170,15 @@ public final class BaseConstruction {
         }
 
         @Override
-        public void clearOwnSlots(Cell part) {
+        public void discardStorage(Cell part) {
+            var pos = SiegeData.pos(part);
+            var entity = level.getBlockEntity(pos);
+            if (entity == null) return;
             // Clear ordinary menus' backing lists. Other block entities (e.g. jukeboxes)
             // are discarded whole: invoking their item removal can emit neighbor updates.
-            if (level.getBlockEntity(SiegeData.pos(part)) instanceof BaseContainerBlockEntity ownSlots) {
-                ownSlots.clearContent();
-            }
+            if (entity instanceof BaseContainerBlockEntity ownSlots) ownSlots.clearContent();
+            // Level.removeBlockEntity also notifies comparators, even with REMOVE_FLAGS.
+            level.getChunkAt(pos).removeBlockEntity(pos);
         }
 
         @Override
@@ -184,10 +187,8 @@ public final class BaseConstruction {
         }
     }
 
-    static void remove(ServerLevel level, BlockPos pos) {
+    static void remove(Level level, BlockPos pos) {
         var state = level.getBlockState(pos);
-        // Level.removeBlockEntity also notifies comparators, even with REMOVE_FLAGS.
-        if (state.hasBlockEntity()) level.getChunkAt(pos).removeBlockEntity(pos);
         level.setBlock(pos, state.getFluidState().createLegacyBlock(), REMOVE_FLAGS);
     }
 }
