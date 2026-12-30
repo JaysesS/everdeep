@@ -117,4 +117,16 @@ class CoreAttackTest {
         assertEquals(siege.view().orElseThrow(), right.getLast().view());
         assertEquals(left, right);
     }
+
+    @Test
+    void aVillagerOrGolemCannotShieldAnExposedPartByBeingTheVanillaTarget() {
+        var siege = battle(1000);
+        var diverted = new CoreAttack(zombie, team.getFirst().id(), 2.5, 65.5, 0.5, part -> true);
+        var distracted = new CoreAttack(zombie, ordinary, 2.5, 65.5, 0.5, part -> true);
+        assertTrue(siege.strikeCore(20, List.of(diverted), team).isEmpty());
+        assertEquals(1000, siege.view().orElseThrow().health());
+        assertEquals(Map.of(zombie, edge), siege.strikeCore(20, List.of(distracted), team));
+        assertEquals(siege.view().orElseThrow(), left.getLast().view());
+        assertEquals(left, right);
+    }
 }

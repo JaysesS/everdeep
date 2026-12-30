@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -90,7 +91,7 @@ public final class SiegeData extends SavedData {
 
     private static Map<UUID, Long> lastHits(Set<UUID> enemies, CompoundTag saved) {
         var hits = new HashMap<UUID, Long>();
-        for (var id : enemies) hits.put(id, saved.contains(id.toString()) ? saved.getLong(id.toString()) : -1L);
+        for (var id : enemies) hits.put(id, saved.contains(id.toString()) ? saved.getLong(id.toString()) : CoreAttack.NEVER_HIT);
         return hits;
     }
 
@@ -151,7 +152,7 @@ public final class SiegeData extends SavedData {
             tag.put("enemies", writeIds(view.enemies()));
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {
-                if (tick >= 0) hits.putLong(id.toString(), tick);
+                if (tick != CoreAttack.NEVER_HIT) hits.putLong(id.toString(), tick);
             });
             tag.put("hits", hits);
             writeRewards(tag, view.rewards());

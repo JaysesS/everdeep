@@ -4,10 +4,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-public record CoreAttack(UUID enemy, double eyeX, double eyeY, double eyeZ, Predicate<Cell> visible) {
+public record CoreAttack(UUID enemy, UUID target, double eyeX, double eyeY, double eyeZ, Predicate<Cell> visible) {
     public static final int INTERVAL = 20;
+    public static final long NEVER_HIT = -1L;
     static final int DAMAGE = 5;
     static final double REACH = 2;
+
+    public CoreAttack(UUID enemy, double eyeX, double eyeY, double eyeZ, Predicate<Cell> visible) {
+        this(enemy, null, eyeX, eyeY, eyeZ, visible);
+    }
 
     Optional<Cell> nearestPart(Cell center) {
         Cell nearest = null;

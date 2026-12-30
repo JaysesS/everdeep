@@ -38,6 +38,11 @@ public final class Siege {
             return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive);
         }
 
+        public boolean canAttackCore(UUID enemy, UUID target) {
+            return stage == Stage.BATTLE && health > 0 && enemies().contains(enemy)
+                    && (target == null || !defenders.contains(target));
+        }
+
         public double maxHealth() {
             return CORE_HEALTH + rewards.count(WaveRewards.Bonus.CORE) * (CORE_HEALTH / 10.0);
         }
@@ -145,7 +150,7 @@ public final class Siege {
                 if (deployed >= alreadyDeployed) {
                     if (enemies.size() >= 100) break outer;
                     UUID enemy = spawnOne.apply(group);
-                    if (enemy == null || enemies.putIfAbsent(enemy, -1L) != null) break outer;
+                    if (enemy == null || enemies.putIfAbsent(enemy, CoreAttack.NEVER_HIT) != null) break outer;
                 }
                 deployed++;
             }
@@ -161,8 +166,9 @@ public final class Siege {
         var last = new HashMap<>(current.lastCoreHits);
         double health = current.health;
         for (var attack : attacks) {
+            if (!current.canAttackCore(attack.enemy(), attack.target())) continue;
             var previous = last.get(attack.enemy());
-            if (previous == null || (previous >= 0 && tick - previous < CoreAttack.INTERVAL)) continue;
+            if (previous != CoreAttack.NEVER_HIT && tick - previous < CoreAttack.INTERVAL) continue;
             var part = attack.nearestPart(current.center);
             if (part.isEmpty()) continue;
             hits.put(attack.enemy(), part.get());

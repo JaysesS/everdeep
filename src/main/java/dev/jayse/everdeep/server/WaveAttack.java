@@ -114,9 +114,15 @@ final class WaveAttack {
         var area = new AABB(center).inflate(Siege.DEFENCE_RADIUS, level.getHeight(), Siege.DEFENCE_RADIUS);
         for (var mob : level.getEntitiesOfClass(Mob.class, area,
                 entity -> entity.getTags().contains(WAVE) && entity.getPersistentData().getInt(WAVE) == battle.wave().number())) {
-            if (mob.getTarget() != null || !mob.isAlive() || !battle.enemies().contains(mob.getUUID())) continue;
+            var target = mob.getTarget();
+            var activeTarget = target != null && target.isAlive() && !target.isSpectator() ? target.getUUID() : null;
+            if (!mob.isAlive() || !battle.canAttackCore(mob.getUUID(), activeTarget)) continue;
+            if (target != null) {
+                mob.setTarget(null);
+                mob.getNavigation().stop();
+            }
             var eye = mob.getEyePosition();
-            attacks.add(new CoreAttack(mob.getUUID(), eye.x, eye.y, eye.z, part -> {
+            attacks.add(new CoreAttack(mob.getUUID(), activeTarget, eye.x, eye.y, eye.z, part -> {
                 var pos = SiegeData.pos(part);
                 if (!(level.getBlockState(pos).getBlock() instanceof CoreBlock)) return false;
                 var hit = level.clip(new ClipContext(eye, Vec3.atCenterOf(pos), ClipContext.Block.COLLIDER,

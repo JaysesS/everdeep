@@ -100,13 +100,16 @@ class SiegeSaveTest {
     }
 
     @Test
-    void reloadingDuringAStrikeCannotDamageTheCoreTwice() {
+    void firstModelWaitsTwentyTicksForAnotherHitEvenAfterReloading() {
         var data = SiegeData.load(battle(2), null);
         data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), List.of());
-        var hits = List.of(new CoreAttack(ENEMY, 2.5, 1.5, 0.5, part -> true));
+        var hits = List.of(new CoreAttack(ENEMY, 0.5, 3.0, 0.5, part -> true));
         assertFalse(data.siege().strikeCore(40, hits, List.of()).isEmpty());
         var restored = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
         assertTrue(restored.strikeCore(40, hits, List.of()).isEmpty());
+        assertTrue(restored.strikeCore(59, hits, List.of()).isEmpty());
         assertEquals(data.siege().view().orElseThrow().health(), restored.view().orElseThrow().health());
+        assertFalse(restored.strikeCore(60, hits, List.of()).isEmpty());
+        assertEquals(940, restored.view().orElseThrow().health());
     }
 }
