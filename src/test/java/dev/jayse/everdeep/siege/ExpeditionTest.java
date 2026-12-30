@@ -69,11 +69,13 @@ class ExpeditionTest {
         }
 
         Participant online() {
-            return Participant.online(id, position.dimension(), true, false, false, this::returnToEntry, notices::add);
+            return Participant.online(id, position.dimension(), true, false, false, () -> {
+                if (siege.mustLeaveMine(position.dimension(), true)) returnToEntry();
+            }, notices::add);
         }
 
         boolean returnToEntry() {
-            return siege.leaveMine(id, new Cell(0, 64, 0), this::inspect, gate -> backup, this::move);
+            return siege.leaveMine(id, new Cell(0, 64, 0), this::inspect, this::surfaceExit, this::move);
         }
 
         void setSpawnHere() {
@@ -219,7 +221,10 @@ class ExpeditionTest {
         assertEquals(preparation.wave(), battle.wave());
         assertEquals(battle, second.notices.getLast().view());
         assertEquals(new ReturnPoint(OVERWORLD, firstGate), first.position);
-        assertEquals(new ReturnPoint(OVERWORLD, new Cell(79, 67, 5)), second.position);
+        assertEquals(OVERWORLD, second.position.dimension());
+        var feet = second.position.feet();
+        assertEquals(1, Math.abs(feet.x() - secondGate.x()) + Math.abs(feet.y() - secondGate.y())
+                + Math.abs(feet.z() - secondGate.z()));
         assertEquals(Map.of("head", "helmet", "bag", "coal", "hand", "iron"), first.carried);
         assertEquals(Map.of("head", "helmet", "bag", "coal"), second.carried);
         assertTrue(siege.expeditions().entrances().isEmpty());
@@ -250,6 +255,21 @@ class ExpeditionTest {
         assertEquals(new ReturnPoint(OVERWORLD, firstGate), miner.position);
         assertEquals(battle, miner.notices.getLast().view());
         assertFalse(siege.mustLeaveMine(miner.position.dimension(), true));
+    }
+
+    @Test
+    void aPauseDuringReturnCannotBeOverwrittenByTheStartAnnouncement() {
+        var miner = new Miner(1, firstGate);
+        var ally = new Miner(2, secondGate);
+        var guest = new Participant(ally.id, OVERWORLD, true, true, ally.notices::add);
+        startPreparation(List.of(miner.online(), guest));
+        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
+        var team = List.of(miner.online(), guest);
+        miner.duringInspection = () -> siege.disconnected(team.getFirst(), List.of(guest));
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        assertTrue(siege.paused());
+        assertTrue(ally.notices.getLast().paused());
+        assertEquals(MINING, miner.position.dimension());
     }
 
     @Test

@@ -171,12 +171,21 @@ public final class Siege {
     }
 
     public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
-                             Function<Cell, ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
+                             Function<Cell, ReturnPoint.Surface> surface, Predicate<ReturnPoint> teleport) {
         if (paused || pendingReturns.contains(id)) return false;
         var generation = expeditions;
         var phase = current == null ? null : current.stage;
         var gate = expeditions.entrances().getOrDefault(id, shared);
-        var target = ReturnPoint.choose(null, gate, p -> inspect.apply(p).possible(), () -> fallback.apply(gate));
+        var target = ReturnPoint.near(Dimension.OVERWORLD, gate, p -> inspect.apply(p).possible());
+        if (target == null && travelStillValid(id, generation, phase)) {
+            var backup = surface.apply(gate);
+            if (backup.loading()) return false;
+            target = backup.point();
+            if (target == null && !gate.equals(shared) && travelStillValid(id, generation, phase)) {
+                target = ReturnPoint.choose(null, shared, p -> inspect.apply(p).possible(),
+                        () -> surface.apply(shared).point());
+            }
+        }
         if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
                 || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
         generation.forgetEntrance(id);
@@ -503,7 +512,13 @@ public final class Siege {
         if (start) ready.clear();
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets);
-        if (start || notify) online.forEach(member -> member.send(current, start));
+        if (start || notify) {
+            var announced = current;
+            for (var member : online) {
+                if (paused || current != announced) break;
+                member.send(announced, start);
+            }
+        }
         return start;
     }
 

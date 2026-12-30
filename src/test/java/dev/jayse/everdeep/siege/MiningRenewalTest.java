@@ -13,9 +13,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class MiningRenewalTest {
     private final UUID one = new UUID(1, 1);
     private final UUID two = new UUID(2, 2);
+    private final List<Participant.Notice> left = new ArrayList<>();
+    private final List<Participant.Notice> right = new ArrayList<>();
     private final List<Participant> players = List.of(
-            new Participant(one, Siege.Dimension.OVERWORLD, true, false, n -> {}),
-            new Participant(two, Siege.Dimension.OVERWORLD, true, false, n -> {}));
+            new Participant(one, Siege.Dimension.OVERWORLD, true, false, left::add),
+            new Participant(two, Siege.Dimension.OVERWORLD, true, false, right::add));
     private final Cell entrance = new Cell(125, 70, -40);
     private final Cell exit = new Cell(0, 90, 0);
     private final Cell core = new Cell(0, 68, -40);
@@ -135,15 +137,27 @@ class MiningRenewalTest {
     }
 
     @Test
+    void whenTheBorderRetiresTheGateTheMinerCanStillLeaveAndTheNextMineCanOpen() {
+        win();
+        var spawn = new Cell(0, 68, 0);
+        var landings = new ArrayList<ReturnPoint>();
+        assertTrue(siege.leaveMine(one, spawn, p -> Math.abs(p.feet().x()) <= 16
+                        ? new ReturnPoint.Landing(true, 0, true, false) : ReturnPoint.Landing.BLOCKED,
+                gate -> new ReturnPoint.Surface(null, false), landings::add));
+        assertEquals(List.of(new ReturnPoint(Siege.Dimension.OVERWORLD, spawn)), landings);
+        assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
+    }
+
+    @Test
     void closingMineSendsEachMinerToTheirOwnGateOnlyAfterLoading() {
         win();
         var destinations = new HashMap<UUID, ReturnPoint>();
         assertFalse(siege.leaveMine(one, core, p -> new ReturnPoint.Landing(true, 0, false, false),
-                gate -> null, p -> fail("destination still loading")));
+                gate -> fail(), p -> fail("destination still loading")));
         for (var player : players) {
             var id = player.id();
             assertTrue(siege.leaveMine(id, core, p -> new ReturnPoint.Landing(true, 0, true, false),
-                    gate -> null, p -> destinations.put(id, p) == null));
+                    gate -> fail(), p -> destinations.put(id, p) == null));
         }
         assertEquals(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance), destinations.get(one));
         assertEquals(new ReturnPoint(Siege.Dimension.OVERWORLD, core), destinations.get(two));
@@ -163,11 +177,16 @@ class MiningRenewalTest {
         assertFalse(siege.ready(two, siege.battleId(), true, players));
         assertFalse(siege.advance(preparing.ticksLeft(), players));
         assertEquals(preparing, siege.view().orElseThrow());
+        assertEquals(preparing, left.getLast().view());
+        assertEquals(left.getLast(), right.getLast());
         assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
         checkBothEntrances(1);
         assertFalse(siege.advance(1, players));
         assertEquals(preparing.ticksLeft() - 1, siege.view().orElseThrow().ticksLeft());
-        assertTrue(siege.advance(preparing.ticksLeft() - 1, players));
+        assertFalse(siege.advance(19, players));
+        assertEquals(preparing.ticksLeft() - 20, left.getLast().view().ticksLeft());
+        assertEquals(left.getLast(), right.getLast());
+        assertTrue(siege.advance(preparing.ticksLeft() - 20, players));
     }
 
     @Test

@@ -56,6 +56,7 @@ public final class SiegePause {
         if (!player.server.isSameThread() || player.server.overworld() == null) return false;
         var data = SiegeData.get(player.server);
         return data.readable() && (data.siege().paused()
+                || player.isAlive() && MiningWorlds.awaitingReturn(player)
                 || data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), player.isAlive())
                 || data.siege().view().map(view -> view.watchOnly(player.getUUID())).orElse(false));
     }
@@ -113,7 +114,7 @@ public final class SiegePause {
         var source = command.getContext().getSource();
         if (source.getEntity() instanceof ServerPlayer player && restricted(player) && !isResume(command)) {
             event.setCanceled(true);
-            var reason = player.level().dimension() == MiningGate.WORLD
+            var reason = MiningWorlds.awaitingReturn(player) || player.level().dimension() == MiningGate.WORLD
                     ? "everdeep.gate.loading" : "everdeep.admission.waiting";
             source.sendFailure(Component.translatable(active(player.server) ? "everdeep.pause.locked" : reason));
         }

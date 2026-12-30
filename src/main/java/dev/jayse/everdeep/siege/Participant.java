@@ -6,13 +6,13 @@ import java.util.function.Consumer;
 public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boolean spectator,
                           Consumer<Notice> receive) {
     public static Participant online(UUID id, Siege.Dimension dimension, boolean entityAlive,
-                                     boolean endCredits, boolean spectator, Runnable returnToEntry, Consumer<Notice> receive) {
+                                     boolean endCredits, boolean spectator, Runnable returnIfNeeded, Consumer<Notice> receive) {
         return new Participant(id, dimension, entityAlive || endCredits, spectator, notice -> {
-            if (entityAlive && dimension == Siege.Dimension.MINING && notice.announcement()
-                    && !notice.paused() && notice.view().stage() == Siege.Stage.BATTLE) {
-                returnToEntry.run();
-            }
             receive.accept(notice);
+            // A miner may have reconnected at the overworld spawn while the battle was paused.
+            if (entityAlive && notice.announcement() && !notice.paused() && notice.view().stage() == Siege.Stage.BATTLE) {
+                returnIfNeeded.run();
+            }
         });
     }
 

@@ -75,6 +75,41 @@ class MiningRecoveryTest {
     }
 
     @Test
+    void resumeImmediatelyReturnsAMinerRedirectedToOverworldSpawnDuringThePause() {
+        var data = new SiegeData();
+        var target = new Siege.Target(new Cell(15, 63, 42), new Cell(15, 62, 42));
+        var miner = new Participant(one, Siege.Dimension.MINING, true, false, left::add);
+        var team = List.of(miner);
+        data.siege().placeCore(target, Siege.Dimension.OVERWORLD, true, target, new Siege.Site() {
+            public boolean freeAndSupported(Cell part) { return true; }
+            public boolean install(List<Cell> parts) { return true; }
+        }, team);
+        data.siege().restoreExpeditions(new Expeditions(gate, Map.of(one, entrance)));
+        assertTrue(data.siege().advance(data.siege().view().orElseThrow().ticksLeft(), team));
+        assertTrue(data.siege().disconnected(miner, List.of()));
+        var restored = restart(data);
+        var saved = new CompoundTag();
+        MiningWorlds.entered(saved, 0, entrance);
+        var tag = new CompoundTag();
+        tag.putString("Dimension", "everdeep:mining");
+        tag.put("Inventory", inventory("iron_pickaxe", 1));
+        var redirected = MiningWorlds.login(tag, restored, one, saved);
+        assertEquals("minecraft:overworld", redirected.getString("Dimension"));
+        assertTrue(MiningWorlds.awaitingReturn(saved));
+        var landings = new ArrayList<ReturnPoint>();
+        var returned = Participant.online(one, Siege.Dimension.OVERWORLD, true, false, false,
+                () -> restored.siege().leaveMine(one, gate,
+                        point -> new ReturnPoint.Landing(true, 0, true, false), pos -> fail(), landings::add), left::add);
+        restored.onJoin(returned);
+        assertTrue(left.getLast().paused());
+        assertTrue(landings.isEmpty());
+        assertTrue(restored.siege().resume(one, data.siege().battleId(), List.of(returned)));
+        assertEquals(List.of(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance)), landings);
+        assertEquals(inventory("iron_pickaxe", 1), redirected.get("Inventory"));
+        assertTrue(restored.siege().expeditions().entrances().isEmpty());
+    }
+
+    @Test
     void interruptedVictoryReopensTheSameFolderOnlyAfterThePlatformIsReady() {
         var data = restart(outcome(false));
         var siege = data.siege();

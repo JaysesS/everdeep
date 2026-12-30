@@ -95,17 +95,21 @@ public final class MiningWorlds {
     }
 
     static boolean awaitingReturn(ServerPlayer player) {
-        return player.getPersistentData().getBoolean(RETURN);
+        return awaitingReturn(player.getPersistentData());
+    }
+
+    static boolean awaitingReturn(CompoundTag saved) {
+        return saved.getBoolean(RETURN);
     }
 
     static void returnIfNeeded(ServerPlayer player, SiegeData data) {
         if (player.isRemoved() || !player.isAlive() || player.wonGame) return;
-        if (!awaitingReturn(player) && !data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), player.isAlive())) return;
+        if (!awaitingReturn(player)
+                && !data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), player.isAlive())) return;
         var world = player.server.overworld();
-        var gateOrigin = returnOrigin(player.getPersistentData(), SiegeData.cell(world.getSharedSpawnPos()));
-        if (data.siege().leaveMine(player.getUUID(), gateOrigin,
+        if (data.siege().leaveMine(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()),
                 point -> SafeTravel.inspect(player, point),
-                gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)).point(),
+                gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)),
                 point -> SafeTravel.move(player, point))) {
             returned(player);
             data.setDirty();
