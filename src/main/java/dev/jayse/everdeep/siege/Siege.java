@@ -68,11 +68,14 @@ public final class Siege {
     public enum ObserverLoss { NONE, DISCARD, RESPAWN }
     public enum ObserverMode { INACTIVE, WATCH, REPLAY }
 
-    public record ObserverOutcome(int defeat, boolean fallen, Revival lastReturn, int sequence, long battle) {
+    public record ObserverOutcome(int defeat, boolean fallen, Revival lastReturn, int sequence, long battle,
+                                  int lossesBeforeDeath) {
         ObserverLoss apply(Observation player) {
             if (fallen) return ObserverLoss.RESPAWN;
             if (lastReturn.equals(Revival.NONE)) return ObserverLoss.DISCARD;
-            if (lastReturn.battle <= player.receipt.battle && player.receipt.battle < battle) {
+            // A receipt predating a new death cannot close its return, even in a replay of the same battle.
+            if (player.receipt.settled > lossesBeforeDeath
+                    && lastReturn.battle <= player.receipt.battle && player.receipt.battle < battle) {
                 return ObserverLoss.DISCARD;
             }
             return player.returned(defeat - 1, lastReturn) ? ObserverLoss.DISCARD : ObserverLoss.RESPAWN;
@@ -308,7 +311,8 @@ public final class Siege {
         for (var id : affected) {
             var lastReturn = loss.revivals.getOrDefault(id, completedRevivals.getOrDefault(id, Revival.NONE));
             int sequence = Math.max(defeat, lossSequence(id) + 1);
-            observerOutcomes.put(id, new ObserverOutcome(defeat, loss.fallen.contains(id), lastReturn, sequence, lostBattle));
+            observerOutcomes.put(id, new ObserverOutcome(defeat, loss.fallen.contains(id), lastReturn,
+                    sequence, lostBattle, lossesBeforeDeath.getOrDefault(id, 0)));
         }
         lossesBeforeDeath.clear();
     }
@@ -329,6 +333,14 @@ public final class Siege {
     public long settledBattle(UUID id) {
         var outcome = observerOutcomes.get(id);
         return outcome == null ? NO_BATTLE : outcome.battle;
+    }
+
+    public long legacyLossBattle(UUID id, Observation player) {
+        // A pre-upgrade player save can be ahead of the world by the outcome of this battle.
+        if (current == null || player.receipt.settled <= lossSequence(id)) return NO_BATTLE;
+        if (current.stage == Stage.BATTLE && current.defenders.contains(id)) return battleId;
+        if (current.stage == Stage.PREPARATION && current.wave.number() == 1) return battleId;
+        return Math.max(FIRST_BATTLE, battleId - 1);
     }
 
     public void beginObservation(UUID id, Observation player) {
@@ -394,7 +406,9 @@ public final class Siege {
         if (missedFall && !event.includesDeath(player.event)) event = player.event;
         long lostBattle = sameDefeat ? known.battle : NO_BATTLE;
         boolean fell = sameDefeat && known.fallen || missedFall && player.event.battle == lostBattle;
-        var recovered = new ObserverOutcome(defeat, fell, event, sequence, lostBattle);
+        int prior = sameDefeat ? known.lossesBeforeDeath : 0;
+        if (missedFall) prior = Math.max(prior, receipt.settled);
+        var recovered = new ObserverOutcome(defeat, fell, event, sequence, lostBattle, prior);
         if (recovered.equals(known)) return false;
         observerOutcomes.put(id, recovered);
         if (sameDefeat) returnDefeats.replace(id, known.sequence, sequence);

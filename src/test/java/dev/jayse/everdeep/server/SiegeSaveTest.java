@@ -656,7 +656,29 @@ class SiegeSaveTest {
     }
 
     @Test
-    void defeatPendingOnlyOnThePlayerSurvivesRestartBeforeTheWorldRecordedTheLoss() {
+    void defeatAfterASecondFallOverridesTheTransferBeforeThatFall() {
+        var data = placed();
+        var player = new CompoundTag();
+        var before = beforeLoss(data);
+        loseAndReturn(data, player, false);
+        var replay = resume(before, team);
+        assertEquals(20, login(replay, player, 20));
+        returnAfterLoss(replay, player);
+        var living = player.copy();
+        fall(replay, player);
+        assertFalse(replay.siege().disconnected(defender, List.of(ally)));
+        var after = missVictoryThenDefeat(resume(replay.save(new CompoundTag(), null), List.of(ally)));
+        MiningWorlds.login(new CompoundTag(), after, DEFENDER, living);
+        assertEquals(20, login(after, living, 17));
+        assertTrue(after.siege().awaitingSafeReturn(DEFENDER));
+        returnAfterLoss(after, living);
+        assertEquals(12, login(after, living.copy(), 12));
+        assertFalse(after.siege().awaitingSafeReturn(DEFENDER));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"current", "3b52c61", "05f1de7"})
+    void defeatPendingOnlyOnThePlayerSurvivesRestartBeforeTheWorldRecordedTheLoss(String version) {
         var data = placed();
         var player = new CompoundTag();
         var before = beforeLoss(data);
@@ -664,6 +686,12 @@ class SiegeSaveTest {
         var watching = data.save(new CompoundTag(), null);
         lose(data.siege());
         assertEquals(20, login(data, player, 1));
+        if (!version.equals("current")) {
+            // Both earlier format 5 writers saved the loss without its battle number.
+            var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+            saved.remove("everdeep_settled_loss_battle");
+            if (version.equals("3b52c61")) saved.putInt("everdeep_pending_after_defeat", 1);
+        }
         for (var world : List.of(watching, before)) {
             var replay = resume(world, List.of(ally));
             var saved = player.copy();
@@ -695,6 +723,33 @@ class SiegeSaveTest {
             assertEquals(12, login(later, saved.copy(), 12));
             assertFalse(later.siege().awaitingSafeReturn(DEFENDER));
         }
+    }
+
+    @Test
+    void defeatAfterUpgradingDuringPreparationStillRequiresTheNextTransfer() {
+        var data = placed();
+        var player = new CompoundTag();
+        beforeLoss(data);
+        fall(data, player);
+        var watching = data.save(new CompoundTag(), null);
+        lose(data.siege());
+        assertEquals(20, login(data, player, 1));
+        player.getCompound(Player.PERSISTED_NBT_TAG).remove("everdeep_settled_loss_battle");
+
+        var solo = List.of(ally);
+        var replay = resume(watching, solo);
+        var siege = replay.siege();
+        clearWave(siege, solo);
+        assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, solo, n -> fail()));
+        assertEquals(Siege.Stage.PREPARATION, siege.view().orElseThrow().stage());
+        assertEquals(20, login(replay, player, 20));
+        returnAfterLoss(replay, player);
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        loseCore(siege);
+        var after = SiegeData.load(replay.save(new CompoundTag(), null), null);
+        assertEquals(16, login(after, player, 16));
+        assertTrue(after.siege().awaitingSafeReturn(DEFENDER));
     }
 
     @Test

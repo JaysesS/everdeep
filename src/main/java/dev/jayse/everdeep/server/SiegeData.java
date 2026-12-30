@@ -167,14 +167,14 @@ public final class SiegeData extends SavedData {
         if (tag.contains("fallenAtDefeat")) {
             var fallen = readIds(tag, "fallenAtDefeat");
             returns.forEach((id, defeat) -> outcomes.put(id,
-                    new Siege.ObserverOutcome(defeat, fallen.contains(id), Siege.Revival.NONE, defeat, Siege.NO_BATTLE)));
+                    new Siege.ObserverOutcome(defeat, fallen.contains(id), Siege.Revival.NONE, defeat, Siege.NO_BATTLE, 0)));
         }
         for (var item : tag.getList("observerOutcomes", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             int defeat = entry.getInt("defeat");
             outcomes.put(entry.getUUID("player"), new Siege.ObserverOutcome(defeat,
                     entry.getBoolean("fallen"), readRevival(entry), Math.max(defeat, entry.getInt("lossSequence")),
-                    entry.getLong("lossBattle")));
+                    entry.getLong("lossBattle"), entry.getInt("lossesBeforeDeath")));
         }
         return outcomes;
     }
@@ -311,6 +311,10 @@ public final class SiegeData extends SavedData {
 
     void reconcileReturn(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (saved.getLong(LOSS_BATTLE) == Siege.NO_BATTLE && settledDefeat(saved) > 0) {
+            long battle = siege.legacyLossBattle(id, observation(saved));
+            if (battle != Siege.NO_BATTLE) saved.putLong(LOSS_BATTLE, battle);
+        }
         if (siege.reconcileReturn(id, observation(saved))) setDirty();
     }
 
@@ -471,6 +475,7 @@ public final class SiegeData extends SavedData {
             entry.putInt("defeat", outcome.defeat());
             entry.putInt("lossSequence", outcome.sequence());
             entry.putLong("lossBattle", outcome.battle());
+            entry.putInt("lossesBeforeDeath", outcome.lossesBeforeDeath());
             entry.putBoolean("fallen", outcome.fallen());
             outcomes.add(entry);
         });
