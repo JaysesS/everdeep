@@ -11,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent;
@@ -37,7 +38,8 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onRespawn);
         NeoForge.EVENT_BUS.addListener(CoreRepairs::logout);
         NeoForge.EVENT_BUS.addListener(CoreStorage::logout);
-        NeoForge.EVENT_BUS.addListener(true, SiegePlayers::onDeath);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SiegePlayers::onDeath);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SiegePlayers::onPickup);
         NeoForge.EVENT_BUS.addListener(WaveAttack::trackAttack);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);
         NeoForge.EVENT_BUS.addListener(true, WaveAttack::onDeath);
@@ -59,6 +61,7 @@ public final class SiegeServer {
         }
         if (!server.tickRateManager().runsNormally()) return;
         DefeatReturn.pending(server, data);
+        ObserverReturn.pending(server, data);
         MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);
         advance(server, data);
@@ -114,6 +117,7 @@ public final class SiegeServer {
         data.battleEntities.removeExpired(data.siege());
         // Include the single-player host in level.dat and the outcome before the first return.
         level.getServer().saveEverything(true, true, false);
+        if (outcome == Siege.Outcome.VICTORY) ObserverReturn.pending(level.getServer(), data);
         if (outcome == Siege.Outcome.DEFEAT) DefeatReturn.pending(level.getServer(), data);
         if (outcome == Siege.Outcome.DEFEAT && data.areaLoaded) {
             updateApproaches(level, view, false);

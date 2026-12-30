@@ -29,18 +29,24 @@ public final class Siege {
 
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
 
-    public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT }
-    public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED }
+    public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
+    public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
     public record History(int defeats, int bestClearedWave) {}
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
                        Set<UUID> defenders, Set<UUID> fallen, int deployed,
-                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets) {
+                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets, Map<UUID, Long> revivals) {
+        public View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders,
+                    Set<UUID> fallen, int deployed, Map<UUID, Long> hits, WaveRewards rewards, BaseAssets assets) {
+            this(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, hits, rewards, assets, Map.of());
+        }
+
         public View {
             defenders = Set.copyOf(defenders);
             fallen = Set.copyOf(fallen);
             lastCoreHits = Map.copyOf(lastCoreHits);
+            revivals = Map.copyOf(revivals);
         }
 
         public boolean defeatPending() {
@@ -48,17 +54,19 @@ public final class Siege {
         }
 
         public Admission admission(UUID id) {
+            if (revivals.containsKey(id)) return Admission.RETURNING;
             return switch (stage) {
                 case PREPARATION -> Admission.PREPARING;
                 case BATTLE -> !defenders.contains(id) ? Admission.WAITING
                         : fallen.contains(id) ? Admission.OBSERVER : Admission.DEFENDER;
+                case RETURNING -> defenders.contains(id) ? Admission.VICTOR : Admission.WAITING;
                 case REWARD -> defenders.contains(id) ? Admission.VOTER : Admission.WAITING;
                 case DEFEAT -> Admission.DEFEATED;
             };
         }
 
         public boolean watchOnly(UUID id) {
-            return stage == Stage.BATTLE && admission(id) == Admission.WAITING;
+            return revivals.containsKey(id) || stage == Stage.BATTLE && !livingDefender(id);
         }
 
         public boolean livingDefender(UUID id) {
@@ -66,7 +74,12 @@ public final class Siege {
         }
 
         private View combat(double health, Set<UUID> fallen, int deployed, Map<UUID, Long> hits) {
-            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits, rewards, assets);
+            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits, rewards, assets, revivals);
+        }
+
+        private View withRevivals(Map<UUID, Long> pending) {
+            return new View(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
+                    rewards, assets, pending);
         }
 
         public Set<UUID> enemies() {
@@ -75,7 +88,8 @@ public final class Siege {
 
         public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
                                                         double equippedExtra, boolean entityAlive) {
-            if (stage != Stage.PREPARATION && stage != Stage.DEFEAT && !defenders.contains(id)) return Optional.empty();
+            if (stage != Stage.PREPARATION && stage != Stage.DEFEAT && !defenders.contains(id)
+                    && !revivals.containsKey(id)) return Optional.empty();
             return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive);
         }
 
@@ -120,6 +134,7 @@ public final class Siege {
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
+    private final Set<UUID> reviving = new HashSet<>();
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
@@ -218,7 +233,7 @@ public final class Siege {
 
     private boolean travelStillValid(UUID id, Expeditions generation, Stage phase) {
         return !paused && !pendingReturns.contains(id) && generation == expeditions
-                && (current == null || !current.fallen.contains(id))
+                && (current == null || !current.fallen.contains(id) && !current.revivals.containsKey(id))
                 && phase == (current == null ? null : current.stage);
     }
 
@@ -346,7 +361,7 @@ public final class Siege {
 
     private void updateCore(double health, BaseAssets assets, List<Participant> online) {
         current = new View(current.center, health, current.wave, current.ticksLeft, current.stage, current.defenders,
-                current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets);
+                current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets, current.revivals);
         online.forEach(member -> member.send(current, false));
     }
 
@@ -424,11 +439,11 @@ public final class Siege {
     }
 
     private boolean participant(Participant member) {
-        if (member.spectator()) return false;
+        if (member.spectator() && !current.revivals.containsKey(member.id())) return false;
         return switch (current.stage) {
             case PREPARATION -> true;
             case BATTLE -> member.alive() && current.livingDefender(member.id());
-            case REWARD -> current.defenders.contains(member.id());
+            case RETURNING, REWARD -> current.defenders.contains(member.id());
             case DEFEAT -> false;
         };
     }
@@ -518,8 +533,8 @@ public final class Siege {
         return true;
     }
 
-    private static Set<UUID> livingPlayers(List<Participant> online) {
-        return online.stream().filter(player -> player.alive() && !player.spectator())
+    private Set<UUID> livingPlayers(List<Participant> online) {
+        return online.stream().filter(player -> player.alive() && !player.spectator() && !current.watchOnly(player.id()))
                 .map(Participant::id).collect(Collectors.toSet());
     }
 
@@ -540,7 +555,8 @@ public final class Siege {
         boolean start = !living.isEmpty() && (remaining == 0 || ready.containsAll(living));
         if (start) ready.clear();
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
-                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets);
+                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(),
+                current.rewards, current.assets, current.revivals);
         if (start || notify) notifyPlayers(online, start);
         return start;
     }
@@ -624,10 +640,14 @@ public final class Siege {
     public boolean defenderDied(UUID id) {
         ready.remove(id);
         if (paused || current == null || current.stage != Stage.BATTLE || !current.livingDefender(id)) return false;
+        markFallen(id);
+        return true;
+    }
+
+    private void markFallen(UUID id) {
         var fallen = new HashSet<>(current.fallen);
         fallen.add(id);
         current = current.combat(current.health, fallen, current.deployed, current.lastCoreHits);
-        return true;
     }
 
     public Outcome finishBattle(List<Participant> online) {
@@ -659,11 +679,59 @@ public final class Siege {
                 && current.livingDefender(member.id()))) return Outcome.UNDECIDED;
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
+        var revivals = new HashMap<>(current.revivals);
+        current.fallen.forEach(id -> revivals.put(id, battleId));
         expeditions.closeAfter(battleId++);
-        current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
-                Set.of(), current.deployed, Map.of(), current.rewards, current.assets);
-        online.forEach(member -> member.send(current, true));
+        current = new View(current.center, current.health, current.wave, 0, Stage.RETURNING, current.defenders,
+                Set.of(), current.deployed, Map.of(), current.rewards, current.assets, revivals);
+        if (!openVote(online)) online.forEach(member -> member.send(current, true));
         return Outcome.VICTORY;
+    }
+
+    public boolean reconcileRevival(UUID id, long fell, int defeats, long revived) {
+        if (current == null || current.defeatPending()) return false;
+        if (current.stage == Stage.BATTLE && current.livingDefender(id)
+                && fell == battleId && defeats == history.defeats) {
+            markFallen(id);
+            if (current.defeatPending()) paused = false;
+            return true;
+        }
+        var pending = new HashMap<>(current.revivals);
+        if (fell > revived && fell < battleId && defeats == history.defeats) pending.merge(id, fell, Math::max);
+        if (pending.getOrDefault(id, NO_BATTLE) <= revived) pending.remove(id);
+        if (pending.equals(current.revivals)) return false;
+        current = current.withRevivals(pending);
+        return true;
+    }
+
+    public boolean revive(UUID id, Function<ReturnPoint, ReturnPoint.Landing> inspect,
+                          Supplier<ReturnPoint> surface, Predicate<ReturnPoint> teleport) {
+        if (paused || current == null || !current.revivals.containsKey(id) || current.defeatPending()
+                || !reviving.add(id)) return false;
+        try {
+            var before = current;
+            var point = ReturnPoint.near(Dimension.OVERWORLD, before.center, 16, p -> inspect.apply(p).possible());
+            if (point == null && !paused && current == before) point = surface.get();
+            if (point == null || point.dimension() != Dimension.OVERWORLD || !inspect.apply(point).ready()
+                    || paused || current != before || !teleport.test(point)) return false;
+            if (current == null || !before.revivals.get(id).equals(current.revivals.get(id))) return false;
+            var remaining = new HashMap<>(current.revivals);
+            remaining.remove(id);
+            current = current.withRevivals(remaining);
+            expeditions.forgetEntrance(id);
+            return true;
+        } finally {
+            reviving.remove(id);
+        }
+    }
+
+    public boolean openVote(List<Participant> online) {
+        if (paused || current == null || current.stage != Stage.RETURNING
+                || online.stream().anyMatch(member -> current.revivals.containsKey(member.id()))) return false;
+        current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
+                Set.of(), current.deployed, Map.of(), current.rewards, current.assets, current.revivals);
+        online.forEach(member -> member.send(current, true));
+        return true;
     }
 
     public boolean vote(int wave, UUID player, WaveRewards.Bonus bonus, List<Participant> online,
@@ -685,7 +753,7 @@ public final class Siege {
         var eligible = online.stream().map(Participant::id).filter(current.defenders::contains).collect(Collectors.toSet());
         if (remaining > 0 && (eligible.isEmpty() || !rewards.votes().keySet().containsAll(eligible))) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
-                    current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets);
+                    current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets, current.revivals);
             if (remaining % 20 == 0) online.forEach(member -> member.send(current, false));
             return;
         }
@@ -694,7 +762,7 @@ public final class Siege {
         int participants = (int) online.stream().filter(member -> !member.spectator()).count();
         var next = Wave.announce(current.wave.number() + 1, participants, current.center);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
-                Set.of(), Set.of(), 0, Map.of(), result, current.assets);
+                Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
         online.forEach(member -> member.send(current, true));
     }
 }

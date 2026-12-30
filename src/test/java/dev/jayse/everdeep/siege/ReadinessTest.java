@@ -180,6 +180,8 @@ class ReadinessTest {
         assertTrue(siege.defenderDied(miner));
         assertTrue(siege.enemyDied(enemy, online));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
+        assertTrue(siege.revive(miner, p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.openVote(online));
         siege.advanceVote(siege.view().orElseThrow().ticksLeft(), online, bound -> 0);
         assertTrue(siege.renewMine(Set.of(), List.of(), generation ->
                 new MiningPortals.Platform(new Cell(0, 90, 0), MiningPortalsTest.READY)));

@@ -72,6 +72,8 @@ class AdmissionTest {
         assertTrue(siege.deploy(group -> enemy));
         assertTrue(siege.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        assertTrue(siege.revive(two.id(), p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.openVote(team));
         assertEquals(VOTER, left.getLast().view().admission(one.id()));
         assertEquals(WAITING, guest.getLast().view().admission(late.id()));
         assertFalse(siege.vote(4, late.id(), WaveRewards.Bonus.CORE, team, n -> fail()));

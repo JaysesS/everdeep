@@ -60,6 +60,13 @@ public final class SiegePause {
                 || data.siege().view().map(view -> view.watchOnly(player.getUUID())).orElse(false));
     }
 
+    public static boolean movementLocked(ServerPlayer player) {
+        if (!restricted(player)) return false;
+        var siege = SiegeData.get(player.server).siege();
+        return siege.paused() || !player.isSpectator() || siege.view()
+                .filter(view -> view.admission(player.getUUID()) == Siege.Admission.OBSERVER).isEmpty();
+    }
+
     static void beforeTick(ServerTickEvent.Pre event) {
         var server = event.getServer();
         var data = SiegeData.get(server);

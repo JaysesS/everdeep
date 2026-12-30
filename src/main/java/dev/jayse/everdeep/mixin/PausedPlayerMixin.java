@@ -39,7 +39,7 @@ abstract class PausedPlayerMixin {
 
     @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)
     private void everdeep$stay(ServerboundMovePlayerPacket move, CallbackInfo callback) {
-        if (!SiegePause.restricted(player)) return;
+        if (!SiegePause.movementLocked(player)) return;
         callback.cancel();
         if (awaitingPositionFromClient != null) return;
         var pos = player.position();
@@ -108,8 +108,13 @@ abstract class PausedPlayerMixin {
         callback.cancel();
     }
 
+    @Inject(method = "handleTeleportToEntityPacket", at = @At("HEAD"), cancellable = true)
+    private void everdeep$watch(CallbackInfo callback) {
+        if (SiegePause.movementLocked(player)) callback.cancel();
+    }
+
     @Inject(method = {"handlePlayerInput", "handlePaddleBoat", "handlePlayerAbilities", "handlePlayerCommand",
-            "handleTeleportToEntityPacket", "handleSetCommandBlock", "handleSetCommandMinecart",
+            "handleSetCommandBlock", "handleSetCommandMinecart",
             "handleSetStructureBlock", "handleSetJigsawBlock", "handleJigsawGenerate", "updateSignText",
             "handleChangeDifficulty", "handleLockDifficulty"}, at = @At("HEAD"), cancellable = true)
     private void everdeep$noWorldChanges(CallbackInfo callback) {

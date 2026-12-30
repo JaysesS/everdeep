@@ -81,7 +81,7 @@
 ### 04 · [Гибель защитников и полное поражение](../defeat/spec.md)
 
 - [x] [04.01 · Возродиться во время подготовки](../defeat/issues/01-ordinary-death.md) · [№26](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
-- [ ] [04.02 · Вернуть наблюдателя до выбора награды](../defeat/issues/02-observer.md) · [№13](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
+- [x] [04.02 · Вернуть наблюдателя до выбора награды](../defeat/issues/02-observer.md) · [№13](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
 - [x] [04.03 · Завершить осаду при гибели команды или ядра](../defeat/issues/03-last-defender.md) · [№17](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md), [02.03](../core/issues/03-hits.md)
 - [ ] [04.04 · Сохранить бой для отключившегося союзника](../defeat/issues/04-offline-ally.md) · [№13, 17](../defeat/spec.md#testing-decisions) · после [04.02](../defeat/issues/02-observer.md), [04.03](../defeat/issues/03-last-defender.md), [03.04](../siege-cycle/issues/04-pause.md)
 - [x] [04.05 · Удалить базу и начать заново в том же мире](../defeat/issues/05-reset-base.md) · [№17](../defeat/spec.md#testing-decisions), [№37](../core/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [02.02](../core/issues/02-boundary.md)
@@ -269,6 +269,8 @@
 - [03.06](../siege-cycle/issues/06-expedition-cutoff.md) · Оба способа старта возвращают добытчиков к их входам с вещами. Пауза, другая волна и смена поколения исключают перенос по устаревшему запросу. После входа на паузе сервер возвращает добытчика при продолжении. При недоступном входе за границей мира проверяет общую точку появления. Рассылка предшествует переносу. Пауза останавливает и рассылку, и создание запасного выхода. Гибель отменяет перенос, повторная пауза сохраняет заморозку.
 
 - [04.01](../defeat/issues/01-ordinary-death.md) · Обычное возрождение сохраняет результат правил мира, показывает текущий этап и при нуле запускает одну ожидающую волну. При возрождении после поражения виден последний итог, обновление того же выбора сохраняет закрытие через Esc.
+
+- [04.02](../defeat/issues/02-observer.md) · Гибель в бою включает наблюдение с сохранением вещей. Выбор ждёт безопасного возвращения подключённых наблюдателей. Пропущенная победа даёт один возврат при входе.
 
 ### История обсуждений
 

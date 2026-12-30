@@ -34,7 +34,10 @@ import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
     private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
-    private static final int FORMAT = 4;
+    private static final int FORMAT = 5;
+    private static final String OBSERVED = "everdeep_observed_battle";
+    private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
+    private static final String REVIVED = "everdeep_revived_after_battle";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
@@ -103,7 +106,8 @@ public final class SiegeData extends SavedData {
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
-                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag)), battleId, history, awaitingReturn, returns);
+                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
+                    readRevivals(tag)), battleId, history, awaitingReturn, returns);
         } else {
             Siege.View last = null;
             if (tag.contains("lastDefeat", Tag.TAG_COMPOUND)) {
@@ -132,6 +136,36 @@ public final class SiegeData extends SavedData {
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
+    }
+
+    private static Map<UUID, Long> readRevivals(CompoundTag tag) {
+        var pending = new HashMap<UUID, Long>();
+        for (var item : tag.getList("revivals", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            pending.put(entry.getUUID("player"), entry.getLong("battle"));
+        }
+        return pending;
+    }
+
+    void recordObserver(CompoundTag player) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        saved.putLong(OBSERVED, siege.battleId());
+        saved.putInt(OBSERVED_DEFEATS, siege.history().defeats());
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+        setDirty();
+    }
+
+    void recordRevival(long battle, CompoundTag player) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        saved.putLong(REVIVED, battle);
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+        setDirty();
+    }
+
+    void reconcileRevival(UUID id, CompoundTag player) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (siege.reconcileRevival(id, saved.getLong(OBSERVED), saved.getInt(OBSERVED_DEFEATS),
+                saved.getLong(REVIVED))) setDirty();
     }
 
     void recordReturn(UUID id, CompoundTag player) {
@@ -315,6 +349,14 @@ public final class SiegeData extends SavedData {
         });
         siege.view().ifPresent(view -> {
             writeBattle(tag, view);
+            var revivals = new ListTag();
+            view.revivals().forEach((id, battle) -> {
+                var entry = new CompoundTag();
+                entry.putUUID("player", id);
+                entry.putLong("battle", battle);
+                revivals.add(entry);
+            });
+            tag.put("revivals", revivals);
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("enemies", writeIds(view.enemies()));

@@ -27,9 +27,13 @@ public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
     }
 
     static ReturnPoint near(Siege.Dimension dimension, Cell shared, Predicate<ReturnPoint> safe) {
+        return near(dimension, shared, 8, safe);
+    }
+
+    static ReturnPoint near(Siege.Dimension dimension, Cell shared, int limit, Predicate<ReturnPoint> safe) {
         ReturnPoint nearest = null;
         int best = Integer.MAX_VALUE;
-        for (int r = 0; r <= 8 && r * r < best; r++) {
+        for (int r = 0; r <= limit && r * r < best; r++) {
             for (int x = -r; x <= r; x++) {
                 for (int y = -r; y <= r; y++) {
                     for (int z = -r; z <= r; z++) {

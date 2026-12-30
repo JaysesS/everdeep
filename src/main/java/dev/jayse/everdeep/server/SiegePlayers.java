@@ -4,6 +4,7 @@ import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -13,7 +14,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 public final class SiegePlayers {
@@ -36,10 +39,33 @@ public final class SiegePlayers {
         return server.getPlayerList().getPlayers().stream().map(SiegePlayers::member).toList();
     }
 
-    static void onDeath(LivingDropsEvent event) {
+    static void onDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable() && data.siege().defenderDied(member(player))) data.setDirty();
+        if (!data.readable()) return;
+        boolean fell = interceptDeath(event, data.siege(), member(player));
+        if (!event.isCanceled()) return;
+        player.setHealth(1);
+        player.stopUsingItem();
+        player.clearFire();
+        if (fell) ObserverReturn.watch(player, data);
+    }
+
+    static boolean interceptDeath(LivingDeathEvent event, Siege siege, Participant player) {
+        boolean fell = siege.defenderDied(player);
+        // Keep the original inventory on the same player, before vanilla spawns drops.
+        if (siege.view().filter(view -> view.watchOnly(player.id())).isPresent()) event.setCanceled(true);
+        return fell;
+    }
+
+    static void onPickup(ItemEntityPickupEvent.Pre event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable()) checkPickup(event, data.siege(), player.getUUID());
+    }
+
+    static void checkPickup(ItemEntityPickupEvent.Pre event, Siege siege, UUID id) {
+        if (siege.view().filter(view -> view.watchOnly(id)).isPresent()) event.setCanPickup(TriState.FALSE);
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -66,7 +92,9 @@ public final class SiegePlayers {
                 player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
             }
         }
+        data.reconcileRevival(player.getUUID(), player.getPersistentData());
         WaitingMode.login(player, data.siege());
+        ObserverReturn.attempt(player, data);
         data.onJoin(member(player));
     }
 
@@ -135,7 +163,7 @@ public final class SiegePlayers {
                 applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), view));
     }
 
-    private static void applyHearts(ServerPlayer player, Player source, Siege.View view) {
+    static void applyHearts(ServerPlayer player, Player source, Siege.View view) {
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
         var original = source.getAttribute(Attributes.MAX_HEALTH);
         if (attribute == null || original == null) return;
