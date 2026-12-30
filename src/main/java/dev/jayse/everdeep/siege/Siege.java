@@ -16,6 +16,8 @@ import java.util.stream.Collectors;
 public final class Siege {
     public static final int BASE_RADIUS = 32;
     public static final int DEFENCE_RADIUS = 64;
+    public static final long NO_BATTLE = 0;
+    public static final long FIRST_BATTLE = 1;
     private static final int CORE_HEALTH = 1000;
 
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
@@ -32,7 +34,7 @@ public final class Siege {
             lastCoreHits = Map.copyOf(lastCoreHits);
         }
 
-        public boolean defeated() {
+        public boolean defeatPending() {
             return stage == Stage.BATTLE && (health <= 0 || fallen.containsAll(defenders));
         }
 
@@ -55,7 +57,7 @@ public final class Siege {
         }
 
         public boolean canAttackCore(UUID enemy, UUID target) {
-            return stage == Stage.BATTLE && !defeated() && enemies().contains(enemy)
+            return stage == Stage.BATTLE && !defeatPending() && enemies().contains(enemy)
                     && (target == null || !livingDefender(target));
         }
 
@@ -89,12 +91,12 @@ public final class Siege {
     }
 
     private View current;
-    private long battleId = 1;
+    private long battleId = FIRST_BATTLE;
 
     public Siege() {}
 
     public Siege(View saved) {
-        this(saved, 1);
+        this(saved, FIRST_BATTLE);
     }
 
     public Siege(View saved, long battleId) {
@@ -107,7 +109,7 @@ public final class Siege {
     }
 
     public boolean expired(long attackId) {
-        return attackId != 0 && (attackId != battleId || current == null || current.stage != Stage.BATTLE);
+        return attackId != NO_BATTLE && (attackId != battleId || current == null || current.stage != Stage.BATTLE);
     }
 
     private static List<Cell> coreParts(Cell center) {
@@ -177,7 +179,7 @@ public final class Siege {
     }
 
     public boolean deploy(Function<Wave.Group, UUID> spawnOne) {
-        if (current == null || current.stage != Stage.BATTLE || current.defeated()) return false;
+        if (current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
         var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;
         int deployed = 0;
@@ -202,7 +204,7 @@ public final class Siege {
 
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online,
                                       Runnable pendingRepair) {
-        if (current == null || current.stage != Stage.BATTLE || current.defeated()) return Map.of();
+        if (current == null || current.stage != Stage.BATTLE || current.defeatPending()) return Map.of();
         var hits = new HashMap<UUID, Cell>();
         var last = new HashMap<>(current.lastCoreHits);
         double health = current.health;
@@ -221,7 +223,7 @@ public final class Siege {
             current = current.combat(health, current.fallen, current.deployed, last);
             online.forEach(member -> member.send(current, false));
         }
-        if (!current.defeated()) pendingRepair.run();
+        if (!current.defeatPending()) pendingRepair.run();
         return hits;
     }
 
@@ -253,7 +255,7 @@ public final class Siege {
 
     public Outcome finishBattle(List<Participant> online, Consumer<Cell> removeCore) {
         if (current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
-        if (current.defeated()) {
+        if (current.defeatPending()) {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE);
             current = null;

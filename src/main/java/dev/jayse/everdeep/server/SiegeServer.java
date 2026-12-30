@@ -46,8 +46,8 @@ public final class SiegeServer {
             updateApproaches(server.overworld(), view, active);
             data.areaLoaded = active;
         }
-        if (!active && !view.defeated()) return;
-        if (data.awaitingEnemies() && !view.defeated()) {
+        if (!active && !view.defeatPending()) return;
+        if (data.awaitingEnemies() && !view.defeatPending()) {
             WaveAttack.loadPreviousBattle(server.overworld(), data, view);
             return;
         }
@@ -58,7 +58,7 @@ public final class SiegeServer {
         }
         if (view.stage() == Siege.Stage.BATTLE) {
             var level = server.overworld();
-            if (!view.defeated()) {
+            if (!view.defeatPending()) {
                 deploy(level, data, view);
                 if (level.getGameTime() % CoreAttack.INTERVAL == 0) WaveAttack.approach(level, data, online);
             }
@@ -76,7 +76,9 @@ public final class SiegeServer {
         });
         if (outcome == Siege.Outcome.UNDECIDED) return;
         data.setDirty();
-        WaveAttack.removeExpired(level.getServer(), data.siege());
+        data.battleEntities.removeExpired(data.siege(), entity -> {
+            if (!entity.isRemoved()) entity.discard();
+        });
         if (outcome == Siege.Outcome.DEFEAT && data.areaLoaded) {
             updateApproaches(level, view, false);
             data.areaLoaded = false;

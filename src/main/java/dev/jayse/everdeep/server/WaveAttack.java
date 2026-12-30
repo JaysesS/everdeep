@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -74,13 +73,11 @@ final class WaveAttack {
             }
         }
         var loaded = new EnumMap<Siege.Dimension, Set<UUID>>(Siege.Dimension.class);
-        for (var world : level.getServer().getAllLevels()) {
-            var enemies = loaded.computeIfAbsent(SiegePlayers.dimension(world), ignored -> new HashSet<>());
-            for (var entity : world.getAllEntities()) {
-                if (entity instanceof Mob && entity.isAlive() && entity.getTags().contains(WAVE)
-                        && entity.getPersistentData().getInt(WAVE) == battle.wave().number()) {
-                    enemies.add(entity.getUUID());
-                }
+        for (var entity : data.battleEntities.loaded()) {
+            if (entity instanceof Mob && entity.isAlive() && entity.getTags().contains(WAVE)
+                    && entity.getPersistentData().getInt(WAVE) == battle.wave().number()) {
+                var dimension = SiegePlayers.dimension(entity.level());
+                loaded.computeIfAbsent(dimension, ignored -> new HashSet<>()).add(entity.getUUID());
             }
         }
         data.restoreEnemies(loaded, SiegePlayers.online(level.getServer()));
@@ -88,32 +85,22 @@ final class WaveAttack {
 
     private static long battleOf(Entity entity) {
         if (entity instanceof Projectile) return entity.getPersistentData().getLong(BATTLE);
-        if (!(entity instanceof Mob) || !entity.getTags().contains(WAVE)) return 0;
+        if (!(entity instanceof Mob) || !entity.getTags().contains(WAVE)) return Siege.NO_BATTLE;
         // Mobs saved before format 4 belong to the battle active during migration.
-        return Math.max(1, entity.getPersistentData().getLong(BATTLE));
+        return Math.max(Siege.FIRST_BATTLE, entity.getPersistentData().getLong(BATTLE));
     }
 
     static void trackAttack(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         var entity = event.getEntity();
         if (entity instanceof Projectile projectile && !event.loadedFromDisk()
-                && projectile.getOwner() instanceof Mob source && battleOf(source) != 0) {
+                && projectile.getOwner() instanceof Mob source && battleOf(source) != Siege.NO_BATTLE) {
             projectile.getPersistentData().putLong(BATTLE, battleOf(source));
         }
         long id = battleOf(entity);
-        if (id == 0) return;
+        if (id == Siege.NO_BATTLE) return;
         var data = SiegeData.get(level.getServer());
-        if (data.readable() && data.siege().expired(id)) event.setCanceled(true);
-    }
-
-    static void removeExpired(MinecraftServer server, Siege siege) {
-        for (var world : server.getAllLevels()) {
-            var expired = new ArrayList<Entity>();
-            for (var entity : world.getAllEntities()) {
-                if (siege.expired(battleOf(entity))) expired.add(entity);
-            }
-            expired.forEach(Entity::discard);
-        }
+        if (data.readable() && !data.battleEntities.join(entity, id, data.siege())) event.setCanceled(true);
     }
 
     static void keepWaveMobs(MobDespawnEvent event) {

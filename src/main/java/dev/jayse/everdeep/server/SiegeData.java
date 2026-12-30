@@ -22,6 +22,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.saveddata.SavedData;
 
 public final class SiegeData extends SavedData {
@@ -30,6 +31,7 @@ public final class SiegeData extends SavedData {
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
+    final BattleEntities<Entity> battleEntities = new BattleEntities<>();
     boolean areaLoaded;
 
     public static SiegeData get(MinecraftServer server) {
@@ -56,7 +58,7 @@ public final class SiegeData extends SavedData {
     static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new SiegeData();
         int format = tag.getInt("format");
-        long battleId = Math.max(1, tag.getLong("battleId"));
+        long battleId = Math.max(Siege.FIRST_BATTLE, tag.getLong("battleId"));
         if (format < 1 || format > FORMAT) {
             data.unsupported = tag.copy();
         } else if (tag.contains("center")) {
@@ -75,7 +77,7 @@ public final class SiegeData extends SavedData {
     }
 
     boolean awaitingEnemies() {
-        return awaitingEnemies && siege.battleId() == 1;
+        return awaitingEnemies && siege.battleId() == Siege.FIRST_BATTLE;
     }
 
     void onJoin(Participant member) {

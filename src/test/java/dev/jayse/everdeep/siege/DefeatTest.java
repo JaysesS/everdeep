@@ -1,7 +1,6 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,14 +22,16 @@ class DefeatTest {
         var wave = new Wave(1, members.size(), List.of(new Wave.Group(Wave.Enemy.ZOMBIE, size, Wave.From.NORTH)));
         var siege = new Siege(Siege.View.preparation(center, health, wave));
         assertTrue(siege.advance(wave.preparationTicks(), members));
-        siege.deploy(group -> enemy);
+        var available = List.of(enemy).iterator();
+        siege.deploy(group -> available.hasNext() ? available.next() : null);
         return siege;
     }
 
     private void assertLostOnce(Siege siege, List<Participant> players) {
-        var removed = new HashSet<Cell>();
+        var removed = new ArrayList<Cell>();
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(players, removed::add));
         assertEquals(9, removed.size());
+        assertEquals(9, removed.stream().distinct().count());
         assertTrue(removed.contains(center));
         assertTrue(removed.contains(new Cell(9, 75, -3)));
         assertTrue(removed.contains(new Cell(11, 75, -1)));
@@ -53,6 +54,8 @@ class DefeatTest {
     void loneDeathDestroysEvenAFullCoreAndStopsTheReserve() {
         var solo = List.of(builder);
         var siege = battle(solo, 1000, 2);
+        assertEquals(1, siege.view().orElseThrow().deployed());
+        assertEquals(2, siege.view().orElseThrow().remaining());
         assertTrue(siege.defenderDied(one));
         assertFalse(siege.deploy(group -> fail("No more enemies after death")));
         assertLostOnce(siege, solo);
@@ -135,7 +138,7 @@ class DefeatTest {
             long vanilla = 0;
             assertFalse(siege.expired(marked));
             var projectiles = new ArrayList<>(List.of(marked, vanilla, marked));
-            var removed = new HashSet<Cell>();
+            var removed = new ArrayList<Cell>();
             if (outcome == Siege.Outcome.VICTORY) siege.enemyDied(enemy, both);
             else {
                 siege.defenderDied(one);
