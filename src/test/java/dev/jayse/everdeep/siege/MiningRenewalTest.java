@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -134,6 +136,39 @@ class MiningRenewalTest {
         assertFalse(siege.canStayInMine(0));
         assertTrue(siege.renewMine(Set.of(), List.of(), this::create));
         assertEquals(attempts, opened);
+    }
+
+    @Test
+    void aPauseDuringTheBackupSearchPreventsBuildingAPlatform() {
+        win();
+        var spawn = new Cell(0, 68, 0);
+        assertFalse(siege.leaveMine(one, spawn, p -> {
+            if (p.feet().equals(spawn)) assertTrue(siege.pauseIfNeeded(List.of()));
+            return ReturnPoint.Landing.BLOCKED;
+        }, gate -> {
+            assertEquals(entrance, gate, "no platform at spawn during pause");
+            return new ReturnPoint.Surface(null, false);
+        }, p -> fail()));
+        assertTrue(siege.paused());
+        assertEquals(entrance, siege.expeditions().entrances().get(one));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void resumingDuringRenewalReturnsRedirectedPlayersImmediately(boolean preparation) {
+        win();
+        if (preparation) siege.advanceVote(1200, players, n -> 0);
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        assertEquals(Siege.MineLogin.RETURN_TO_ENTRY, siege.resumeMine(one, 0, entrance));
+        var landings = new ArrayList<ReturnPoint>();
+        var returned = Participant.online(one, Siege.Dimension.OVERWORLD, true, false, false,
+                () -> siege.leaveMine(one, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                        gate -> fail(), landings::add), left::add);
+        siege.onJoin(returned);
+        assertTrue(landings.isEmpty());
+        assertTrue(siege.resume(one, siege.battleId(), List.of(returned)));
+        assertEquals(List.of(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance)), landings);
+        assertEquals(preparation ? Siege.Stage.PREPARATION : Siege.Stage.REWARD, left.getLast().view().stage());
     }
 
     @Test

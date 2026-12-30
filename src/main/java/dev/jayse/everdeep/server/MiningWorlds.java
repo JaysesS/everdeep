@@ -102,10 +102,13 @@ public final class MiningWorlds {
         return saved.getBoolean(RETURN);
     }
 
+    static boolean mustReturn(ServerPlayer player, SiegeData data) {
+        return player.isAlive() && (awaitingReturn(player)
+                || data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), true));
+    }
+
     static void returnIfNeeded(ServerPlayer player, SiegeData data) {
-        if (player.isRemoved() || !player.isAlive() || player.wonGame) return;
-        if (!awaitingReturn(player)
-                && !data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), player.isAlive())) return;
+        if (player.isRemoved() || player.wonGame || !mustReturn(player, data)) return;
         var world = player.server.overworld();
         if (data.siege().leaveMine(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()),
                 point -> SafeTravel.inspect(player, point),

@@ -258,6 +258,33 @@ class ExpeditionTest {
     }
 
     @Test
+    void changingTheRosterDuringReturnDoesNotSkipAnotherMinersStart() {
+        var first = new Miner(1, firstGate);
+        var second = new Miner(2, secondGate);
+        startPreparation(List.of(first.online(), second.online()));
+        assertEquals(Expeditions.Result.ENTERED, first.activate(firstGate));
+        assertEquals(Expeditions.Result.ENTERED, second.activate(secondGate));
+        first.duringInspection = () -> siege.defenderDied(first.id);
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(first.online(), second.online())));
+        assertTrue(siege.view().orElseThrow().fallen().contains(first.id));
+        assertEquals(Siege.Stage.BATTLE, second.notices.getLast().view().stage());
+        assertEquals(new ReturnPoint(OVERWORLD, secondGate), second.position);
+    }
+
+    @Test
+    void aPauseDuringCountdownDeliveryStaysVisibleToTheRemainingGuest() {
+        var miner = new Miner(1, firstGate);
+        var ally = new Miner(2, secondGate);
+        var guest = new Participant(ally.id, OVERWORLD, true, true, ally.notices::add);
+        startPreparation(List.of(miner.online(), guest));
+        var leaving = new Participant(miner.id, MINING, true, false,
+                n -> siege.disconnected(miner.online(), List.of(guest)));
+        assertFalse(siege.advance(20, List.of(leaving, guest)));
+        assertTrue(siege.paused());
+        assertTrue(ally.notices.getLast().paused());
+    }
+
+    @Test
     void aPauseDuringReturnCannotBeOverwrittenByTheStartAnnouncement() {
         var miner = new Miner(1, firstGate);
         var ally = new Miner(2, secondGate);

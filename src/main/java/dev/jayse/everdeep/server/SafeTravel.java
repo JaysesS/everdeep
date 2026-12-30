@@ -123,6 +123,7 @@ final class SafeTravel {
             if (!level.getEntities(null, area).isEmpty()) continue;
             if (BlockPos.betweenClosedStream(floor.offset(-1, 0, -1), floor.offset(1, 2, 1))
                     .anyMatch(pos -> !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos))) continue;
+            if (SiegePause.active(player.server)) return new ReturnPoint.Surface(null, true);
             for (var block : BlockPos.betweenClosed(floor.offset(-1, 0, -1), floor.offset(1, 0, 1))) {
                 level.setBlock(block, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }

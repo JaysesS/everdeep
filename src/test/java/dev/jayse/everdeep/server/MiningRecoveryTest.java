@@ -44,16 +44,22 @@ class MiningRecoveryTest {
         return items;
     }
 
-    private SiegeData outcome(boolean defeat) {
+    private SiegeData battle(List<Participant> team) {
         var data = new SiegeData();
         var siege = data.siege();
         var target = new Siege.Target(new Cell(15, 63, 42), new Cell(15, 62, 42));
         siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, new Siege.Site() {
             public boolean freeAndSupported(Cell part) { return true; }
             public boolean install(List<Cell> parts) { return true; }
-        }, online);
+        }, team);
         siege.restoreExpeditions(new Expeditions(gate, Map.of(one, entrance)));
-        siege.advance(siege.view().orElseThrow().ticksLeft(), online);
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
+        return data;
+    }
+
+    private SiegeData outcome(boolean defeat) {
+        var data = battle(online);
+        var siege = data.siege();
         if (defeat) {
             siege.defenderDied(one);
             siege.defenderDied(two);
@@ -76,16 +82,8 @@ class MiningRecoveryTest {
 
     @Test
     void resumeImmediatelyReturnsAMinerRedirectedToOverworldSpawnDuringThePause() {
-        var data = new SiegeData();
-        var target = new Siege.Target(new Cell(15, 63, 42), new Cell(15, 62, 42));
         var miner = new Participant(one, Siege.Dimension.MINING, true, false, left::add);
-        var team = List.of(miner);
-        data.siege().placeCore(target, Siege.Dimension.OVERWORLD, true, target, new Siege.Site() {
-            public boolean freeAndSupported(Cell part) { return true; }
-            public boolean install(List<Cell> parts) { return true; }
-        }, team);
-        data.siege().restoreExpeditions(new Expeditions(gate, Map.of(one, entrance)));
-        assertTrue(data.siege().advance(data.siege().view().orElseThrow().ticksLeft(), team));
+        var data = battle(List.of(miner));
         assertTrue(data.siege().disconnected(miner, List.of()));
         var restored = restart(data);
         var saved = new CompoundTag();

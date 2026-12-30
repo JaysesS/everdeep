@@ -176,15 +176,15 @@ public final class Siege {
         var generation = expeditions;
         var phase = current == null ? null : current.stage;
         var gate = expeditions.entrances().getOrDefault(id, shared);
-        var target = ReturnPoint.near(Dimension.OVERWORLD, gate, p -> inspect.apply(p).possible());
-        if (target == null && travelStillValid(id, generation, phase)) {
-            var backup = surface.apply(gate);
+        ReturnPoint target = null;
+        for (var origin : gate.equals(shared) ? List.of(gate) : List.of(gate, shared)) {
+            target = ReturnPoint.near(Dimension.OVERWORLD, origin, p -> inspect.apply(p).possible());
+            if (!travelStillValid(id, generation, phase)) return false;
+            if (target != null) break;
+            var backup = surface.apply(origin);
             if (backup.loading()) return false;
             target = backup.point();
-            if (target == null && !gate.equals(shared) && travelStillValid(id, generation, phase)) {
-                target = ReturnPoint.choose(null, shared, p -> inspect.apply(p).possible(),
-                        () -> surface.apply(shared).point());
-            }
+            if (target != null) break;
         }
         if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
                 || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
@@ -459,13 +459,27 @@ public final class Siege {
         if (!paused || battle != battleId || online.stream().noneMatch(member ->
                 member.id().equals(id) && member.alive() && participant(member))) return false;
         paused = false;
-        online.forEach(this::onJoin);
+        notifyPlayers(online, true);
         return true;
+    }
+
+    private void notifyPlayers(List<Participant> online, boolean announcement) {
+        var battle = battleId;
+        var stage = current.stage;
+        for (var member : online) {
+            if (paused || current == null || battle != battleId || current.stage != stage) return;
+            member.send(current, announcement);
+        }
+        if (!announcement) return;
+        for (var member : online) {
+            if (paused || current == null || battle != battleId || current.stage != stage) return;
+            member.returnIfNeeded().run();
+        }
     }
 
     public void onJoin(Participant member) {
         if (paused) member.paused(current);
-        else if (current != null) member.send(current, true);
+        else if (current != null) notifyPlayers(List.of(member), true);
         else if (lastDefeat != null) member.send(lastDefeat, true);
     }
 
@@ -512,13 +526,7 @@ public final class Siege {
         if (start) ready.clear();
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets);
-        if (start || notify) {
-            var announced = current;
-            for (var member : online) {
-                if (paused || current != announced) break;
-                member.send(announced, start);
-            }
-        }
+        if (start || notify) notifyPlayers(online, start);
         return start;
     }
 

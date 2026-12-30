@@ -56,8 +56,7 @@ public final class SiegePause {
         if (!player.server.isSameThread() || player.server.overworld() == null) return false;
         var data = SiegeData.get(player.server);
         return data.readable() && (data.siege().paused()
-                || player.isAlive() && MiningWorlds.awaitingReturn(player)
-                || data.siege().mustLeaveMine(SiegePlayers.dimension(player.level()), player.isAlive())
+                || MiningWorlds.mustReturn(player, data)
                 || data.siege().view().map(view -> view.watchOnly(player.getUUID())).orElse(false));
     }
 
