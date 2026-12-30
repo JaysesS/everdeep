@@ -392,11 +392,15 @@ class SiegeSaveTest {
         var siege = data.siege();
         var solo = List.of(ally);
         clearWave(siege, solo);
-        assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, solo, n -> fail()));
-        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
-        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), solo));
+        startSecondWave(siege, solo);
         lose(siege);
         return SiegeData.load(data.save(new CompoundTag(), null), null);
+    }
+
+    private void startSecondWave(Siege siege, List<Participant> voters) {
+        for (var voter : voters) assertTrue(siege.vote(1, voter.id(), WaveRewards.Bonus.CORE, voters, n -> fail()));
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), voters));
     }
 
     private float login(SiegeData world, CompoundTag player, float health) {
@@ -405,8 +409,9 @@ class SiegeSaveTest {
         return actual[0];
     }
 
-    @Test
-    void defeatAfterAnotherActualDeathInAReplayedBattleRestoresTheObserverAgain() {
+    @ParameterizedTest
+    @ValueSource(strings = {"both", "player", "world", "defeat"})
+    void defeatAfterAnotherActualDeathInAReplayedBattleRestoresTheObserverAgain(String savedFirst) {
         var data = placed();
         var siege = data.siege();
         var player = new CompoundTag();
@@ -419,12 +424,23 @@ class SiegeSaveTest {
         data.recordReturn(DEFENDER, player);
         var replay = SiegeData.load(before, null);
         assertEquals(17, login(replay, player, 17));
+        var living = player.copy();
         assertTrue(replay.siege().defenderDied(defender));
         replay.recordObserver(DEFENDER, player);
-        replay = SiegeData.load(replay.save(new CompoundTag(), null), null);
-        assertEquals(1, login(replay, player, 1));
+        replay = SiegeData.load(savedFirst.equals("player") ? before : replay.save(new CompoundTag(), null), null);
+        if (savedFirst.equals("world")) player = living;
+        assertEquals(1, login(replay, player, savedFirst.equals("world") ? 17 : 1));
         lose(replay.siege());
-        assertEquals(20, login(replay, player, 1));
+        replay = SiegeData.load(replay.save(new CompoundTag(), null), null);
+        if (savedFirst.equals("defeat")) player = living;
+        MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
+        assertEquals(20, login(replay, player, savedFirst.equals("defeat") ? 17 : 1));
+        assertTrue(replay.siege().pendingReturns().contains(DEFENDER));
+        assertTrue(replay.siege().returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        replay.recordReturn(DEFENDER, player);
+        MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
+        assertFalse(replay.siege().pendingReturns().contains(DEFENDER));
         assertEquals(16, login(replay, player.copy(), 16));
     }
 
@@ -441,11 +457,9 @@ class SiegeSaveTest {
         assertTrue(siege.openVote(team));
         var solo = List.of(ally);
         var voters = leftDuringBattle ? team : solo;
-        assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, voters, n -> fail()));
-        if (leftDuringBattle) assertTrue(siege.vote(1, DEFENDER, WaveRewards.Bonus.CORE, team, n -> fail()));
-        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
-        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), voters));
-        data = SiegeData.load(data.save(new CompoundTag(), null), null);
+        startSecondWave(siege, voters);
+        var secondWave = data.save(new CompoundTag(), null);
+        data = SiegeData.load(secondWave, null);
         siege = data.siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
         assertTrue(siege.resume(ally.id(), siege.battleId(), solo));
@@ -464,6 +478,35 @@ class SiegeSaveTest {
         assertEquals(20, login(after, fallen, 1));
         assertEquals(20, login(after, before, 14));
         assertEquals(8, login(after, before.copy(), 8));
+
+        if (leftDuringBattle) after.recordReturn(DEFENDER, player);
+        var replay = SiegeData.load(secondWave, null);
+        assertTrue(replay.siege().pauseIfNeeded(List.of()));
+        MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
+        assertEquals(13, login(replay, player, 13));
+        var expected = leftDuringBattle ? Siege.Admission.DEFENDER : Siege.Admission.WAITING;
+        assertEquals(expected, replay.siege().view().orElseThrow().admission(DEFENDER));
+        assertTrue(replay.siege().resume(ally.id(), replay.siege().battleId(), voters));
+        assertEquals(13, login(replay, player.copy(), 13));
+        assertFalse(replay.siege().revive(DEFENDER, new Cell(0, 64, 0),
+                p -> fail("already returned in wave one"), c -> fail(), p -> fail()));
+    }
+
+    @Test
+    void defeatAlreadyRestoredAlsoSupersedesAnEarlierPendingVictory() {
+        var player = new CompoundTag();
+        var data = defendingAlone(player);
+        var earlier = SiegeData.load(data.save(new CompoundTag(), null), null);
+        lose(data.siege());
+        assertEquals(20, login(data, player, 1));
+        assertEquals(1, login(earlier, player, 17));
+        clearWave(earlier.siege(), team);
+        assertEquals(17, login(earlier, player, 1));
+        assertFalse(earlier.siege().revive(DEFENDER, new Cell(0, 64, 0), p -> fail(), c -> fail(), p -> fail()));
+        assertTrue(earlier.siege().openVote(team));
+        var restored = SiegeData.load(earlier.save(new CompoundTag(), null), null);
+        assertEquals(15, login(restored, player.copy(), 15));
+        assertEquals(Siege.Admission.VOTER, restored.siege().view().orElseThrow().admission(DEFENDER));
     }
 
     @Test
@@ -473,9 +516,11 @@ class SiegeSaveTest {
         var earlier = SiegeData.load(data.save(new CompoundTag(), null), null);
         lose(data.siege());
         assertEquals(20, login(data, player, 1));
+        data.recordReturn(DEFENDER, player);
         assertEquals(1, login(earlier, player, 17));
         lose(earlier.siege());
         assertEquals(17, login(earlier, player, 1));
+        assertFalse(earlier.siege().pendingReturns().contains(DEFENDER));
         assertEquals(15, login(earlier, player.copy(), 15));
     }
 

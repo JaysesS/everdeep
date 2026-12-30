@@ -57,6 +57,10 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 
 Прошли `./gradlew -q test --tests '*SiegeSaveTest.defeat*' --tests '*SiegeSaveTest.playerSaved*' --tests '*SiegeSaveTest.aVictoryMissed*' --tests '*SiegeSaveTest.previousRemainder*' --tests '*SiegeSaveTest.pendingReturnFromFormat*' --tests '*Observer*' --tests '*SiegeSaveTest.aCompletedReturn*'` (33), смежная команда проверки после baa1ea8 (192), `./gradlew -q build` (240). В JAR 0.1.0 проверили точку входа, метаданные, mixin, 15 JSON, по 67 ключей и отсутствие тестовых NBT. Запуск Minecraft остаётся для финальной приёмки.
 
+После FAIL для 09e7b8f воспроизвели 17 вместо 20 здоровья, отмену ещё не выполненного переноса и повторный возврат за первую волну с обоими составами второй. Дополнительно воспроизвели повтор переноса при изменении исхода и при повторном поражении без выхода. При новой гибели сервер учитывает последний полученный игроком исход. Обе проверки после поражения теперь используют личный номер, а история мира сохраняет общее число поражений. Уже обработанное поражение отменяет и прежнее ожидание возврата. Проверили отставание обеих записей, безопасный перенос, повторный вход, паузу и сохранение фактического здоровья без новой гибели.
+
+Прошли `./gradlew -q test --tests '*SiegeSaveTest.defeat*' --tests '*SiegeSaveTest.playerSaved*' --tests '*SiegeSaveTest.aVictoryMissed*' --tests '*SiegeSaveTest.previousRemainder*' --tests '*SiegeSaveTest.pendingReturnFromFormat*' --tests '*Observer*' --tests '*SiegeSaveTest.aCompletedReturn*'` (37), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest'` (196) и `./gradlew -q build` (244). Проверены JAR 0.1.0, точка входа, метаданные, mixin, 15 JSON, по 67 ключей переводов и отсутствие тестовых NBT. Запуск Minecraft остаётся для финальной приёмки.
+
 ## Comments
 
 Приёмка c9faad5 выявила риск потери предмета при отключении сразу после возврата. Проверить выдачу с курсора в инвентарь, переполнение и повторный вход.
@@ -72,3 +76,5 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 Приёмка 94e8697. Повторить поражение при уже обработанном исходе персонажа, пропуск победы и следующего поражения с разными записями игрока, старый формат 5 после установки следующего ядра. Зависимые задачи остаются открыты.
 
 Приёмка a0393ab. Проверить завершённый в мире возврат при старой записи игрока, если следующая волна проиграна в его отсутствие. Проверить новую фактическую гибель после загрузки мира до поражения. Зависимые задачи по-прежнему отложены.
+
+Приёмка 09e7b8f. Проверить новую гибель с прежним снимком игрока, ожидание безопасного переноса при повторе поражения и вход во вторую волну со снимком после потери ядра. 04.04, 07.03, 11.02 и 00.17 ждут исправления.
