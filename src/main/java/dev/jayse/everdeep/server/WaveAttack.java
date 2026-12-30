@@ -1,20 +1,29 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.core.CoreBlock;
+import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -98,14 +107,35 @@ final class WaveAttack {
         event.setAmount((float) damage);
     }
 
-    static void approach(ServerLevel level, Siege.View battle) {
+    static void approach(ServerLevel level, SiegeData data, List<Participant> online) {
+        var battle = data.siege().view().orElseThrow();
+        var attacks = new ArrayList<CoreAttack>();
         var center = SiegeData.pos(battle.center());
         var area = new AABB(center).inflate(Siege.DEFENCE_RADIUS, level.getHeight(), Siege.DEFENCE_RADIUS);
         for (var mob : level.getEntitiesOfClass(Mob.class, area,
                 entity -> entity.getTags().contains(WAVE) && entity.getPersistentData().getInt(WAVE) == battle.wave().number())) {
-            if (mob.getTarget() == null && mob.getNavigation().isDone()) {
+            if (mob.getTarget() != null || !mob.isAlive() || !battle.enemies().contains(mob.getUUID())) continue;
+            var eye = mob.getEyePosition();
+            attacks.add(new CoreAttack(mob.getUUID(), eye.x, eye.y, eye.z, part -> {
+                var pos = SiegeData.pos(part);
+                if (!(level.getBlockState(pos).getBlock() instanceof CoreBlock)) return false;
+                var hit = level.clip(new ClipContext(eye, Vec3.atCenterOf(pos), ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, mob));
+                return hit.getType() == HitResult.Type.BLOCK && pos.equals(hit.getBlockPos());
+            }));
+            if (mob.getNavigation().isDone()) {
                 mob.getNavigation().moveTo(center.getX() + 0.5, center.getY() + 1, center.getZ() + 0.5, 1);
             }
+        }
+        var hits = data.siege().strikeCore(level.getGameTime(), attacks, online);
+        if (!hits.isEmpty()) {
+            data.setDirty();
+            hits.forEach((id, part) -> {
+                if (level.getEntity(id) instanceof Mob mob) {
+                    mob.getLookControl().setLookAt(part.x() + 0.5, part.y() + 0.5, part.z() + 0.5);
+                    mob.swing(InteractionHand.MAIN_HAND);
+                }
+            });
         }
     }
 }

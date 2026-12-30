@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
@@ -51,7 +52,9 @@ public final class SiegeServer {
             view = siege.view().orElseThrow();
         }
         if (view.stage() == Siege.Stage.BATTLE) {
-            attack(server.overworld(), data, view);
+            var level = server.overworld();
+            deploy(level, data, view);
+            if (level.getGameTime() % CoreAttack.INTERVAL == 0) WaveAttack.approach(level, data, online);
             if (siege.finishBattle(online)) data.setDirty();
         } else if (view.stage() == Siege.Stage.REWARD) {
             siege.advanceVote(1, online, server.overworld().random::nextInt);
@@ -69,11 +72,10 @@ public final class SiegeServer {
         }
     }
 
-    private static void attack(ServerLevel level, SiegeData data, Siege.View battle) {
+    private static void deploy(ServerLevel level, SiegeData data, Siege.View battle) {
         if (battle.deployed() < battle.wave().count()
                 && data.siege().deploy(group -> WaveAttack.spawn(level, battle, group))) {
             data.setDirty();
         }
-        if (level.getGameTime() % 20 == 0) WaveAttack.approach(level, battle);
     }
 }

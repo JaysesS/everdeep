@@ -64,7 +64,7 @@ public final class SiegeData extends SavedData {
             Wave wave = format == 1 ? Wave.announce(tag.getInt("wave"), 1, center) : readWave(tag);
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
-                    tag.getInt("ticks"), stage, defenders, tag.getInt("deployed"), readIds(tag, "enemies"), readRewards(tag)));
+                    tag.getInt("ticks"), stage, defenders, tag.getInt("deployed"), lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag)));
         }
         return data;
     }
@@ -82,10 +82,16 @@ public final class SiegeData extends SavedData {
         loaded.values().forEach(enemies::addAll);
         var v = siege.view().orElseThrow();
         siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
-                v.defenders(), v.deployed(), enemies, v.rewards()));
+                v.defenders(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards()));
         awaitingEnemies = false;
         setDirty();
         online.forEach(siege::onJoin);
+    }
+
+    private static Map<UUID, Long> lastHits(Set<UUID> enemies, CompoundTag saved) {
+        var hits = new HashMap<UUID, Long>();
+        for (var id : enemies) hits.put(id, saved.contains(id.toString()) ? saved.getLong(id.toString()) : -1L);
+        return hits;
     }
 
     private static WaveRewards readRewards(CompoundTag tag) {
@@ -143,6 +149,11 @@ public final class SiegeData extends SavedData {
             tag.putString("stage", view.stage().name());
             tag.put("defenders", writeIds(view.defenders()));
             tag.put("enemies", writeIds(view.enemies()));
+            var hits = new CompoundTag();
+            view.lastCoreHits().forEach((id, tick) -> {
+                if (tick >= 0) hits.putLong(id.toString(), tick);
+            });
+            tag.put("hits", hits);
             writeRewards(tag, view.rewards());
             tag.putInt("wave", view.wave().number());
             tag.putInt("participants", view.wave().participants());

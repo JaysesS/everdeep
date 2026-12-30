@@ -1,8 +1,9 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -21,10 +22,14 @@ public final class Siege {
     public enum Stage { PREPARATION, BATTLE, REWARD }
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
-                       Set<UUID> defenders, int deployed, Set<UUID> enemies, WaveRewards rewards) {
+                       Set<UUID> defenders, int deployed, Map<UUID, Long> lastCoreHits, WaveRewards rewards) {
         public View {
             defenders = Set.copyOf(defenders);
-            enemies = Set.copyOf(enemies);
+            lastCoreHits = Map.copyOf(lastCoreHits);
+        }
+
+        public Set<UUID> enemies() {
+            return lastCoreHits.keySet();
         }
 
         public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
@@ -38,7 +43,7 @@ public final class Siege {
         }
 
         public int remaining() {
-            return wave.count() - deployed + enemies.size();
+            return wave.count() - deployed + lastCoreHits.size();
         }
 
         public DefenceArea defenceArea() {
@@ -47,7 +52,7 @@ public final class Siege {
         }
 
         public static View preparation(Cell center, double health, Wave wave) {
-            return new View(center, health, wave, wave.preparationTicks(), Stage.PREPARATION, Set.of(), 0, Set.of(), WaveRewards.NONE);
+            return new View(center, health, wave, wave.preparationTicks(), Stage.PREPARATION, Set.of(), 0, Map.of(), WaveRewards.NONE);
         }
     }
 
@@ -125,14 +130,14 @@ public final class Siege {
                 .map(Participant::id).collect(Collectors.toSet()) : Set.of();
         boolean start = remaining == 0 && !living.isEmpty();
         current = new View(current.center, current.health, current.wave, remaining,
-                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), 0, Set.of(), current.rewards);
+                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), 0, Map.of(), current.rewards);
         if (start || remaining % 20 == 0) online.forEach(member -> member.send(current, start));
         return start;
     }
 
     public boolean deploy(Function<Wave.Group, UUID> spawnOne) {
         if (current == null || current.stage != Stage.BATTLE) return false;
-        var enemies = new HashSet<>(current.enemies);
+        var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;
         int deployed = 0;
         outer: for (var group : current.wave.groups()) {
@@ -140,7 +145,7 @@ public final class Siege {
                 if (deployed >= alreadyDeployed) {
                     if (enemies.size() >= 100) break outer;
                     UUID enemy = spawnOne.apply(group);
-                    if (enemy == null || !enemies.add(enemy)) break outer;
+                    if (enemy == null || enemies.putIfAbsent(enemy, -1L) != null) break outer;
                 }
                 deployed++;
             }
@@ -150,14 +155,37 @@ public final class Siege {
         return true;
     }
 
+    public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online) {
+        if (current == null || current.stage != Stage.BATTLE || current.health <= 0 || attacks.isEmpty()) return Map.of();
+        var hits = new HashMap<UUID, Cell>();
+        var last = new HashMap<>(current.lastCoreHits);
+        double health = current.health;
+        for (var attack : attacks) {
+            var previous = last.get(attack.enemy());
+            if (previous == null || (previous >= 0 && tick - previous < CoreAttack.INTERVAL)) continue;
+            var part = attack.nearestPart(current.center);
+            if (part.isEmpty()) continue;
+            hits.put(attack.enemy(), part.get());
+            last.put(attack.enemy(), tick);
+            health = Math.max(0, health - CoreAttack.DAMAGE);
+            if (health == 0) break;
+        }
+        if (!hits.isEmpty()) {
+            current = new View(current.center, health, current.wave, 0, Stage.BATTLE, current.defenders,
+                    current.deployed, last, current.rewards);
+            online.forEach(member -> member.send(current, false));
+        }
+        return hits;
+    }
+
     public double damageToEnemy(UUID enemy, double damage) {
-        if (current == null || !current.enemies.contains(enemy)) return damage;
+        if (current == null || !current.enemies().contains(enemy)) return damage;
         return damage * current.rewards.attackMultiplier();
     }
 
     public boolean enemyDied(UUID id, List<Participant> online) {
-        if (current == null || current.stage != Stage.BATTLE || !current.enemies.contains(id)) return false;
-        var enemies = new HashSet<>(current.enemies);
+        if (current == null || current.stage != Stage.BATTLE || !current.enemies().contains(id)) return false;
+        var enemies = new HashMap<>(current.lastCoreHits);
         enemies.remove(id);
         current = new View(current.center, current.health, current.wave, 0, current.stage, current.defenders,
                 current.deployed, enemies, current.rewards);
@@ -170,7 +198,7 @@ public final class Siege {
         if (online.stream().noneMatch(member -> member.alive() && !member.spectator()
                 && current.defenders.contains(member.id()))) return false;
         current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
-                current.deployed, Set.of(), current.rewards);
+                current.deployed, Map.of(), current.rewards);
         online.forEach(member -> member.send(current, true));
         return true;
     }
@@ -194,7 +222,7 @@ public final class Siege {
         var eligible = online.stream().map(Participant::id).filter(current.defenders::contains).collect(Collectors.toSet());
         if (remaining > 0 && (eligible.isEmpty() || !rewards.votes().keySet().containsAll(eligible))) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
-                    current.defenders, current.deployed, Set.of(), rewards);
+                    current.defenders, current.deployed, Map.of(), rewards);
             if (remaining % 20 == 0) online.forEach(member -> member.send(current, false));
             return;
         }
@@ -203,7 +231,7 @@ public final class Siege {
         int participants = (int) online.stream().filter(member -> !member.spectator()).count();
         var next = Wave.announce(current.wave.number() + 1, participants, current.center);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
-                Set.of(), 0, Set.of(), result);
+                Set.of(), 0, Map.of(), result);
         online.forEach(member -> member.send(current, true));
     }
 }

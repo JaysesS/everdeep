@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards;
@@ -96,5 +97,16 @@ class SiegeSaveTest {
         assertEquals(1, notices.size());
         assertTrue(notices.getFirst().announcement());
         assertEquals(1, notices.getFirst().view().remaining());
+    }
+
+    @Test
+    void reloadingDuringAStrikeCannotDamageTheCoreTwice() {
+        var data = SiegeData.load(battle(2), null);
+        data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), List.of());
+        var hits = List.of(new CoreAttack(ENEMY, 2.5, 1.5, 0.5, part -> true));
+        assertFalse(data.siege().strikeCore(40, hits, List.of()).isEmpty());
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
+        assertTrue(restored.strikeCore(40, hits, List.of()).isEmpty());
+        assertEquals(data.siege().view().orElseThrow().health(), restored.view().orElseThrow().health());
     }
 }
