@@ -39,8 +39,18 @@ public final class SiegePlayers {
     static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable()) data.onJoin(member(player));
-        else unsupported(player);
+        if (!data.readable()) {
+            unsupported(player);
+            return;
+        }
+        if (data.siege().view().isEmpty() || data.siege().pendingReturns().contains(player.getUUID())) {
+            var attribute = player.getAttribute(Attributes.MAX_HEALTH);
+            if (attribute != null && attribute.hasModifier(HEARTS)) {
+                attribute.removeModifier(HEARTS);
+                player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
+            }
+        }
+        data.onJoin(member(player));
     }
 
     public static void unsupported(ServerPlayer player) {

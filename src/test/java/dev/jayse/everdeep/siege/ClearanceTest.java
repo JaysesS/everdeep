@@ -113,7 +113,7 @@ class ClearanceTest {
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(dead, watcher)));
         var v = siege.view().orElseThrow();
         var destroyed = new Siege(new Siege.View(v.center(), 0, v.wave(), 0, v.stage(), v.defenders(), v.fallen(),
-                v.deployed(), v.lastCoreHits(), v.rewards()));
+                v.deployed(), v.lastCoreHits(), v.rewards(), v.assets()));
         assertEquals(Siege.Outcome.DEFEAT, destroyed.finishBattle(team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(List.of(dead, team.getLast())));
     }

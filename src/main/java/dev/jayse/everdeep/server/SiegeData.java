@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
@@ -20,6 +21,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
@@ -60,6 +62,8 @@ public final class SiegeData extends SavedData {
     static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new SiegeData();
         int format = tag.getInt("format");
+        var awaitingReturn = readIds(tag, "returns");
+        var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"));
         long battleId = Math.max(Siege.FIRST_BATTLE, tag.getLong("battleId"));
         if (format < 1 || format > FORMAT) {
             data.unsupported = tag.copy();
@@ -71,9 +75,9 @@ public final class SiegeData extends SavedData {
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
-                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag)), battleId);
+                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag)), battleId, history, awaitingReturn);
         } else {
-            data.siege = new Siege(null, battleId);
+            data.siege = new Siege(null, battleId, history, awaitingReturn);
         }
         return data;
     }
@@ -91,7 +95,7 @@ public final class SiegeData extends SavedData {
         loaded.values().forEach(enemies::addAll);
         var v = siege.view().orElseThrow();
         siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
-                v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards()), siege.battleId());
+                v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards(), v.assets()), siege.battleId(), siege.history(), siege.pendingReturns());
         awaitingEnemies = false;
         setDirty();
         online.forEach(siege::onJoin);
@@ -101,6 +105,35 @@ public final class SiegeData extends SavedData {
         var hits = new HashMap<UUID, Long>();
         for (var id : enemies) hits.put(id, saved.contains(id.toString()) ? saved.getLong(id.toString()) : CoreAttack.NEVER_HIT);
         return hits;
+    }
+
+    private static BaseAssets readAssets(CompoundTag tag) {
+        var shop = new HashSet<String>();
+        tag.getList("shop", Tag.TAG_STRING).forEach(item -> shop.add(item.getAsString()));
+        var works = new HashMap<Cell, String>();
+        var list = tag.getList("works", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            var entry = list.getCompound(i);
+            if (entry.contains("pos", Tag.TAG_LONG) && entry.contains("block", Tag.TAG_STRING)) {
+                works.put(cell(BlockPos.of(entry.getLong("pos"))), entry.getString("block"));
+            }
+        }
+        return new BaseAssets(tag.getLong("coins"), shop, works);
+    }
+
+    private static void writeAssets(CompoundTag tag, BaseAssets assets) {
+        tag.putLong("coins", assets.coins());
+        var shop = new ListTag();
+        assets.shop().forEach(item -> shop.add(StringTag.valueOf(item)));
+        tag.put("shop", shop);
+        var works = new ListTag();
+        assets.builderWorks().forEach((part, block) -> {
+            var entry = new CompoundTag();
+            entry.putLong("pos", pos(part).asLong());
+            entry.putString("block", block);
+            works.add(entry);
+        });
+        tag.put("works", works);
     }
 
     private static WaveRewards readRewards(CompoundTag tag) {
@@ -153,6 +186,9 @@ public final class SiegeData extends SavedData {
         if (!readable()) return unsupported.copy();
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
         tag.putLong("battleId", siege.battleId());
+        tag.put("returns", writeIds(siege.pendingReturns()));
+        tag.putInt("defeats", siege.history().defeats());
+        tag.putInt("bestClearedWave", siege.history().bestClearedWave());
         siege.view().ifPresent(view -> {
             tag.putLong("center", pos(view.center()).asLong());
             tag.putDouble("health", view.health());
@@ -166,6 +202,7 @@ public final class SiegeData extends SavedData {
             });
             tag.put("hits", hits);
             writeRewards(tag, view.rewards());
+            writeAssets(tag, view.assets());
             tag.putInt("wave", view.wave().number());
             tag.putInt("participants", view.wave().participants());
             var groups = new ListTag();

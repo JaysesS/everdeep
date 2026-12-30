@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public final class Siege {
@@ -23,11 +25,12 @@ public final class Siege {
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
 
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT }
+    public record History(int defeats, int bestClearedWave) {}
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
                        Set<UUID> defenders, Set<UUID> fallen, int deployed,
-                       Map<UUID, Long> lastCoreHits, WaveRewards rewards) {
+                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets) {
         public View {
             defenders = Set.copyOf(defenders);
             fallen = Set.copyOf(fallen);
@@ -43,7 +46,7 @@ public final class Siege {
         }
 
         private View combat(double health, Set<UUID> fallen, int deployed, Map<UUID, Long> hits) {
-            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits, rewards);
+            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits, rewards, assets);
         }
 
         public Set<UUID> enemies() {
@@ -52,7 +55,7 @@ public final class Siege {
 
         public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
                                                         double equippedExtra, boolean entityAlive) {
-            if (stage != Stage.PREPARATION && !defenders.contains(id)) return Optional.empty();
+            if (stage != Stage.PREPARATION && stage != Stage.DEFEAT && !defenders.contains(id)) return Optional.empty();
             return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive);
         }
 
@@ -75,7 +78,7 @@ public final class Siege {
         }
 
         public static View preparation(Cell center, double health, Wave wave) {
-            return new View(center, health, wave, wave.preparationTicks(), Stage.PREPARATION, Set.of(), Set.of(), 0, Map.of(), WaveRewards.NONE);
+            return new View(center, health, wave, wave.preparationTicks(), Stage.PREPARATION, Set.of(), Set.of(), 0, Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
         }
     }
 
@@ -91,6 +94,8 @@ public final class Siege {
     }
 
     private View current;
+    private final Set<UUID> pendingReturns = new HashSet<>();
+    private History history = new History(0, 0);
     private long battleId = FIRST_BATTLE;
 
     public Siege() {}
@@ -100,8 +105,31 @@ public final class Siege {
     }
 
     public Siege(View saved, long battleId) {
+        this(saved, battleId, new History(0, 0), Set.of());
+    }
+
+    public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn) {
+        pendingReturns.addAll(awaitingReturn);
         current = saved;
         this.battleId = battleId;
+        this.history = history;
+    }
+
+    public Set<UUID> pendingReturns() {
+        return Set.copyOf(pendingReturns);
+    }
+
+    public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared, Predicate<ReturnPoint> safe,
+                                     Supplier<ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
+        if (!pendingReturns.contains(id)) return false;
+        var point = ReturnPoint.choose(personal, shared, safe, fallback);
+        if (point == null || !teleport.test(point)) return false;
+        pendingReturns.remove(id);
+        return true;
+    }
+
+    public History history() {
+        return history;
     }
 
     public long battleId() {
@@ -173,7 +201,7 @@ public final class Siege {
                 .map(Participant::id).collect(Collectors.toSet()) : Set.of();
         boolean start = remaining == 0 && !living.isEmpty();
         current = new View(current.center, current.health, current.wave, remaining,
-                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards);
+                start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets);
         if (start || remaining % 20 == 0) online.forEach(member -> member.send(current, start));
         return start;
     }
@@ -257,7 +285,9 @@ public final class Siege {
         if (current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
         if (current.defeatPending()) {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
-                    current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE);
+                    current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
+            pendingReturns.addAll(current.defenders);
+            history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
             current = null;
             battleId++;
             coreParts(defeat.center).forEach(removeCore);
@@ -267,9 +297,10 @@ public final class Siege {
         }
         if (current.remaining() != 0 || online.stream().noneMatch(member -> member.alive() && !member.spectator()
                 && current.livingDefender(member.id()))) return Outcome.UNDECIDED;
+        history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
         battleId++;
         current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
-                Set.of(), current.deployed, Map.of(), current.rewards);
+                Set.of(), current.deployed, Map.of(), current.rewards, current.assets);
         online.forEach(member -> member.send(current, true));
         return Outcome.VICTORY;
     }
@@ -293,7 +324,7 @@ public final class Siege {
         var eligible = online.stream().map(Participant::id).filter(current.defenders::contains).collect(Collectors.toSet());
         if (remaining > 0 && (eligible.isEmpty() || !rewards.votes().keySet().containsAll(eligible))) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
-                    current.defenders, Set.of(), current.deployed, Map.of(), rewards);
+                    current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets);
             if (remaining % 20 == 0) online.forEach(member -> member.send(current, false));
             return;
         }
@@ -302,7 +333,7 @@ public final class Siege {
         int participants = (int) online.stream().filter(member -> !member.spectator()).count();
         var next = Wave.announce(current.wave.number() + 1, participants, current.center);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
-                Set.of(), Set.of(), 0, Map.of(), result);
+                Set.of(), Set.of(), 0, Map.of(), result, current.assets);
         online.forEach(member -> member.send(current, true));
     }
 }

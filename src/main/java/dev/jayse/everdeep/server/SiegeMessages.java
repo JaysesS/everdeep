@@ -10,7 +10,7 @@ final class SiegeMessages {
         int seconds = (view.ticksLeft() + 19) / 20;
         var time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
         return Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),
-                view.wave().number(), view.remaining(), time);
+                view.wave().number(), view.remaining(), time, view.assets().coins());
     }
 
     static Component banner(Siege.View view) {

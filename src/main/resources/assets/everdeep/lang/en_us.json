@@ -8,7 +8,7 @@
   "everdeep.core.wrong_world": "You can only place a core in the Overworld",
   "everdeep.core.status": "Base core (%s, %s, %s) · Health %s",
   "everdeep.save.unsupported": "This version of Everdeep cannot read the saved siege format",
-  "everdeep.siege.preparation": "Preparing for wave %s · Enemies %s · %s",
+  "everdeep.siege.preparation": "Preparing for wave %s · Enemies %s · %s · Coins %s",
   "everdeep.siege.battle": "Battle · Wave %s · Enemies %s",
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.direction.north": "From the north",
@@ -20,5 +20,5 @@
   "everdeep.reward.core": "+10%% maximum core health",
   "everdeep.reward.damage": "+10%% damage against wave enemies",
   "everdeep.reward.result": "Team reward · %s",
-  "everdeep.siege.defeat": "Defeat · Wave %s · Base core destroyed"
+  "everdeep.siege.defeat": "Defeat · Wave %s · Base lost · Treasury empty · Place a core to start again"
 }

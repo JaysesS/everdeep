@@ -12,6 +12,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -126,5 +127,38 @@ class SiegeSaveTest {
         assertTrue(after.expired(wave));
         assertNotEquals(wave, after.battleId());
         assertEquals(Siege.Outcome.UNDECIDED, after.finishBattle(List.of()));
+    }
+
+    @Test
+    void reloadingAfterLossRetainsHistoryButNoTreasuryShopOrEnemyWorks() {
+        var tag = battle(4);
+        tag.putInt("defeats", 4);
+        tag.putInt("bestClearedWave", 15);
+        tag.putLong("coins", 200);
+        var shop = new ListTag();
+        shop.add(StringTag.valueOf("minecraft:iron_ingot"));
+        tag.put("shop", shop);
+        var works = new ListTag();
+        var bridge = new CompoundTag();
+        bridge.putLong("pos", 1234L);
+        bridge.putString("block", "minecraft:oak_planks");
+        works.add(bridge);
+        tag.put("works", works);
+        var before = SiegeData.load(tag, null);
+        var active = SiegeData.load(before.save(new CompoundTag(), null), null);
+        var assets = active.siege().view().orElseThrow().assets();
+        assertEquals(200, assets.coins());
+        assertTrue(assets.shop().contains("minecraft:iron_ingot"));
+        assertEquals(1, assets.builderWorks().size());
+        active.siege().defenderDied(DEFENDER);
+        assertEquals(Siege.Outcome.DEFEAT, active.siege().finishBattle(List.of()));
+        var saved = active.save(new CompoundTag(), null);
+        var after = SiegeData.load(saved, null).siege();
+        assertTrue(after.view().isEmpty());
+        assertEquals(new Siege.History(5, 15), after.history());
+        assertTrue(after.pendingReturns().contains(DEFENDER));
+        assertFalse(saved.contains("coins"));
+        assertFalse(saved.contains("shop"));
+        assertFalse(saved.contains("works"));
     }
 }

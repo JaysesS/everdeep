@@ -8,7 +8,7 @@
   "everdeep.core.wrong_world": "Ядро можно установить только в Верхнем мире",
   "everdeep.core.status": "Ядро базы (%s, %s, %s) · Здоровье %s",
   "everdeep.save.unsupported": "Эта версия Everdeep не поддерживает формат сохранённой осады",
-  "everdeep.siege.preparation": "Подготовка к волне %s · Противников %s · %s",
+  "everdeep.siege.preparation": "Подготовка к волне %s · Противников %s · %s · Монет %s",
   "everdeep.siege.battle": "Оборона · Волна %s · Противников %s",
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.direction.north": "С севера",
@@ -20,5 +20,5 @@
   "everdeep.reward.core": "+10%% к запасу здоровья ядра",
   "everdeep.reward.damage": "+10%% урона по противникам волны",
   "everdeep.reward.result": "Награда команды · %s",
-  "everdeep.siege.defeat": "Полное поражение · Волна %s · Ядро уничтожено"
+  "everdeep.siege.defeat": "Поражение · Волна %s · База потеряна · Казна пуста · Для новой осады установите ядро"
 }

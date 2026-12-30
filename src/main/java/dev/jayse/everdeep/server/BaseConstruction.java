@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.Everdeep;
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Construction;
 import dev.jayse.everdeep.siege.Siege;
@@ -11,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -24,6 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.PistonType;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -120,7 +123,7 @@ public final class BaseConstruction {
         chunk.setUnsaved(true);
     }
 
-    static void loseBase(ServerLevel level, Cell center) {
+    static void loseBase(ServerLevel level, Cell center, BaseAssets assets) {
         var world = new Demolition(level);
         int radius = Siege.BASE_RADIUS;
         for (int x = (center.x() - radius) >> 4; x <= (center.x() + radius) >> 4; x++) {
@@ -128,6 +131,20 @@ public final class BaseConstruction {
                 var chunk = level.getChunk(x, z);
                 if (chunk.hasData(PLACED)) chunk.getData(PLACED).demolish(center, world);
             }
+        }
+        assets.removeWorks(part -> {
+            var pos = SiegeData.pos(part);
+            var chunk = level.getChunkAt(pos);
+            var actual = key(level.getBlockState(pos));
+            if (chunk.hasData(PLACED) && chunk.getData(PLACED).matches(part, actual)) return null;
+            return actual;
+        }, part -> {
+            world.discardStorage(part);
+            world.removeWithoutDrops(part);
+        });
+        var bounds = new AABB(SiegeData.pos(center)).inflate(radius + 1);
+        for (var item : level.getEntitiesOfClass(ItemEntity.class, bounds)) {
+            if (Construction.inside(center, Siege.Dimension.OVERWORLD, item.getX(), item.getY(), item.getZ())) item.discard();
         }
     }
 

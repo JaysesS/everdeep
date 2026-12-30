@@ -7,7 +7,9 @@ import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent;
@@ -37,16 +39,17 @@ public final class SiegeServer {
         if (!server.tickRateManager().runsNormally()) return;
         var data = SiegeData.get(server);
         if (!data.readable()) return;
+        DefeatReturn.pending(server, data);
         var siege = data.siege();
         var view = siege.view().orElse(null);
         if (view == null) return;
         var online = SiegePlayers.online(server);
-        boolean active = siege.activeArea(online).isPresent();
+        boolean active = view.defeatPending() || siege.activeArea(online).isPresent();
         if (data.areaLoaded != active) {
             updateApproaches(server.overworld(), view, active);
             data.areaLoaded = active;
         }
-        if (!active && !view.defeatPending()) return;
+        if (!active) return;
         if (data.awaitingEnemies() && !view.defeatPending()) {
             WaveAttack.loadPreviousBattle(server.overworld(), data, view);
             return;
@@ -70,17 +73,34 @@ public final class SiegeServer {
     }
 
     private void finishBattle(ServerLevel level, SiegeData data, Siege.View view, List<Participant> online) {
+        // An interrupted loss can resume before the item entities in the forced chunks have loaded.
+        var latest = data.siege().view().orElseThrow();
+        if (latest.defeatPending() && !baseLoaded(level, latest)) return;
         var outcome = data.siege().finishBattle(online, part -> {
             var pos = SiegeData.pos(part);
             if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
-        }, center -> BaseConstruction.loseBase(level, center));
+        }, center -> BaseConstruction.loseBase(level, center, view.assets()));
         if (outcome == Siege.Outcome.UNDECIDED) return;
         data.setDirty();
         data.battleEntities.removeExpired(data.siege());
+        if (outcome == Siege.Outcome.DEFEAT) DefeatReturn.pending(level.getServer(), data);
         if (outcome == Siege.Outcome.DEFEAT && data.areaLoaded) {
             updateApproaches(level, view, false);
             data.areaLoaded = false;
         }
+    }
+
+    private static boolean baseLoaded(ServerLevel level, Siege.View view) {
+        var center = view.center();
+        int radius = Siege.BASE_RADIUS;
+        for (int x = (center.x() - radius) >> 4; x <= (center.x() + radius) >> 4; x++) {
+            for (int z = (center.z() - radius) >> 4; z <= (center.z() + radius) >> 4; z++) {
+                var chunk = level.getChunkSource().getChunkNow(x, z);
+                if (chunk == null || !chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING)
+                        || !level.areEntitiesLoaded(ChunkPos.asLong(x, z))) return false;
+            }
+        }
+        return true;
     }
 
     private void updateApproaches(ServerLevel level, Siege.View view, boolean active) {

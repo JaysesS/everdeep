@@ -84,7 +84,7 @@
 - [ ] [04.02 · Вернуть наблюдателя до выбора награды](../defeat/issues/02-observer.md) · [№13](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
 - [x] [04.03 · Завершить осаду при гибели команды или ядра](../defeat/issues/03-last-defender.md) · [№17](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md), [02.03](../core/issues/03-hits.md)
 - [ ] [04.04 · Сохранить бой для отключившегося союзника](../defeat/issues/04-offline-ally.md) · [№13, 17](../defeat/spec.md#testing-decisions) · после [04.02](../defeat/issues/02-observer.md), [04.03](../defeat/issues/03-last-defender.md), [03.04](../siege-cycle/issues/04-pause.md)
-- [ ] [04.05 · Удалить базу и начать заново в том же мире](../defeat/issues/05-reset-base.md) · [№17](../defeat/spec.md#testing-decisions), [№37](../core/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [02.02](../core/issues/02-boundary.md)
+- [x] [04.05 · Удалить базу и начать заново в том же мире](../defeat/issues/05-reset-base.md) · [№17](../defeat/spec.md#testing-decisions), [№37](../core/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [02.02](../core/issues/02-boundary.md)
 - [ ] [04.06 · Применить потери участника при повторном входе](../defeat/issues/06-inventory-loss.md) · [№17](../defeat/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [03.05](../siege-cycle/issues/05-admission.md)
 
 <a id="waves"></a>
@@ -245,6 +245,8 @@
 - [04.03](../defeat/issues/03-last-defender.md) · При потере команды или ядра наступает одно поражение. Оба исхода отменяют атаки, включая скрытые и повторно загруженные сущности.
 
 - [02.02](../core/issues/02-boundary.md) · Проверены внешние запасы, составные части построек и переносы. Тест серверного адаптера обнаруживает побочное оповещение внешнего компаратора при сносе сундука.
+
+- [04.05](../defeat/issues/05-reset-base.md) · После поражения сохраняется история мира и ожидающий перенос. У новой базы пустая казна и волна 1. Сценарии 17 и 37 проверены с двумя участниками.
 
 ### История обсуждений
 

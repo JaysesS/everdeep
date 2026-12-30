@@ -102,6 +102,14 @@ public final class Construction {
         }
     }
 
+    public static boolean inside(Cell center, Siege.Dimension world, double x, double y, double z) {
+        if (world != Siege.Dimension.OVERWORLD) return false;
+        double dx = x - (center.x() + 0.5);
+        double dy = y - (center.y() + 0.5);
+        double dz = z - (center.z() + 0.5);
+        return dx * dx + dy * dy + dz * dz <= Siege.BASE_RADIUS * Siege.BASE_RADIUS;
+    }
+
     public static boolean inside(Cell center, Cell part) {
         long x = (long) center.x() - part.x();
         long y = (long) center.y() - part.y();
