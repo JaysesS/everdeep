@@ -45,9 +45,9 @@ public final class Siege {
         }
     }
 
-    public record Observation(Revival event, int defeats, boolean fallen, int settled, int relocated, int pendingSince) {
+    public record Observation(Revival event, int defeats, boolean fallen, int settled, int relocated, boolean waiting) {
         public Observation(Revival event, int defeats, boolean fallen) {
-            this(event, defeats, fallen, defeats, 0, 0);
+            this(event, defeats, fallen, defeats, 0, false);
         }
 
         public boolean lost(History history) {
@@ -201,6 +201,7 @@ public final class Siege {
 
     public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn) {
         this(saved, battleId, history, awaitingReturn, Map.of());
+        awaitingReturn.forEach(id -> returnDefeats.put(id, history.defeats));
     }
 
     public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn, Map<UUID, Integer> returns) {
@@ -210,7 +211,6 @@ public final class Siege {
             rememberObservers(saved, history.defeats);
         } else current = saved;
         returnDefeats.putAll(returns);
-        awaitingReturn.forEach(id -> returnDefeats.putIfAbsent(id, history.defeats));
         this.battleId = battleId;
         this.history = history;
     }
@@ -351,22 +351,36 @@ public final class Siege {
     }
 
     public boolean reconcileReturn(UUID id, Observation player) {
-        int defeat = returnDefeats.getOrDefault(id, 0);
-        int required = defeat;
-        // A missing observer can have left inside a wall several waves before the loss.
-        if (observerLoss(id, player) == ObserverLoss.RESPAWN) {
-            required = Math.max(lossSequence(id), player.settled + 1);
+        boolean updated = recoverFall(id, player);
+        // Only last-wave defenders always need a return. For earlier observers the
+        // player's own receipt determines whether the victory was already delivered.
+        if (player.waiting || player.relocated < returnDefeats.getOrDefault(id, 0)
+                || observerLoss(id, player) == ObserverLoss.RESPAWN) {
+            return pendingReturns.add(id) || updated;
         }
-        // The player file can be newer than the world after a cancelled transfer.
-        if (player.pendingSince > 0 && player.pendingSince <= history.defeats) {
-            required = Math.max(required, player.settled);
-        }
-        if (required == 0) return false;
-        if (required != defeat) returnDefeats.put(id, required);
-        if (player.relocated < required) return pendingReturns.add(id) || required != defeat;
-        if (!pendingReturns.remove(id)) return false;
+        if (!pendingReturns.remove(id)) return updated;
         expeditions.forgetEntrance(id);
         return true;
+    }
+
+    private boolean recoverFall(UUID id, Observation player) {
+        if (!player.fallen || !player.lost(history)) return false;
+        int defeat = player.defeats + 1;
+        var known = observerOutcomes.get(id);
+        if (known != null && known.defeat > defeat) return false;
+        boolean same = known != null && known.defeat == defeat;
+        int sequence = Math.max(player.settled + 1, same ? known.sequence : defeat);
+        boolean fell = same && known.fallen;
+        var event = same && known.lastReturn.includesDeath(player.event) ? known.lastReturn : player.event;
+        var recovered = new ObserverOutcome(defeat, fell, event, sequence);
+        if (recovered.equals(known)) return false;
+        observerOutcomes.put(id, recovered);
+        if (same && returnDefeats.getOrDefault(id, 0) == known.sequence) returnDefeats.put(id, sequence);
+        return true;
+    }
+
+    public int returnReceipt(UUID id, Observation player) {
+        return Math.max(player.settled, returnDefeats.getOrDefault(id, 0));
     }
 
     public enum MineLogin { STAY, RETURN_TO_ENTRY, RETURN_AFTER_DEFEAT }
@@ -383,7 +397,7 @@ public final class Siege {
     public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared,
                                      Function<ReturnPoint, ReturnPoint.Landing> inspect,
                                      Supplier<ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
-        if (paused || !pendingReturns.contains(id)) return false;
+        if (paused || !pendingReturns.contains(id) || observing(id)) return false;
         var point = ReturnPoint.choose(personal, shared, p -> inspect.apply(p).possible(), fallback);
         if (point == null || !inspect.apply(point).ready() || !teleport.test(point)) return false;
         pendingReturns.remove(id);
@@ -755,7 +769,8 @@ public final class Siege {
 
     public boolean defenderDied(UUID id) {
         ready.remove(id);
-        if (paused || current == null || current.stage != Stage.BATTLE || !current.livingDefender(id)) return false;
+        if (paused || current == null || current.stage != Stage.BATTLE
+                || !current.livingDefender(id) || awaitingSafeReturn(id)) return false;
         markFallen(id);
         return true;
     }
@@ -894,7 +909,8 @@ public final class Siege {
 
     public boolean openVote(List<Participant> online) {
         if (paused || current == null || current.stage != Stage.RETURNING
-                || online.stream().anyMatch(member -> current.revivals.containsKey(member.id()))) return false;
+                || online.stream().anyMatch(member -> current.revivals.containsKey(member.id())
+                        || current.defenders.contains(member.id()) && awaitingSafeReturn(member.id()))) return false;
         current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
                 Set.of(), current.deployed, Map.of(), current.rewards, current.assets, current.revivals);
         online.forEach(member -> member.send(current, true));
@@ -904,7 +920,7 @@ public final class Siege {
     public boolean vote(int wave, UUID player, WaveRewards.Bonus bonus, List<Participant> online,
                         IntUnaryOperator draw) {
         if (paused || current == null || current.stage != Stage.REWARD || current.wave.number() != wave) return false;
-        if (current.admission(player) != Admission.VOTER || online.stream().noneMatch(p -> p.id().equals(player))) return false;
+        if (!canVote(player) || online.stream().noneMatch(p -> p.id().equals(player))) return false;
         if (!current.rewards.options().contains(bonus)) return false;
         settle(current.ticksLeft, current.rewards.vote(player, bonus), online, draw);
         return true;
@@ -916,9 +932,13 @@ public final class Siege {
         settle(Math.max(0, current.ticksLeft - ticks), current.rewards, online, draw);
     }
 
+    private boolean canVote(UUID id) {
+        return current.admission(id) == Admission.VOTER && !awaitingSafeReturn(id);
+    }
+
     private void settle(int remaining, WaveRewards rewards, List<Participant> online, IntUnaryOperator draw) {
         var eligible = online.stream().map(Participant::id)
-                .filter(id -> current.admission(id) == Admission.VOTER).collect(Collectors.toSet());
+                .filter(this::canVote).collect(Collectors.toSet());
         if (remaining > 0 && (eligible.isEmpty() || !rewards.votes().keySet().containsAll(eligible))) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
                     current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets, current.revivals);

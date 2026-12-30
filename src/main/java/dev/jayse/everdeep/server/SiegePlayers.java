@@ -122,14 +122,21 @@ public final class SiegePlayers {
                 player.wonGame, player.isSpectator(),
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
                 notice -> {
-                    if (notice.announcement() && notice.view().stage() != Siege.Stage.BATTLE) {
-                        WaitingMode.apply(player, SiegeData.get(player.server).siege());
-                    }
+                    var data = SiegeData.get(player.server);
                     if (notice.paused()) {
+                        if (notice.view().stage() != Siege.Stage.BATTLE) WaitingMode.apply(player, data.siege());
                         SiegePause.show(player, notice.view());
                         return;
                     }
-                    if (SiegeData.get(player.server).awaitingEnemies()) return;
+                    if (data.awaitingEnemies()) return;
+                    if (notice.announcement()) {
+                        beforeAnnouncement(notice.view(), () -> WaitingMode.apply(player, data.siege()),
+                                () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
+                    }
+                    if (notice.view().stage() != Siege.Stage.DEFEAT && data.siege().awaitingSafeReturn(player.getUUID())) {
+                        player.displayClientMessage(Component.translatable("everdeep.gate.loading"), true);
+                        return;
+                    }
                     display.accept(notice);
                     CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());
@@ -137,10 +144,14 @@ public final class SiegePlayers {
                 });
     }
 
+    static void beforeAnnouncement(Siege.View view, Runnable syncMode, Runnable hearts, Runnable settleLoss) {
+        hearts.run();
+        if (view.stage() == Siege.Stage.DEFEAT) settleLoss.run();
+        if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
+    }
+
     private static void announce(ServerPlayer player, Siege.View view) {
-        applyHearts(player, player, view);
         if (view.stage() == Siege.Stage.DEFEAT) {
-            restoreCondition(player, SiegeData.get(player.server));
             player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
             return;
         }
