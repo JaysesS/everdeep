@@ -72,8 +72,8 @@ public final class SiegeServer {
     private void finishBattle(ServerLevel level, SiegeData data, Siege.View view, List<Participant> online) {
         var outcome = data.siege().finishBattle(online, part -> {
             var pos = SiegeData.pos(part);
-            if (level.getBlockState(pos).getBlock() instanceof CoreBlock) level.removeBlock(pos, false);
-        });
+            if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
+        }, center -> BaseConstruction.loseBase(level, center));
         if (outcome == Siege.Outcome.UNDECIDED) return;
         data.setDirty();
         data.battleEntities.removeExpired(data.siege());

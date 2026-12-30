@@ -250,10 +250,10 @@ public final class Siege {
     }
 
     public Outcome finishBattle(List<Participant> online) {
-        return finishBattle(online, part -> {});
+        return finishBattle(online, part -> {}, center -> {});
     }
 
-    public Outcome finishBattle(List<Participant> online, Consumer<Cell> removeCore) {
+    public Outcome finishBattle(List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
         if (current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
         if (current.defeatPending()) {
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
@@ -261,6 +261,7 @@ public final class Siege {
             current = null;
             battleId++;
             coreParts(defeat.center).forEach(removeCore);
+            loseBase.accept(defeat.center);
             online.forEach(member -> member.send(defeat, true));
             return Outcome.DEFEAT;
         }

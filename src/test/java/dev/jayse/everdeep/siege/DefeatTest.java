@@ -29,7 +29,7 @@ class DefeatTest {
 
     private void assertLostOnce(Siege siege, List<Participant> players) {
         var removed = new ArrayList<Cell>();
-        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(players, removed::add));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(players, removed::add, pos -> assertEquals(center, pos)));
         assertEquals(9, removed.size());
         assertEquals(9, removed.stream().distinct().count());
         assertTrue(removed.contains(center));
@@ -144,7 +144,7 @@ class DefeatTest {
                 siege.defenderDied(one);
                 siege.defenderDied(two);
             }
-            assertEquals(outcome, siege.finishBattle(both, removed::add));
+            assertEquals(outcome, siege.finishBattle(both, removed::add, pos -> assertEquals(Siege.Outcome.DEFEAT, outcome)));
             projectiles.removeIf(siege::expired);
             assertEquals(List.of(vanilla), projectiles);
             assertEquals(outcome == Siege.Outcome.DEFEAT ? 9 : 0, removed.size());

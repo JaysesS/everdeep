@@ -1,0 +1,116 @@
+package dev.jayse.everdeep.siege;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BaseBoundaryTest {
+    private final Cell center = new Cell(-10, 80, 25);
+    private final Cell inside = offset(0, 0, -31);
+    private final Cell outside = offset(0, 0, -33);
+    private final Cell innerHalf = offset(32, 0, 0);
+    private final Cell outerHalf = offset(33, 0, 0);
+    private final Cell natural = offset(12, 0, 0);
+    private final Cell unknown = offset(15, 0, 0);
+    private final Map<Cell, String> blocks = new HashMap<>();
+    private final Map<Cell, Integer> contents = new HashMap<>();
+    private final Construction marks = new Construction();
+
+    private Cell offset(int x, int y, int z) {
+        return new Cell(center.x() + x, center.y() + y, center.z() + z);
+    }
+
+    private void chest(Cell part, int items) {
+        blocks.put(part, "minecraft:chest");
+        contents.put(part, items);
+        marks.placed(part, blocks.get(part));
+    }
+
+    @Test
+    void firstModelLosesOnlyTheMarkedInnerChestsAndTheirOwnSlots() {
+        chest(inside, 5);
+        chest(outside, 6);
+        chest(innerHalf, 8);
+        chest(outerHalf, 20);
+        blocks.put(natural, "minecraft:stone");
+        blocks.put(unknown, "minecraft:chest");
+        contents.put(unknown, 7);
+        var saved = new Construction(marks.snapshot());
+        var siege = new Siege();
+        var site = new Siege.Site() {
+            @Override public boolean freeAndSupported(Cell pos) { return true; }
+            @Override public boolean install(List<Cell> parts) {
+                parts.forEach(p -> blocks.put(p, "everdeep:base_core"));
+                return true;
+            }
+        };
+        var target = new Siege.Target(center, offset(0, -1, 0));
+        var builder = new ArrayList<Participant.Notice>();
+        var miner = new ArrayList<Participant.Notice>();
+        var one = new Participant(new UUID(0, 1), Siege.Dimension.OVERWORLD, true, false, builder::add);
+        var two = new Participant(new UUID(0, 2), Siege.Dimension.MINING, true, false, miner::add);
+        var team = List.of(one, two);
+        assertEquals(Siege.Placement.PREVIEW, siege.placeCore(target, Siege.Dimension.OVERWORLD, false, null, site, team));
+        assertEquals(32, Siege.BASE_RADIUS);
+        assertEquals(Set.of(inside, innerHalf), saved.losses(center, blocks::get));
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, team));
+        siege.advance(siege.view().orElseThrow().ticksLeft(), team);
+        siege.defenderDied(one.id());
+        siege.defenderDied(two.id());
+        var result = siege.finishBattle(team, blocks::remove, origin -> {
+            assertEquals(target.center(), origin);
+            saved.demolish(origin, blocks::get, part -> {
+                contents.remove(part);
+                blocks.remove(part);
+            });
+        });
+        assertEquals(Siege.Outcome.DEFEAT, result);
+        assertEquals(Siege.Stage.DEFEAT, builder.getLast().view().stage());
+        assertEquals(target.center(), builder.getLast().view().center());
+        assertEquals(builder, miner);
+        assertEquals(Set.of(natural, unknown, outerHalf, outside), blocks.keySet());
+        assertEquals(Map.of(outerHalf, 20, outside, 6, unknown, 7), contents);
+        assertEquals(Set.of(outerHalf, outside), saved.snapshot().keySet());
+    }
+
+    @Test
+    void threeDimensionalDistanceIncludesTheSurfaceButExcludesTheCubeCorners() {
+        int radius = Siege.BASE_RADIUS;
+        var top = offset(0, radius, 0);
+        var bottom = offset(0, -radius, 0);
+        var beyond = offset(0, radius, 1);
+        var diagonal = offset(radius, radius, radius);
+        for (var part : List.of(top, bottom, beyond, diagonal)) chest(part, 1);
+        assertEquals(Set.of(top, bottom), marks.losses(center, blocks::get));
+    }
+
+    @Test
+    void confirmedTransfersSurviveReloadAndAmbiguousReplacementsLoseTheirMark() {
+        var block = "minecraft:sand";
+        marks.placed(outside, block);
+        var afterPush = offset(0, 0, -32);
+        var pushed = marks.take(outside, block);
+        assertTrue(pushed);
+        marks.placed(afterPush, block);
+        var saved = new Construction(marks.snapshot());
+        assertFalse(saved.take(outside, block));
+        assertTrue(saved.take(afterPush, block));
+        var landed = offset(0, -1, -Siege.BASE_RADIUS + 1);
+        saved.landed(landed, block, "minecraft:gravel");
+        assertTrue(saved.snapshot().isEmpty());
+        saved.landed(landed, block, block);
+        assertEquals(Set.of(landed), new Construction(saved.snapshot()).losses(center, p -> block));
+        saved.replaced(landed);
+        assertTrue(saved.losses(center, p -> block).isEmpty());
+        saved.placed(landed, block);
+        assertTrue(saved.losses(center, p -> "minecraft:gravel").isEmpty());
+        assertFalse(saved.take(landed, "minecraft:gravel"));
+        assertTrue(saved.snapshot().isEmpty());
+    }
+}

@@ -2,6 +2,7 @@ package dev.jayse.everdeep;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
+import dev.jayse.everdeep.server.BaseConstruction;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.network.RewardPackets;
 import net.neoforged.api.distmarker.Dist;
@@ -31,6 +32,7 @@ public final class Everdeep {
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         BLOCKS.register(bus);
         ITEMS.register(bus);
+        BaseConstruction.register(bus);
         new SiegeServer(bus, MOD_ID);
     }
 }
