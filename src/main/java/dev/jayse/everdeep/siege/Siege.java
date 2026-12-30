@@ -119,17 +119,18 @@ public final class Siege {
         return Set.copyOf(pendingReturns);
     }
 
-    public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared, Predicate<ReturnPoint> safe,
+    public boolean returnAfterDefeat(UUID id, ReturnPoint personal, Cell shared,
+                                     Function<ReturnPoint, ReturnPoint.Landing> inspect,
                                      Supplier<ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
         if (!pendingReturns.contains(id)) return false;
-        var point = ReturnPoint.choose(personal, shared, safe, fallback);
-        if (point == null || !teleport.test(point)) return false;
+        var point = ReturnPoint.choose(personal, shared, p -> inspect.apply(p).possible(), fallback);
+        if (point == null || !inspect.apply(point).ready() || !teleport.test(point)) return false;
         pendingReturns.remove(id);
         return true;
     }
 
-    public boolean clearPreviousHearts(UUID id, int awardedAfterDefeats) {
-        return current == null || pendingReturns.contains(id) || awardedAfterDefeats != history.defeats;
+    public boolean clearPreviousHearts(int awardedAfterDefeats) {
+        return current == null || awardedAfterDefeats != history.defeats;
     }
 
     public History history() {

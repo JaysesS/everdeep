@@ -45,7 +45,7 @@ public final class SiegePlayers {
             return;
         }
         var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-        if (data.siege().clearPreviousHearts(player.getUUID(), persisted.getInt(HEARTS_SIEGE))) {
+        if (data.siege().clearPreviousHearts(persisted.getInt(HEARTS_SIEGE))) {
             var attribute = player.getAttribute(Attributes.MAX_HEALTH);
             if (attribute != null && attribute.hasModifier(HEARTS)) {
                 attribute.removeModifier(HEARTS);

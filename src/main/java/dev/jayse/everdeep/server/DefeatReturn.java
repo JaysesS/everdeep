@@ -1,8 +1,8 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.ReturnPoint;
+import dev.jayse.everdeep.siege.ReturnPoint.Landing;
 import dev.jayse.everdeep.siege.Siege;
-import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
@@ -31,7 +31,7 @@ final class DefeatReturn {
             var world = server.overworld();
             var spawn = world.getSharedSpawnPos();
             if (siege.returnAfterDefeat(id, personal(player), SiegeData.cell(spawn),
-                    point -> safeFeet(player, point) != null, () -> surface(player, world, spawn),
+                    point -> inspect(player, point), () -> surface(player, world, spawn),
                     point -> move(player, point))) data.setDirty();
         }
     }
@@ -55,22 +55,20 @@ final class DefeatReturn {
         };
     }
 
-    static boolean firmFloor(boolean sturdyBelow, double height) {
-        return sturdyBelow && height == 0;
-    }
-
-    private static Vec3 safeFeet(ServerPlayer player, ReturnPoint point) {
+    private static Landing inspect(ServerPlayer player, ReturnPoint point) {
         var level = destination(player.server, point);
         var pos = SiegeData.pos(point.feet());
         if (level == null || level.isOutsideBuildHeight(pos.below()) || level.isOutsideBuildHeight(pos.above())
-                || !level.getWorldBorder().isWithinBounds(pos)) return null;
-        if (!level.getFluidState(pos.below()).isEmpty() || unsafe(level, pos) || unsafe(level, pos.above())) return null;
+                || !level.getWorldBorder().isWithinBounds(pos)) return Landing.BLOCKED;
+        if (!level.getFluidState(pos.below()).isEmpty() || unsafe(level, pos) || unsafe(level, pos.above())) {
+            return Landing.BLOCKED;
+        }
         var feet = DismountHelper.findSafeDismountLocation(EntityType.PLAYER, level, pos, true);
-        if (feet == null || !firmFloor(level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP),
-                feet.y - pos.getY())) return null;
+        if (feet == null) return Landing.BLOCKED;
         var box = EntityType.PLAYER.getDimensions().makeBoundingBox(feet);
-        if (!level.getEntities(player, box, entity -> entity.isAlive() && !entity.isSpectator()).isEmpty()) return null;
-        return feet;
+        boolean sturdy = level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
+        boolean occupied = !level.getEntities(player, box, entity -> entity.isAlive() && !entity.isSpectator()).isEmpty();
+        return new Landing(sturdy, feet.y - pos.getY(), loaded(player, level, pos), occupied);
     }
 
     private static boolean unsafe(ServerLevel level, BlockPos pos) {
@@ -79,32 +77,26 @@ final class DefeatReturn {
                 || EntityType.PLAYER.isBlockDangerous(state) || state.is(Blocks.POINTED_DRIPSTONE);
     }
 
-    static boolean ready(BlockPos pos, BiPredicate<Integer, Integer> visible, Runnable request) {
+    private static boolean loaded(ServerPlayer player, ServerLevel level, BlockPos pos) {
+        var source = level.getChunkSource();
         // Include adjacent sections for entities crossing the edge of a chunk.
         for (int x = (pos.getX() - 3) >> 4; x <= (pos.getX() + 3) >> 4; x++) {
             for (int z = (pos.getZ() - 3) >> 4; z <= (pos.getZ() + 3) >> 4; z++) {
-                if (visible.test(x, z)) continue;
-                request.run();
-                return false;
+                var chunk = source.getChunkNow(x, z);
+                if (chunk == null || !chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING)
+                        || !level.areEntitiesLoaded(ChunkPos.asLong(x, z))) {
+                    source.addRegionTicket(TicketType.POST_TELEPORT, new ChunkPos(pos), 2, player.getId());
+                    return false;
+                }
             }
         }
         return true;
     }
 
-    private static boolean loaded(ServerPlayer player, ServerLevel level, BlockPos pos) {
-        var source = level.getChunkSource();
-        return ready(pos, (x, z) -> {
-            var chunk = source.getChunkNow(x, z);
-            return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING)
-                    && level.areEntitiesLoaded(ChunkPos.asLong(x, z));
-        }, () -> source.addRegionTicket(TicketType.POST_TELEPORT, new ChunkPos(pos), 2, player.getId()));
-    }
-
     private static boolean move(ServerPlayer player, ReturnPoint point) {
         var level = destination(player.server, point);
-        if (level == null || !loaded(player, level, SiegeData.pos(point.feet()))) return false;
-        var feet = safeFeet(player, point);
-        if (feet == null) return false;
+        if (level == null) return false;
+        var feet = SiegeData.pos(point.feet()).getBottomCenter();
         if (player.isSleeping()) player.stopSleepInBed(true, true);
         player.teleportTo(level, feet.x, feet.y, feet.z, player.getYRot(), player.getXRot());
         if (player.level() != level || player.position().distanceToSqr(feet) > 0.01) return false;
@@ -120,7 +112,7 @@ final class DefeatReturn {
             if (!level.getWorldBorder().isWithinBounds(column)) continue;
             var top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
             var point = new ReturnPoint(Siege.Dimension.OVERWORLD, SiegeData.cell(top));
-            if (safeFeet(player, point) != null) return point;
+            if (inspect(player, point).possible()) return point;
         }
         // No usable ground near spawn. Only build in empty space above the surface.
         for (var column : BlockPos.withinManhattan(spawn, 12, 0, 12)) {

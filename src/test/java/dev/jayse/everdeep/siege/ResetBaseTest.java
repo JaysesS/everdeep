@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResetBaseTest {
+    private static final ReturnPoint.Landing FREE = new ReturnPoint.Landing(true, 0, true, false);
     private final Cell core = new Cell(10, 70, 20);
     private final Cell fort = new Cell(15, 71, 22);
     private final Cell launcher = new Cell(11, 74, 24);
@@ -108,7 +109,7 @@ class ResetBaseTest {
         var old = battle();
         var away = new UUID(3, 0);
         int earned = old.history().defeats();
-        assertFalse(old.clearPreviousHearts(away, earned));
+        assertFalse(old.clearPreviousHearts(earned));
         old.defenderDied(one);
         old.defenderDied(two);
         old.finishBattle(online);
@@ -122,8 +123,31 @@ class ResetBaseTest {
         after.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, online);
         after.advance(after.view().orElseThrow().ticksLeft(), online);
         assertEquals(Siege.Stage.BATTLE, after.view().orElseThrow().stage());
-        assertTrue(after.clearPreviousHearts(away, earned));
-        assertFalse(after.clearPreviousHearts(away, after.history().defeats()));
+        assertTrue(after.clearPreviousHearts(earned));
+        assertFalse(after.clearPreviousHearts(after.history().defeats()));
+    }
+
+    @Test
+    void aPendingTransferCannotHealAgainOnASecondLoginInTheNewSiege() {
+        var v = battle().view().orElseThrow();
+        var prep = new Siege.View(core, 1000, v.wave(), 900, Siege.Stage.PREPARATION, Set.of(), Set.of(), 0,
+                Map.of(), v.rewards(), BaseAssets.EMPTY);
+        var after = new Siege(prep, 9, new Siege.History(1, 7), Set.of(one));
+        double hp = 10;
+        double equipped = 0;
+        int issued = 0;
+        for (int login = 0; login < 2; login++) {
+            if (after.clearPreviousHearts(issued)) equipped = 0;
+            var update = prep.applyHearts(one, hp, equipped, equipped, true);
+            if (update.isPresent()) {
+                hp = update.get().health();
+                equipped = update.get().extra();
+                issued = after.history().defeats();
+            }
+            assertEquals(12, hp);
+            assertEquals(2, equipped);
+            assertTrue(after.pendingReturns().contains(one));
+        }
     }
 
     @Test
@@ -132,10 +156,10 @@ class ResetBaseTest {
         siege.defenderDied(one);
         siege.defenderDied(two);
         siege.finishBattle(online);
-        assertFalse(siege.returnAfterDefeat(one, null, home, p -> true, () -> fail(), point -> false));
-        assertFalse(siege.returnAfterDefeat(new UUID(3, 0), null, home, p -> true, () -> fail(), point -> fail()));
+        assertFalse(siege.returnAfterDefeat(one, null, home, p -> FREE, () -> fail(), point -> false));
+        assertFalse(siege.returnAfterDefeat(new UUID(3, 0), null, home, p -> FREE, () -> fail(), point -> fail()));
         assertEquals(Set.of(one, two), siege.pendingReturns());
-        assertTrue(siege.returnAfterDefeat(one, null, home, p -> true, () -> fail(), point -> true));
+        assertTrue(siege.returnAfterDefeat(one, null, home, p -> FREE, () -> fail(), point -> true));
         assertEquals(Set.of(two), siege.pendingReturns());
     }
 
@@ -170,9 +194,9 @@ class ResetBaseTest {
         var received = new ArrayList<ReturnPoint>();
         for (var player : online) {
             var personal = player.id().equals(one) ? missingBed : mine;
-            assertTrue(siege.returnAfterDefeat(player.id(), personal, shared, point -> point.equals(safe) || point.equals(mine),
+            assertTrue(siege.returnAfterDefeat(player.id(), personal, shared, point -> point.equals(safe) || point.equals(mine) ? FREE : ReturnPoint.Landing.BLOCKED,
                     () -> fail("No platform needed"), received::add));
-            assertFalse(siege.returnAfterDefeat(player.id(), personal, shared, point -> true,
+            assertFalse(siege.returnAfterDefeat(player.id(), personal, shared, point -> FREE,
                     () -> fail("Already returned"), received::add));
         }
         assertEquals(List.of(safe, safe), received);
@@ -188,10 +212,10 @@ class ResetBaseTest {
         var personal = new ReturnPoint(Siege.Dimension.NETHER, home);
         var platform = new ReturnPoint(Siege.Dimension.OVERWORLD, new Cell(13, 110, 0));
         var received = new ArrayList<ReturnPoint>();
-        assertTrue(siege.returnAfterDefeat(one, personal, core, point -> true, () -> fail(), received::add));
-        assertFalse(siege.returnAfterDefeat(two, null, core, point -> false, () -> null, received::add));
+        assertTrue(siege.returnAfterDefeat(one, personal, core, point -> FREE, () -> fail(), received::add));
+        assertFalse(siege.returnAfterDefeat(two, null, core, point -> ReturnPoint.Landing.BLOCKED, () -> null, received::add));
         assertTrue(siege.pendingReturns().contains(two));
-        assertTrue(siege.returnAfterDefeat(two, null, core, point -> false, () -> platform, received::add));
+        assertTrue(siege.returnAfterDefeat(two, null, core, point -> point.equals(platform) ? FREE : ReturnPoint.Landing.BLOCKED, () -> platform, received::add));
         assertEquals(List.of(personal, platform), received);
     }
 }

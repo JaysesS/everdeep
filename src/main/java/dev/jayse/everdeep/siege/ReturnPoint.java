@@ -4,6 +4,18 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public record ReturnPoint(Siege.Dimension dimension, Cell feet) {
+    public record Landing(boolean sturdyBelow, double height, boolean loaded, boolean occupied) {
+        public static final Landing BLOCKED = new Landing(false, 0, true, false);
+
+        public boolean possible() {
+            return sturdyBelow && height == 0 && !occupied;
+        }
+
+        public boolean ready() {
+            return possible() && loaded;
+        }
+    }
+
     static ReturnPoint choose(ReturnPoint personal, Cell shared, Predicate<ReturnPoint> safe,
                               Supplier<ReturnPoint> fallback) {
         if (personal != null && personal.dimension != Siege.Dimension.MINING
