@@ -28,17 +28,32 @@ class ReadinessTest {
 
     @ParameterizedTest
     @CsvSource({"1,18", "2,3", "6,3", "11,18"})
-    void twoWorldsConfirmTheAnnouncedWaveAfterTwelveMinutes(int wave, int minutesLeft) {
+    void firstModelMinutesLeftAfterTwelveMinutes(int wave, int minutesLeft) {
+        var siege = preparation(wave);
+        assertFalse(siege.advance(12 * 1200, online));
+        assertTrue(siege.ready(builder, 37, true, online));
+        assertEquals(minutesLeft * 1200, home.getLast().view().ticksLeft());
+        assertEquals(home, away);
+        assertTrue(siege.ready(builder, 37, false, online));
+        assertTrue(siege.ready(builder, 37, true, online));
+        assertTrue(siege.ready(miner, 37, true, online));
+        assertEquals(Siege.Stage.BATTLE, home.getLast().view().stage());
+        assertEquals(home, away);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 6, 11})
+    void twoWorldsConfirmTheAnnouncedWave(int wave) {
         var siege = preparation(wave);
         var announced = siege.view().orElseThrow().wave();
-        assertFalse(siege.advance(12 * 1200, online));
+        assertFalse(siege.advance(1, online));
         assertTrue(siege.ready(builder, 37, true, online));
         assertTrue(siege.ready(builder, 37, false, online));
         assertTrue(siege.readyPlayers().isEmpty());
         assertTrue(siege.ready(builder, 37, true, online));
         assertEquals(Set.of(builder), siege.readyPlayers());
         assertEquals(Siege.Stage.PREPARATION, home.getLast().view().stage());
-        assertEquals(minutesLeft * 1200, home.getLast().view().ticksLeft());
+        assertEquals(announced.preparationTicks() - 1, home.getLast().view().ticksLeft());
         assertEquals(home, away);
 
         assertTrue(siege.ready(miner, 37, true, online));
@@ -58,13 +73,14 @@ class ReadinessTest {
     @Test
     void noReadyStateSurvivesADeathOrAFastReconnectDuringTheExtendedTimer() {
         var siege = preparation(11);
-        siege.advance(12 * 1200, online);
+        siege.advance(1, online);
+        int before = siege.view().orElseThrow().ticksLeft();
         assertTrue(siege.ready(miner, 37, true, online));
         siege.disconnected(miner);
         siege.onJoin(second);
         assertTrue(siege.ready(builder, 37, true, online));
         assertEquals(Set.of(builder), siege.readyPlayers());
-        assertEquals(18 * 1200, away.getLast().view().ticksLeft());
+        assertEquals(before, away.getLast().view().ticksLeft());
         assertEquals(home.getLast().view(), away.getLast().view());
 
         assertFalse(siege.defenderDied(builder));
@@ -84,15 +100,21 @@ class ReadinessTest {
         var waiting = List.of(dead, watching);
         assertFalse(siege.ready(miner, 37, true, waiting));
         assertFalse(siege.ready(builder, 37, true, waiting));
-        assertFalse(siege.advance(18000, List.of()));
-        assertEquals(18000, siege.view().orElseThrow().ticksLeft());
-        assertFalse(siege.advance(18000, waiting));
+        int duration = siege.view().orElseThrow().ticksLeft();
+        assertFalse(siege.advance(duration, List.of()));
+        assertEquals(duration, siege.view().orElseThrow().ticksLeft());
+        var respawned = new Participant(miner, Siege.Dimension.OVERWORLD, true, false, away::add);
+        assertTrue(siege.openStorage(respawned, center, builder));
+        siege.closeStorage(miner);
+        assertTrue(siege.offerRepair(respawned, center, builder, false).isPresent());
+        siege.closeRepair(miner);
+        assertFalse(siege.advance(duration, waiting));
         assertEquals(0, siege.view().orElseThrow().ticksLeft());
         assertFalse(siege.canStayInMine(0));
-        assertFalse(siege.openStorage(second, center, builder));
-        assertTrue(siege.offerRepair(second, center, builder, false).isEmpty());
+        assertFalse(siege.openStorage(respawned, center, builder));
+        assertTrue(siege.offerRepair(respawned, center, builder, false).isEmpty());
         assertFalse(siege.ready(miner, 37, true, online));
-        assertTrue(siege.advance(1, List.of(second, watching)));
+        assertTrue(siege.advance(1, List.of(respawned, watching)));
         assertEquals(Set.of(miner), siege.view().orElseThrow().defenders());
     }
 
@@ -103,16 +125,23 @@ class ReadinessTest {
         assertFalse(siege.ready(miner, 37, true, List.of(first)));
         siege.restoreExpeditions(new Expeditions(36, 37, null, Map.of()));
         assertFalse(siege.ready(builder, 37, true, online));
-        assertFalse(siege.advance(36000, online));
+        int duration = siege.view().orElseThrow().ticksLeft();
+        assertFalse(siege.advance(duration, online));
         assertTrue(siege.readyPlayers().isEmpty());
-        assertEquals(36000, siege.view().orElseThrow().ticksLeft());
+        assertEquals(duration, siege.view().orElseThrow().ticksLeft());
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void finalTickAndReadinessHaveOneWinnerAndAStaleRepairCostsNothing(boolean timerFirst) {
-        var siege = preparation(2);
-        siege.advance(17999, online);
+    @CsvSource({"2,false", "2,true", "6,false", "6,true", "11,false", "11,true"})
+    void finalTickAndReadinessHaveOneWinnerAndAStaleRepairCostsNothing(int wave, boolean timerFirst) {
+        var siege = preparation(wave);
+        var announced = siege.view().orElseThrow().wave();
+        assertFalse(siege.advance(announced.preparationTicks() - 1, online));
+        assertTrue(siege.ready(builder, 37, true, online));
+        assertTrue(siege.ready(builder, 37, false, online));
+        assertTrue(siege.readyPlayers().isEmpty());
+        assertEquals(1, home.getLast().view().ticksLeft());
+        assertEquals(home, away);
         siege.offerRepair(first, center, miner, false).orElseThrow();
         assertTrue(siege.ready(builder, 37, true, online));
         if (timerFirst) assertTrue(siege.advance(1, online));
@@ -122,6 +151,7 @@ class ReadinessTest {
         assertEquals(400, siege.view().orElseThrow().health());
         assertEquals(1, home.stream().filter(Participant.Notice::announcement).count());
         assertEquals(Siege.Stage.BATTLE, home.getLast().view().stage());
+        assertEquals(announced, home.getLast().view().wave());
         assertEquals(home, away);
     }
 
@@ -150,17 +180,18 @@ class ReadinessTest {
         assertTrue(siege.defenderDied(miner));
         assertTrue(siege.enemyDied(enemy, online));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
-        siege.advanceVote(1200, online, bound -> 0);
+        siege.advanceVote(siege.view().orElseThrow().ticksLeft(), online, bound -> 0);
         assertTrue(siege.renewMine(Set.of(), List.of(), generation ->
                 new MiningPortals.Platform(new Cell(0, 90, 0), MiningPortalsTest.READY)));
         siege.disconnected(miner);
         siege.onJoin(second);
         assertEquals(11, away.getLast().view().wave().number());
-        assertEquals(36000, away.getLast().view().ticksLeft());
+        int duration = away.getLast().view().wave().preparationTicks();
+        assertEquals(duration, away.getLast().view().ticksLeft());
         assertFalse(siege.ready(miner, previous, true, online));
         assertTrue(siege.ready(builder, siege.battleId(), true, online));
-        assertFalse(siege.advance(12 * 1200, online));
-        assertEquals(18 * 1200, home.getLast().view().ticksLeft());
+        assertFalse(siege.advance(20, online));
+        assertEquals(duration - 20, home.getLast().view().ticksLeft());
         assertEquals(home.getLast().view(), away.getLast().view());
         assertEquals(Set.of(builder), siege.readyPlayers());
     }
