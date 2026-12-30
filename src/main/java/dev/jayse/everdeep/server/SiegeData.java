@@ -26,7 +26,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 public final class SiegeData extends SavedData {
     private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
-    private static final int FORMAT = 3;
+    private static final int FORMAT = 4;
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
@@ -56,6 +56,7 @@ public final class SiegeData extends SavedData {
     static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new SiegeData();
         int format = tag.getInt("format");
+        long battleId = Math.max(1, tag.getLong("battleId"));
         if (format < 1 || format > FORMAT) {
             data.unsupported = tag.copy();
         } else if (tag.contains("center")) {
@@ -65,17 +66,20 @@ public final class SiegeData extends SavedData {
             Wave wave = format == 1 ? Wave.announce(tag.getInt("wave"), 1, center) : readWave(tag);
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
-                    tag.getInt("ticks"), stage, defenders, tag.getInt("deployed"), lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag)));
+                    tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
+                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag)), battleId);
+        } else {
+            data.siege = new Siege(null, battleId);
         }
         return data;
     }
 
     boolean awaitingEnemies() {
-        return awaitingEnemies;
+        return awaitingEnemies && siege.battleId() == 1;
     }
 
     void onJoin(Participant member) {
-        if (!awaitingEnemies) siege.onJoin(member);
+        if (!awaitingEnemies()) siege.onJoin(member);
     }
 
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
@@ -83,7 +87,7 @@ public final class SiegeData extends SavedData {
         loaded.values().forEach(enemies::addAll);
         var v = siege.view().orElseThrow();
         siege = new Siege(new Siege.View(v.center(), v.health(), v.wave(), v.ticksLeft(), v.stage(),
-                v.defenders(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards()));
+                v.defenders(), v.fallen(), v.deployed(), lastHits(enemies, new CompoundTag()), v.rewards()), siege.battleId());
         awaitingEnemies = false;
         setDirty();
         online.forEach(siege::onJoin);
@@ -143,12 +147,14 @@ public final class SiegeData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         if (!readable()) return unsupported.copy();
-        tag.putInt("format", awaitingEnemies ? 2 : FORMAT);
+        tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
+        tag.putLong("battleId", siege.battleId());
         siege.view().ifPresent(view -> {
             tag.putLong("center", pos(view.center()).asLong());
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("defenders", writeIds(view.defenders()));
+            tag.put("fallen", writeIds(view.fallen()));
             tag.put("enemies", writeIds(view.enemies()));
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {

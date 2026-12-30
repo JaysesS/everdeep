@@ -14,6 +14,7 @@ final class SiegeMessages {
     }
 
     static Component banner(Siege.View view) {
+        if (view.stage() == Siege.Stage.DEFEAT) return phase(view);
         var message = Component.empty();
         if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null
                 && view.ticksLeft() == view.wave().preparationTicks()) {

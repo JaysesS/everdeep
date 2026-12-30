@@ -36,7 +36,7 @@ class ClearanceTest {
         assertFalse(siege.enemyDied(ordinary, team));
         assertTrue(siege.enemyDied(front, team));
         assertFalse(siege.enemyDied(front, team));
-        assertFalse(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertEquals(Siege.Stage.BATTLE, siege.view().orElseThrow().stage());
         assertEquals(1, siege.view().orElseThrow().remaining());
         assertEquals(siege.view().orElseThrow(), messages.getLast().view());
@@ -44,14 +44,14 @@ class ClearanceTest {
 
         siege = new Siege(siege.view().orElseThrow());
         siege.deploy(group -> reserve);
-        assertFalse(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertTrue(siege.enemyDied(reserve, team));
-        assertFalse(siege.finishBattle(List.of(new Participant(ordinary, Siege.Dimension.END, true, false, messages::add))));
-        assertTrue(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(new Participant(ordinary, Siege.Dimension.END, true, false, messages::add))));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         assertEquals(Siege.Stage.REWARD, siege.view().orElseThrow().stage());
         assertEquals(0, siege.view().orElseThrow().remaining());
         assertFalse(siege.enemyDied(reserve, team));
-        assertFalse(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
     }
 
     @Test
@@ -60,16 +60,16 @@ class ClearanceTest {
         var group = new LinkedList<>(List.of(front, reserve));
         siege.deploy(ignored -> group.poll());
         siege.enemyDied(front, team);
-        assertFalse(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertEquals(Siege.Stage.BATTLE, messages.getLast().view().stage());
         siege.enemyDied(reserve, team);
-        assertTrue(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         var choice = messages.getLast().view();
         assertTrue(messages.getLast().announcement());
         assertEquals(Siege.Stage.REWARD, choice.stage());
         assertEquals(messages, otherMessages);
         assertTrue(choice.rewards().options().contains(WaveRewards.Bonus.CORE));
-        assertFalse(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertEquals(1, messages.stream().filter(m -> m.view().stage() == Siege.Stage.REWARD).count());
 
         assertFalse(siege.vote(2, first, WaveRewards.Bonus.CORE, team, i -> 0));
@@ -110,12 +110,12 @@ class ClearanceTest {
         var siege = cleared();
         var dead = new Participant(first, Siege.Dimension.OVERWORLD, false, false, messages::add);
         var watcher = new Participant(second, Siege.Dimension.OVERWORLD, true, true, otherMessages::add);
-        assertFalse(siege.finishBattle(List.of(dead, watcher)));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(dead, watcher)));
         var v = siege.view().orElseThrow();
-        var destroyed = new Siege(new Siege.View(v.center(), 0, v.wave(), 0, v.stage(), v.defenders(),
+        var destroyed = new Siege(new Siege.View(v.center(), 0, v.wave(), 0, v.stage(), v.defenders(), v.fallen(),
                 v.deployed(), v.lastCoreHits(), v.rewards()));
-        assertFalse(destroyed.finishBattle(team));
-        assertTrue(siege.finishBattle(List.of(dead, team.getLast())));
+        assertEquals(Siege.Outcome.DEFEAT, destroyed.finishBattle(team));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(List.of(dead, team.getLast())));
     }
 
     @Test
@@ -159,7 +159,7 @@ class ClearanceTest {
         });
         assertEquals(100, ids.size());
         for (var id : ids) siege.enemyDied(id, team);
-        assertFalse(siege.finishBattle(team));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertEquals(2, messages.getLast().view().remaining());
     }
 
@@ -195,7 +195,7 @@ class ClearanceTest {
         var siege = cleared();
         var credits = Participant.online(first, Siege.Dimension.END, false, true, false, messages::add);
         var online = List.of(credits, team.getLast());
-        assertTrue(siege.finishBattle(online));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
         siege.vote(1, second, WaveRewards.Bonus.HEART, online, i -> 0);
         siege.advanceVote(siege.view().orElseThrow().ticksLeft(), online, i -> 0);
         var prep = siege.view().orElseThrow();

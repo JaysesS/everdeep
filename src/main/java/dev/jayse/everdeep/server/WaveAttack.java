@@ -13,17 +13,21 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -31,6 +35,7 @@ import net.neoforged.neoforge.event.entity.living.MobDespawnEvent;
 
 final class WaveAttack {
     private static final String WAVE = "everdeep_wave";
+    private static final String BATTLE = "everdeep_battle";
 
     static EntityType<? extends Mob> type(Wave.Enemy enemy) {
         return switch (enemy) {
@@ -38,7 +43,7 @@ final class WaveAttack {
         };
     }
 
-    static UUID spawn(ServerLevel level, Siege.View battle, Wave.Group group) {
+    static UUID spawn(ServerLevel level, Siege.View battle, Wave.Group group, long battleId) {
         var center = SiegeData.pos(battle.center());
         int offset = group.direction() == Wave.From.NORTH ? -48 : 48;
         var approach = center.offset(0, 0, offset);
@@ -54,6 +59,7 @@ final class WaveAttack {
             if (!level.noCollision(mob) || !level.isUnobstructed(mob)) continue;
             mob.setPersistenceRequired();
             mob.addTag(WAVE);
+            mob.getPersistentData().putLong(BATTLE, battleId);
             mob.getPersistentData().putInt(WAVE, battle.wave().number());
             return level.addFreshEntity(mob) ? mob.getUUID() : null;
         }
@@ -78,6 +84,36 @@ final class WaveAttack {
             }
         }
         data.restoreEnemies(loaded, SiegePlayers.online(level.getServer()));
+    }
+
+    private static long battleOf(Entity entity) {
+        if (entity instanceof Projectile) return entity.getPersistentData().getLong(BATTLE);
+        if (!(entity instanceof Mob) || !entity.getTags().contains(WAVE)) return 0;
+        // Mobs saved before format 4 belong to the battle active during migration.
+        return Math.max(1, entity.getPersistentData().getLong(BATTLE));
+    }
+
+    static void trackAttack(EntityJoinLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        var entity = event.getEntity();
+        if (entity instanceof Projectile projectile && !event.loadedFromDisk()
+                && projectile.getOwner() instanceof Mob source && battleOf(source) != 0) {
+            projectile.getPersistentData().putLong(BATTLE, battleOf(source));
+        }
+        long id = battleOf(entity);
+        if (id == 0) return;
+        var data = SiegeData.get(level.getServer());
+        if (data.readable() && data.siege().expired(id)) event.setCanceled(true);
+    }
+
+    static void removeExpired(MinecraftServer server, Siege siege) {
+        for (var world : server.getAllLevels()) {
+            var expired = new ArrayList<Entity>();
+            for (var entity : world.getAllEntities()) {
+                if (siege.expired(battleOf(entity))) expired.add(entity);
+            }
+            expired.forEach(Entity::discard);
+        }
     }
 
     static void keepWaveMobs(MobDespawnEvent event) {

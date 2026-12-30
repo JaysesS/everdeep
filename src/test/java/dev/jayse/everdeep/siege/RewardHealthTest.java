@@ -28,4 +28,11 @@ class RewardHealthTest {
         assertEquals(rewards.extraHealth(), returned.extra());
         assertTrue(rewards.applyHearts(0, 0, 0, false).isEmpty());
     }
+
+    @Test
+    void losingTheTemporaryHeartDoesNotKillAnInjuredSurvivor() {
+        var after = WaveRewards.NONE.applyHearts(1, rewards.extraHealth(), rewards.extraHealth(), true).orElseThrow();
+        assertEquals(1, after.health());
+        assertEquals(0, after.extra());
+    }
 }

@@ -19,5 +19,6 @@
   "everdeep.reward.heart": "+1 heart for everyone",
   "everdeep.reward.core": "+10%% maximum core health",
   "everdeep.reward.damage": "+10%% damage against wave enemies",
-  "everdeep.reward.result": "Team reward · %s"
+  "everdeep.reward.result": "Team reward · %s",
+  "everdeep.siege.defeat": "Defeat · Wave %s · Base core destroyed"
 }

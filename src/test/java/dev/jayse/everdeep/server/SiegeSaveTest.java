@@ -112,4 +112,19 @@ class SiegeSaveTest {
         assertFalse(restored.strikeCore(60, hits, List.of()).isEmpty());
         assertEquals(940, restored.view().orElseThrow().health());
     }
+
+    @Test
+    void aSavedDeathEndsOnlyOnceAndOldWaveEntitiesStayExpiredAcrossRestarts() {
+        var data = SiegeData.load(battle(2), null);
+        data.restoreEnemies(Map.of(Siege.Dimension.END, Set.of(ENEMY)), List.of());
+        var wave = data.siege().battleId();
+        assertTrue(data.siege().defenderDied(DEFENDER));
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        assertEquals(Siege.Outcome.DEFEAT, restored.siege().finishBattle(List.of()));
+        var after = SiegeData.load(restored.save(new CompoundTag(), null), null).siege();
+        assertTrue(after.view().isEmpty());
+        assertTrue(after.expired(wave));
+        assertNotEquals(wave, after.battleId());
+        assertEquals(Siege.Outcome.UNDECIDED, after.finishBattle(List.of()));
+    }
 }

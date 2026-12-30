@@ -1,7 +1,10 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -20,6 +23,8 @@ public final class SiegeServer {
         modBus.addListener((RegisterTicketControllersEvent event) -> event.register(tickets));
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
+        NeoForge.EVENT_BUS.addListener(true, SiegePlayers::onDeath);
+        NeoForge.EVENT_BUS.addListener(WaveAttack::trackAttack);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);
         NeoForge.EVENT_BUS.addListener(true, WaveAttack::onDeath);
         NeoForge.EVENT_BUS.addListener(WaveAttack::onDamage);
@@ -41,8 +46,8 @@ public final class SiegeServer {
             updateApproaches(server.overworld(), view, active);
             data.areaLoaded = active;
         }
-        if (!active) return;
-        if (data.awaitingEnemies()) {
+        if (!active && !view.defeated()) return;
+        if (data.awaitingEnemies() && !view.defeated()) {
             WaveAttack.loadPreviousBattle(server.overworld(), data, view);
             return;
         }
@@ -53,12 +58,28 @@ public final class SiegeServer {
         }
         if (view.stage() == Siege.Stage.BATTLE) {
             var level = server.overworld();
-            deploy(level, data, view);
-            if (level.getGameTime() % CoreAttack.INTERVAL == 0) WaveAttack.approach(level, data, online);
-            if (siege.finishBattle(online)) data.setDirty();
+            if (!view.defeated()) {
+                deploy(level, data, view);
+                if (level.getGameTime() % CoreAttack.INTERVAL == 0) WaveAttack.approach(level, data, online);
+            }
+            finishBattle(level, data, view, online);
         } else if (view.stage() == Siege.Stage.REWARD) {
             siege.advanceVote(1, online, server.overworld().random::nextInt);
             data.setDirty();
+        }
+    }
+
+    private void finishBattle(ServerLevel level, SiegeData data, Siege.View view, List<Participant> online) {
+        var outcome = data.siege().finishBattle(online, part -> {
+            var pos = SiegeData.pos(part);
+            if (level.getBlockState(pos).getBlock() instanceof CoreBlock) level.removeBlock(pos, false);
+        });
+        if (outcome == Siege.Outcome.UNDECIDED) return;
+        data.setDirty();
+        WaveAttack.removeExpired(level.getServer(), data.siege());
+        if (outcome == Siege.Outcome.DEFEAT && data.areaLoaded) {
+            updateApproaches(level, view, false);
+            data.areaLoaded = false;
         }
     }
 
@@ -74,7 +95,7 @@ public final class SiegeServer {
 
     private static void deploy(ServerLevel level, SiegeData data, Siege.View battle) {
         if (battle.deployed() < battle.wave().count()
-                && data.siege().deploy(group -> WaveAttack.spawn(level, battle, group))) {
+                && data.siege().deploy(group -> WaveAttack.spawn(level, battle, group, data.siege().battleId()))) {
             data.setDirty();
         }
     }

@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 public final class SiegePlayers {
@@ -27,6 +28,12 @@ public final class SiegePlayers {
 
     public static List<Participant> online(MinecraftServer server) {
         return server.getPlayerList().getPlayers().stream().map(SiegePlayers::member).toList();
+    }
+
+    static void onDeath(LivingDropsEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable() && data.siege().defenderDied(player.getUUID())) data.setDirty();
     }
 
     static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -53,6 +60,10 @@ public final class SiegePlayers {
 
     private static void announce(ServerPlayer player, Siege.View view) {
         applyHearts(player, player, view);
+        if (view.stage() == Siege.Stage.DEFEAT) {
+            player.sendSystemMessage(SiegeMessages.phase(view));
+            return;
+        }
         if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
             player.sendSystemMessage(SiegeMessages.result(view));
         }

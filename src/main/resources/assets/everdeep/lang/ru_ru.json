@@ -19,5 +19,6 @@
   "everdeep.reward.heart": "+1 сердце каждому",
   "everdeep.reward.core": "+10%% к запасу здоровья ядра",
   "everdeep.reward.damage": "+10%% урона по противникам волны",
-  "everdeep.reward.result": "Награда команды · %s"
+  "everdeep.reward.result": "Награда команды · %s",
+  "everdeep.siege.defeat": "Полное поражение · Волна %s · Ядро уничтожено"
 }
