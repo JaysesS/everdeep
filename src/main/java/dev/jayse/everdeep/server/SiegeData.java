@@ -148,9 +148,17 @@ public final class SiegeData extends SavedData {
     }
 
     void recordObserver(CompoundTag player) {
+        saveObservation(player, siege.battleId(), Siege.NO_BATTLE);
+    }
+
+    void recordRevival(long battle, CompoundTag player) {
+        saveObservation(player, battle, battle);
+    }
+
+    private void saveObservation(CompoundTag player, long battle, long revived) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        saved.remove(REVIVED);
-        saved.putLong(OBSERVED, siege.battleId());
+        saved.putLong(REVIVED, revived);
+        saved.putLong(OBSERVED, battle);
         saved.putInt(OBSERVED_DEFEATS, siege.history().defeats());
         player.put(Player.PERSISTED_NBT_TAG, saved);
         setDirty();
@@ -158,31 +166,26 @@ public final class SiegeData extends SavedData {
 
     void settleObserverLoss(CompoundTag player, Runnable respawn) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        if (!saved.contains(OBSERVED) || saved.getInt(OBSERVED_DEFEATS) >= siege.history().defeats()) return;
-        boolean fallen = saved.getLong(OBSERVED) > saved.getLong(REVIVED);
+        var observation = observation(saved);
+        if (!observation.lost(siege.history())) return;
         saved.remove(OBSERVED);
         saved.remove(OBSERVED_DEFEATS);
         saved.remove(REVIVED);
         ObserverItems.discard(saved);
-        if (fallen) respawn.run();
+        if (observation.fallen()) respawn.run();
     }
 
     boolean canClaimItems(CompoundTag saved) {
-        return saved.getLong(OBSERVED) == saved.getLong(REVIVED)
-                && saved.getInt(OBSERVED_DEFEATS) == siege.history().defeats();
+        return observation(saved).canClaimItems(siege.history());
     }
 
-    void recordRevival(long battle, CompoundTag player) {
-        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        saved.putLong(REVIVED, battle);
-        player.put(Player.PERSISTED_NBT_TAG, saved);
-        setDirty();
+    private static Siege.Observation observation(CompoundTag saved) {
+        return new Siege.Observation(saved.getLong(OBSERVED), saved.getInt(OBSERVED_DEFEATS), saved.getLong(REVIVED));
     }
 
     void reconcileRevival(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        if (siege.reconcileRevival(id, saved.getLong(OBSERVED), saved.getInt(OBSERVED_DEFEATS),
-                saved.getLong(REVIVED))) setDirty();
+        if (siege.reconcileRevival(id, observation(saved))) setDirty();
     }
 
     void recordReturn(UUID id, CompoundTag player) {

@@ -33,6 +33,12 @@ Blocked by: [Цикл осады 03](../../siege-cycle/issues/03-clear.md)
 
 Прошли `./gradlew -q test --tests '*ObserverItemsTest' --tests '*ObserverTest.aLateObserver*' --tests '*SiegeDisplayTest.everyone*' --tests '*SiegeSaveTest.playerSavedInTheNext*' --tests '*SiegeSaveTest.defeatRestores*' --tests '*ObserverTest.aLoadingSurface*' --tests '*SiegeSaveTest.aVictoryMissed*'` (8), прежняя смежная команда с дополнительным `--tests '*ObserverItemsTest'` (177) и `./gradlew -q build` (225). Содержимое JAR проверено повторно. В коде проверены NBT и остаток, возвращаемый при вставке. Реальное помещение в слоты через NeoForge и отключение после победы проверяются в 00.27–00.28.
 
+После замечаний к 02624e4 все три новых проверки воспроизвели ошибки. При возврате синхронизируем обе метки боя. Правила выдачи и последствий поражения применяет игровая логика. Если после отката мира состав боя изменился, отсутствовавший при старте игрок восстанавливается без права боя и повторного переноса. При невозможности посадки у ядра проверяем только поверхность у общей точки. В тесте загрузки задали доступную поверхность явно и проверили порядок поиска. В отдельном примере рядом с поверхностью на высоте 72 есть свободная пещера на высоте 60.
+
+Прошли `./gradlew -q test --tests '*SiegeSaveTest.previousRemainder*' --tests '*ObserverTest.restartingTheSame*' --tests '*ObserverTest.aCave*' --tests '*ObserverTest.aLoadingSurface*' --tests '*SiegeSaveTest.defeatRestores*' --tests '*SiegeSaveTest.playerSaved*' --tests '*ObserverItemsTest'` (9), смежная команда предыдущей проверки (180), `./gradlew -q build` (228). Повторная проверка JAR подтвердила метаданные, точку входа, mixin, 15 JSON и по 67 ключей. Игра не запускалась.
+
 ## Comments
 
 Приёмка c9faad5 выявила риск потери предмета при отключении сразу после возврата. Проверить выдачу с курсора в инвентарь, переполнение и повторный вход.
+
+Повторная приёмка 02624e4. Проверить выдачу остатка при двух разных снимках, вход после отката к подготовке и поверхность у общей точки. Зависимые 04.04, 07.03, 11.02, 00.17 ждут исправления.

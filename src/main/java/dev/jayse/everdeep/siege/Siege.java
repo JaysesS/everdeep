@@ -32,6 +32,19 @@ public final class Siege {
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
     public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
     public record History(int defeats, int bestClearedWave) {}
+    public record Observation(long fell, int defeats, long revived) {
+        public boolean fallen() {
+            return fell > revived;
+        }
+
+        public boolean lost(History history) {
+            return fell != NO_BATTLE && defeats < history.defeats;
+        }
+
+        public boolean canClaimItems(History history) {
+            return revived != NO_BATTLE && !fallen() && defeats == history.defeats;
+        }
+    }
     public enum Outcome { UNDECIDED, DEFEAT, VICTORY }
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
@@ -191,7 +204,7 @@ public final class Siege {
         var phase = current == null ? null : current.stage;
         if (!travelStillValid(id, generation, phase)) return false;
         var gate = expeditions.entrances().getOrDefault(id, shared);
-        var target = ReturnPoint.required(gate, shared, 8, inspect, surface,
+        var target = ReturnPoint.required(gate, shared, ReturnPoint.Route.MINE_EXIT, inspect, surface,
                 () -> travelStillValid(id, generation, phase));
         if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
                 || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
@@ -680,19 +693,19 @@ public final class Siege {
         return Outcome.VICTORY;
     }
 
-    public boolean reconcileRevival(UUID id, long fell, int defeats, long revived) {
+    public boolean reconcileRevival(UUID id, Observation player) {
         if (current == null || current.defeatPending()) return false;
-        if (current.stage == Stage.BATTLE && current.livingDefender(id)
-                && fell == battleId && fell > revived && defeats == history.defeats) {
-            markFallen(id);
-            if (current.defeatPending()) paused = false;
-            return true;
-        }
         var pending = new HashMap<>(current.revivals);
-        if (fell > revived && defeats == history.defeats && (fell != battleId || current.stage != Stage.BATTLE)) {
-            pending.merge(id, fell, Math::max);
+        if (player.fallen() && player.defeats == history.defeats) {
+            if (current.stage == Stage.BATTLE && player.fell == battleId && current.defenders.contains(id)) {
+                if (!current.livingDefender(id)) return false;
+                markFallen(id);
+                if (current.defeatPending()) paused = false;
+                return true;
+            }
+            pending.merge(id, player.fell, Math::max);
         }
-        if (pending.getOrDefault(id, NO_BATTLE) <= revived) pending.remove(id);
+        if (pending.getOrDefault(id, NO_BATTLE) <= player.revived) pending.remove(id);
         if (pending.equals(current.revivals)) return false;
         current = current.withRevivals(pending);
         return true;
@@ -704,7 +717,7 @@ public final class Siege {
                 || !reviving.add(id)) return false;
         try {
             var before = current;
-            var point = ReturnPoint.required(before.center, shared, 16, inspect, surface,
+            var point = ReturnPoint.required(before.center, shared, ReturnPoint.Route.OBSERVER, inspect, surface,
                     () -> !paused && current == before);
             if (point == null || point.dimension() != Dimension.OVERWORLD || !inspect.apply(point).ready()
                     || paused || current != before || !teleport.test(point)) return false;

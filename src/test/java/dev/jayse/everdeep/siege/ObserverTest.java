@@ -87,7 +87,7 @@ class ObserverTest {
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), online));
         assertTrue(siege.defenderDied(ally));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
-        assertFalse(siege.reconcileRevival(first, Siege.FIRST_BATTLE, 0, 0));
+        assertFalse(siege.reconcileRevival(first, new Siege.Observation(Siege.FIRST_BATTLE, 0, 0)));
         assertFalse(siege.revive(first, core, p -> fail(), origin -> fail(), p -> fail()));
         assertTrue(siege.lastDefeat().orElseThrow().revivals().isEmpty());
     }
@@ -126,6 +126,42 @@ class ObserverTest {
     }
 
     @Test
+    void restartingTheSameBattleWithoutTheFallenPlayerRestoresThemBeforeWaiting() {
+        var preparation = siege.view().orElseThrow();
+        fall();
+        var restored = new Siege(preparation);
+        assertTrue(restored.advance(40, List.of(ally)));
+        assertTrue(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, 0)));
+        restored.onJoin(builder);
+        assertEquals(RETURNING, left.getLast().view().admission(first));
+        assertTrue(restored.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                origin -> fail(), p -> true));
+        restored.onJoin(builder);
+        assertEquals(WAITING, left.getLast().view().admission(first));
+        assertTrue(restored.deploy(group -> enemy));
+        assertTrue(restored.enemyDied(enemy, team));
+        assertEquals(Siege.Outcome.VICTORY, restored.finishBattle(team));
+        assertTrue(restored.vote(3, second, WaveRewards.Bonus.HEART, team, n -> fail()));
+        assertFalse(restored.reconcileRevival(first, new Siege.Observation(siege.battleId(), 0, siege.battleId())));
+        assertEquals(PREPARING, restored.view().orElseThrow().admission(first));
+    }
+
+    @Test
+    void aCaveBelowTheSharedSpawnCannotReplaceTheLastResortSurface() {
+        fall();
+        assertTrue(siege.enemyDied(enemy, team));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        var spawn = new Cell(100, 64, 100);
+        var cave = new ReturnPoint(OVERWORLD, new Cell(100, 60, 100));
+        var surface = new ReturnPoint(OVERWORLD, new Cell(100, 72, 100));
+        var moves = new ArrayList<ReturnPoint>();
+        assertTrue(siege.revive(first, spawn, p -> p.equals(cave) || p.equals(surface)
+                        ? new ReturnPoint.Landing(true, 0, true, false) : ReturnPoint.Landing.BLOCKED,
+                origin -> new ReturnPoint.Surface(origin.equals(spawn) ? surface : null, false), moves::add));
+        assertEquals(List.of(surface), moves);
+    }
+
+    @Test
     void aLoadingSurfaceKeepsPriorityOverTheSharedSpawn() {
         fall();
         assertTrue(siege.enemyDied(enemy, team));
@@ -138,9 +174,14 @@ class ObserverTest {
         }, p -> fail()));
         assertEquals(List.of(core), origins);
         var moves = new ArrayList<ReturnPoint>();
+        origins.clear();
         assertTrue(siege.revive(first, spawn, p -> spawn.equals(p.feet())
                         ? new ReturnPoint.Landing(true, 0, true, false) : ReturnPoint.Landing.BLOCKED,
-                origin -> new ReturnPoint.Surface(null, false), moves::add));
+                origin -> {
+                    origins.add(origin);
+                    return new ReturnPoint.Surface(origin.equals(spawn) ? new ReturnPoint(OVERWORLD, spawn) : null, false);
+                }, moves::add));
+        assertEquals(List.of(core, spawn), origins);
         assertEquals(List.of(new ReturnPoint(OVERWORLD, spawn)), moves);
     }
 

@@ -393,6 +393,48 @@ class SiegeSaveTest {
     }
 
     @Test
+    void previousRemainderIsAvailableOnceAfterTwoVictoriesWithAnOlderPlayerRecord() {
+        var ally = new Participant(new UUID(4, 4), Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var player = new CompoundTag();
+        var coal = MiningRecoveryTest.inventory("coal", 7).getCompound(0);
+        var received = new ArrayList<CompoundTag>();
+        for (long battleId = 1; battleId <= 2; battleId++) {
+            var world = battle(5);
+            world.putLong("battleId", battleId);
+            world.getList("defenders", Tag.TAG_INT_ARRAY).add(NbtUtils.createUUID(ally.id()));
+            var data = SiegeData.load(world, null);
+            var previous = player.copy();
+            assertTrue(data.siege().defenderDied(DEFENDER));
+            data.recordObserver(player);
+            var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+            if (battleId == 1) ObserverItems.hold(saved, coal);
+            assertFalse(data.canClaimItems(saved));
+            assertEquals(Siege.Outcome.VICTORY, data.siege().finishBattle(List.of(ally)));
+            var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+            if (battleId == 2) player = previous;
+            restored.reconcileRevival(DEFENDER, player);
+            var siege = restored.siege();
+            var pending = siege.view().orElseThrow().revivals().get(DEFENDER);
+            assertEquals(battleId, pending);
+            assertTrue(siege.revive(DEFENDER, new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false),
+                    origin -> fail(), p -> true));
+            restored.recordRevival(pending, player);
+            player = player.copy();
+            restored.reconcileRevival(DEFENDER, player);
+            assertFalse(siege.view().orElseThrow().watchOnly(DEFENDER));
+            var held = player.getCompound(Player.PERSISTED_NBT_TAG);
+            assertTrue(restored.canClaimItems(held));
+            if (battleId == 1) ObserverItems.deliver(held, item -> item);
+            else ObserverItems.deliver(held, item -> {
+                received.add(item);
+                return null;
+            });
+        }
+        assertEquals(List.of(coal), received);
+        ObserverItems.deliver(player.copy().getCompound(Player.PERSISTED_NBT_TAG), item -> fail("duplicate"));
+    }
+
+    @Test
     void playerSavedInTheNextBattleCanRecoverOnAnOlderPreparationBeforeFightingAgain() {
         var data = placed();
         var siege = data.siege();
