@@ -29,6 +29,12 @@ class ArrivalPlatformTest {
             BlockPos pos = call.getArgument(0);
             return pos.getX() < 0 && pos.getZ() < 0 ? hill : low;
         });
-        assertEquals(new BlockPos(0, 92, 0), SafeTravel.platformFloor(world, BlockPos.ZERO));
+        assertEquals(new BlockPos(0, 92, 0), SafeTravel.platformFloor(world, BlockPos.ZERO, pos -> false));
+        when(low.getHeight(Heightmap.Types.WORLD_SURFACE, 7, 0)).thenReturn(99);
+        assertEquals(new BlockPos(0, 100, 0), SafeTravel.platformFloor(world, BlockPos.ZERO, pos -> false));
+        when(low.getHeight(Heightmap.Types.WORLD_SURFACE, 0, 0)).thenReturn(101);
+        when(hill.getHeight(Heightmap.Types.WORLD_SURFACE, 12, 15)).thenReturn(104);
+        var gate = new BlockPos(0, 101, 0);
+        assertEquals(gate.below(), SafeTravel.platformFloor(world, BlockPos.ZERO, gate::equals));
     }
 }

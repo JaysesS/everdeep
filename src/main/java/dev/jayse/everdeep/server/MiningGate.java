@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Expeditions;
+import dev.jayse.everdeep.siege.MiningPortals;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
@@ -73,14 +74,19 @@ public final class MiningGate extends Block {
     static Cell prepare(ServerLevel level) {
         var border = level.getWorldBorder();
         var center = BlockPos.containing(border.getCenterX(), 0, border.getCenterZ());
-        var floor = SafeTravel.platformFloor(level, center);
+        var block = Everdeep.RETURN_GATE.get();
+        var floor = SafeTravel.platformFloor(level, center, pos -> level.getBlockState(pos).is(block));
         if (floor == null) return null;
-        for (var pos : BlockPos.betweenClosed(floor.offset(-2, 0, -2), floor.offset(2, 0, 2))) {
-            level.setBlock(pos, Blocks.STONE_BRICKS.defaultBlockState(), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
-        }
         var exit = floor.above();
-        if (!level.setBlock(exit, Everdeep.RETURN_GATE.get().defaultBlockState(), UPDATE_ALL)) return null;
-        return SiegeData.cell(exit);
+        if (!level.getBlockState(exit).is(block)) {
+            for (var pos : BlockPos.betweenClosed(floor.offset(-MiningPortals.WEST, 0, -MiningPortals.DEPTH),
+                    floor.offset(MiningPortals.EAST, 0, MiningPortals.DEPTH))) {
+                level.setBlock(pos, Blocks.STONE_BRICKS.defaultBlockState(), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
+            }
+            if (!level.setBlock(exit, block.defaultBlockState(), UPDATE_ALL)) return null;
+        }
+        var gate = SiegeData.cell(exit);
+        return MiningPortals.repair(gate, new PortalSite(level)) ? gate : null;
     }
 
     record Request(ServerPlayer player, ResourceKey<Level> source, BlockPos gate,
@@ -111,6 +117,11 @@ public final class MiningGate extends Block {
             var level = player.server.getLevel(WORLD);
             if (level == null) return null;
             return prepare(level);
+        }
+
+        @Override
+        public MiningPortals.Site portals() {
+            return new PortalSite(player.server.getLevel(WORLD));
         }
 
         @Override

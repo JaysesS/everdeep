@@ -17,6 +17,7 @@ public final class Expeditions {
 
     public interface Travel {
         Cell preparePlatform();
+        MiningPortals.Site portals();
         ReturnPoint.Surface surfaceExit(Cell entrance);
         ReturnPoint.Landing inspect(ReturnPoint point);
         boolean move(ReturnPoint target);
@@ -63,13 +64,15 @@ public final class Expeditions {
         boolean entering = source == Siege.Dimension.OVERWORLD;
         if (entering) {
             if (exit == null) exit = travel.preparePlatform();
-            if (exit == null) return Result.BLOCKED;
+            if (!open.getAsBoolean()) return Result.CLOSED;
+            if (exit == null || !MiningPortals.repair(exit, travel.portals())) return Result.BLOCKED;
         } else if (source != Siege.Dimension.MINING || !gate.equals(exit) || !entrances.containsKey(id)) {
             return Result.CLOSED;
         }
         var origin = entering ? exit : entrances.get(id);
         var destination = entering ? Siege.Dimension.MINING : Siege.Dimension.OVERWORLD;
-        var target = ReturnPoint.near(destination, origin, p -> travel.inspect(p).possible());
+        var target = ReturnPoint.near(destination, origin,
+                p -> (!entering || MiningPortals.clear(origin, p.feet())) && travel.inspect(p).possible());
         if (target == null && !entering && open.getAsBoolean()) {
             var surface = travel.surfaceExit(origin);
             if (surface.loading()) return Result.LOADING;

@@ -58,6 +58,7 @@ class MiningRenewalTest {
             var id = player.id();
             var gate = id.equals(one) ? entrance : core;
             var result = siege.useGate(id, Siege.Dimension.OVERWORLD, gate, new Expeditions.Travel() {
+                public MiningPortals.Site portals() { return MiningPortalsTest.READY; }
                 public Cell preparePlatform() { return fail("platform already exists"); }
                 public ReturnPoint.Surface surfaceExit(Cell entrance) { return fail(); }
                 public ReturnPoint.Landing inspect(ReturnPoint point) {

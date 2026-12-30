@@ -24,6 +24,7 @@ public final class SiegeServer {
                 Set.copyOf(helper.getBlockTickets().keySet()).forEach(helper::removeAllTickets));
         modBus.addListener((RegisterTicketControllersEvent event) -> event.register(tickets));
         NeoForge.EVENT_BUS.addListener(MiningWorlds::onLoad);
+        NeoForge.EVENT_BUS.addListener(PortalSite::frameDrops);
         NeoForge.EVENT_BUS.addListener(MiningGate::keepSpawn);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);

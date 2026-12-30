@@ -1,8 +1,10 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.MiningPortals;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.ReturnPoint.Landing;
 import dev.jayse.everdeep.siege.Siege;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
@@ -22,13 +24,19 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class SafeTravel {
-    static BlockPos platformFloor(Level level, BlockPos center) {
+    static BlockPos platformFloor(Level level, BlockPos center, Predicate<BlockPos> returnGate) {
+        // A previous attempt may have built the gate and only part of the portal frames.
+        int top = top(level, center, Heightmap.Types.WORLD_SURFACE).getY();
+        for (int y = top - 1; y > level.getMinBuildHeight(); y--) {
+            if (returnGate.test(center.atY(y))) return center.atY(y - 1);
+        }
         int y = level.getMinBuildHeight();
-        for (var pos : BlockPos.betweenClosed(center.offset(-2, 0, -2), center.offset(2, 0, 2))) {
+        for (var pos : BlockPos.betweenClosed(center.offset(-MiningPortals.WEST, 0, -MiningPortals.DEPTH),
+                center.offset(MiningPortals.EAST, 0, MiningPortals.DEPTH))) {
             if (!level.getWorldBorder().isWithinBounds(pos)) return null;
             y = Math.max(y, top(level, pos, Heightmap.Types.WORLD_SURFACE).getY());
         }
-        return y + 3 >= level.getMaxBuildHeight() ? null : center.atY(y);
+        return y + MiningPortals.HEIGHT >= level.getMaxBuildHeight() ? null : center.atY(y);
     }
 
     static ServerLevel destination(MinecraftServer server, Siege.Dimension dimension) {

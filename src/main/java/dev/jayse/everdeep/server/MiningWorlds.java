@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import dev.jayse.everdeep.mixin.ServerAccess;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Expeditions;
+import dev.jayse.everdeep.siege.MiningPortals;
 import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
 import java.util.HashSet;
@@ -93,7 +94,15 @@ public final class MiningWorlds {
                 data.setDirty();
             }
         }
-        if (!changing || mine == null) return;
+        if (mine == null) return;
+        if (!changing) {
+            var exit = siege.expeditions().exit();
+            if (exit != null && !mine.players().isEmpty() && server.getTickCount() % 20 == 0
+                    && mine.getChunkSource().getChunkNow(exit.x() >> 4, exit.z() >> 4) != null) {
+                MiningPortals.repair(exit, new PortalSite(mine));
+            }
+            return;
+        }
         var present = new HashSet<UUID>();
         mine.players().forEach(player -> present.add(player.getUUID()));
         var connections = server.getPlayerList().getPlayers().stream().map(Connection::new).toList();

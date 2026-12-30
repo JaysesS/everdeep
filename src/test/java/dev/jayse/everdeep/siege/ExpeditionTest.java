@@ -37,6 +37,7 @@ class ExpeditionTest {
             position = new ReturnPoint(OVERWORLD, entry);
         }
 
+        @Override public MiningPortals.Site portals() { return MiningPortalsTest.READY; }
         @Override public Cell preparePlatform() {
             platforms++;
             mine.put(exit, "return_gate");
