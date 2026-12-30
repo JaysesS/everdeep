@@ -16,11 +16,31 @@ public final class Expeditions {
     }
 
     private final Map<UUID, Cell> entrances = new HashMap<>();
+    private final long generation;
+    private long next;
     private Cell exit;
 
     public Expeditions(Cell exit, Map<UUID, Cell> entrances) {
+        this(0, 0, exit, entrances);
+    }
+
+    public Expeditions(long generation, long next, Cell exit, Map<UUID, Cell> entrances) {
+        this.generation = generation;
+        this.next = next;
         this.exit = exit;
         this.entrances.putAll(entrances);
+    }
+
+    public long generation() { return generation; }
+    public long next() { return next; }
+    public boolean changing() { return next != generation; }
+
+    void closeAfter(long battle) {
+        if (battle > generation && !changing()) next = battle;
+    }
+
+    void forgetEntrance(UUID id) {
+        entrances.remove(id);
     }
 
     public Cell exit() {

@@ -26,6 +26,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.border.BorderChangeListener;
 import net.minecraft.world.level.saveddata.SavedData;
 
 public final class SiegeData extends SavedData {
@@ -38,6 +39,7 @@ public final class SiegeData extends SavedData {
         if (!entity.isRemoved()) entity.discard();
     });
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
+    BorderChangeListener miningBorder;
     boolean areaLoaded;
 
     public static SiegeData get(MinecraftServer server) {
@@ -83,7 +85,7 @@ public final class SiegeData extends SavedData {
         } else {
             data.siege = new Siege(null, battleId, history, awaitingReturn);
         }
-        if (data.readable() && tag.contains("miningExit", Tag.TAG_LONG)) {
+        if (tag.contains("miningGeneration") || tag.contains("miningExit", Tag.TAG_LONG)) {
             var entries = new HashMap<UUID, Cell>();
             var list = tag.getList("miningEntrances", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
@@ -92,7 +94,10 @@ public final class SiegeData extends SavedData {
                     entries.put(item.getUUID("player"), cell(BlockPos.of(item.getLong("gate"))));
                 }
             }
-            data.siege.restoreExpeditions(new Expeditions(cell(BlockPos.of(tag.getLong("miningExit"))), entries));
+            Cell exit = tag.contains("miningExit", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("miningExit"))) : null;
+            long generation = tag.getLong("miningGeneration");
+            long next = Math.max(generation, tag.getLong("nextMiningGeneration"));
+            data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries));
         }
         return data;
     }
@@ -204,8 +209,10 @@ public final class SiegeData extends SavedData {
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
         tag.putLong("battleId", siege.battleId());
         var expeditions = siege.expeditions();
-        if (expeditions.exit() != null) {
-            tag.putLong("miningExit", pos(expeditions.exit()).asLong());
+        tag.putLong("miningGeneration", expeditions.generation());
+        tag.putLong("nextMiningGeneration", expeditions.next());
+        if (expeditions.exit() != null) tag.putLong("miningExit", pos(expeditions.exit()).asLong());
+        if (!expeditions.entrances().isEmpty()) {
             var entries = new ListTag();
             expeditions.entrances().forEach((id, gate) -> {
                 var entry = new CompoundTag();

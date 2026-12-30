@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
+import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -128,12 +129,35 @@ public final class Siege {
         expeditions = saved;
     }
 
+    public boolean canStayInMine(long generation) {
+        return !expeditions.changing() && expeditions.generation() == generation
+                && (current == null || current.stage == Stage.PREPARATION);
+    }
+
+    public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
+                             Function<Cell, ReturnPoint> fallback, Predicate<ReturnPoint> teleport) {
+        if (pendingReturns.contains(id)) return false;
+        var gate = expeditions.entrances().getOrDefault(id, shared);
+        var target = ReturnPoint.choose(null, gate, p -> inspect.apply(p).possible(), () -> fallback.apply(gate));
+        if (target == null || !inspect.apply(target).ready() || !teleport.test(target)) return false;
+        expeditions.forgetEntrance(id);
+        return true;
+    }
+
+    public boolean renewMine(Set<UUID> present, LongFunction<Cell> prepare) {
+        if (!expeditions.changing() || !present.isEmpty()) return false;
+        long next = expeditions.next();
+        var exit = prepare.apply(next);
+        if (exit == null) return false;
+        expeditions = new Expeditions(next, next, exit, expeditions.entrances());
+        return true;
+    }
+
     public Expeditions.Result useGate(UUID id, Dimension from, Cell gate, Expeditions.Travel travel) {
         var generation = expeditions;
         var phase = current == null ? null : current.stage;
-        return generation.use(id, from, gate, travel, () -> generation == expeditions
-                && (phase == null ? current == null : phase == Stage.PREPARATION
-                && current != null && current.stage == phase));
+        return generation.use(id, from, gate, travel, () -> generation == expeditions && !pendingReturns.contains(id)
+                && canStayInMine(generation.generation()) && phase == (current == null ? null : current.stage));
     }
 
     public Set<UUID> pendingReturns() {
@@ -147,6 +171,7 @@ public final class Siege {
         var point = ReturnPoint.choose(personal, shared, p -> inspect.apply(p).possible(), fallback);
         if (point == null || !inspect.apply(point).ready() || !teleport.test(point)) return false;
         pendingReturns.remove(id);
+        expeditions.forgetEntrance(id);
         return true;
     }
 
@@ -219,7 +244,7 @@ public final class Siege {
 
     public boolean advance(int ticks, List<Participant> online) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
-        if (current == null || current.stage != Stage.PREPARATION) return false;
+        if (current == null || current.stage != Stage.PREPARATION || expeditions.changing()) return false;
         if (online.isEmpty()) return false;
         int remaining = Math.max(0, current.ticksLeft - ticks);
         Set<UUID> living = remaining == 0 ? online.stream()
@@ -315,7 +340,7 @@ public final class Siege {
             pendingReturns.addAll(current.defenders);
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
             current = null;
-            battleId++;
+            expeditions.closeAfter(battleId++);
             coreParts(defeat.center).forEach(removeCore);
             loseBase.accept(defeat.center);
             online.forEach(member -> member.send(defeat, true));
@@ -324,7 +349,7 @@ public final class Siege {
         if (current.remaining() != 0 || online.stream().noneMatch(member -> member.alive() && !member.spectator()
                 && current.livingDefender(member.id()))) return Outcome.UNDECIDED;
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
-        battleId++;
+        expeditions.closeAfter(battleId++);
         current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
                 Set.of(), current.deployed, Map.of(), current.rewards, current.assets);
         online.forEach(member -> member.send(current, true));

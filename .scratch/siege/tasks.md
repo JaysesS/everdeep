@@ -51,7 +51,7 @@
 ### 01 · [Обычный мир и мир добычи](../worlds/spec.md)
 
 - [x] [01.01 · Первая вылазка и обратный путь](../worlds/issues/01-expedition.md) · [№36](../worlds/spec.md#testing-decisions) · без блокировок
-- [ ] [01.02 · Обновить выработки один раз для всей команды](../worlds/issues/02-new-generation.md) · [№36, 44](../worlds/spec.md#testing-decisions) · после [01.01](../worlds/issues/01-expedition.md)
+- [x] [01.02 · Обновить выработки один раз для всей команды](../worlds/issues/02-new-generation.md) · [№36, 44](../worlds/spec.md#testing-decisions) · после [01.01](../worlds/issues/01-expedition.md)
 - [ ] [01.03 · Пройти через готовые порталы в постоянные измерения](../worlds/issues/03-portals.md) · [№45](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
 - [ ] [01.04 · Завершить прерванную смену мира добычи](../worlds/issues/04-resume-swap.md) · [№44](../worlds/spec.md#testing-decisions) · после [01.02](../worlds/issues/02-new-generation.md)
 
@@ -249,6 +249,8 @@
 - [04.05](../defeat/issues/05-reset-base.md) · Сброс сохраняет внешний дом и историю мира. Проверены перенос после загрузки, снятие старых сердец и повторный вход без дополнительного лечения.
 
 - [01.01](../worlds/issues/01-expedition.md) · Двое используют общую площадку и видят выработку до и после установки ядра. Проверены личные входы, отказ смены точки возрождения в шахте и ожидание запасной площадки.
+
+- [01.02](../worlds/issues/02-new-generation.md) · Каждый исход волны закрывает старую шахту и открывает одно общее поколение в отдельном каталоге. Возвращение после поражения имеет приоритет.
 
 ### История обсуждений
 

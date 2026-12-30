@@ -1,0 +1,143 @@
+package dev.jayse.everdeep.server;
+
+import com.mojang.logging.LogUtils;
+import dev.jayse.everdeep.mixin.ServerAccess;
+import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.Siege;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.progress.LoggerChunkProgressListener;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.border.BorderChangeListener;
+import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.DerivedLevelData;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
+
+import static dev.jayse.everdeep.server.MiningStorage.WORLD;
+
+public final class MiningWorlds {
+    private static final String GENERATION = "everdeep_mining_generation";
+    private static final String RETURN = "everdeep_mining_return";
+
+    // The overworld is loaded before the other dimensions open any of their files.
+    static void onLoad(LevelEvent.Load event) {
+        if (!(event.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return;
+        var server = world.getServer();
+        var data = SiegeData.get(server);
+        if (data.readable()) storage(server).everdeep$select(data.siege().expeditions().generation());
+    }
+
+    private static MiningStorage storage(MinecraftServer server) {
+        return (MiningStorage) ((ServerAccess) server).everdeep$storage();
+    }
+
+    static void entered(ServerPlayer player, long generation) {
+        player.getPersistentData().putLong(GENERATION, generation);
+    }
+
+    static CompoundTag login(CompoundTag tag, Siege siege, long generation) {
+        if (!WORLD.location().toString().equals(tag.getString("Dimension")) || siege.canStayInMine(generation)) return tag;
+        var redirected = tag.copy();
+        redirected.putString("Dimension", Level.OVERWORLD.location().toString());
+        redirected.remove("RootVehicle");
+        return redirected;
+    }
+
+    // PlayerList.load has already restored the inventory, but has not selected a level yet.
+    public static CompoundTag redirect(ServerPlayer player, CompoundTag tag, Vec3 spawn) {
+        if (!WORLD.location().toString().equals(tag.getString("Dimension"))) return tag;
+        var data = SiegeData.get(player.server);
+        if (!data.readable()) return tag;
+        var siege = data.siege();
+        var saved = player.getPersistentData();
+        var result = login(tag, siege, saved.getLong(GENERATION));
+        if (result == tag) return tag;
+        player.moveTo(spawn, player.getYRot(), player.getXRot());
+        player.setDeltaMovement(Vec3.ZERO);
+        player.resetFallDistance();
+        saved.putBoolean(RETURN, !siege.pendingReturns().contains(player.getUUID()));
+        return result;
+    }
+
+    static void returned(ServerPlayer player) {
+        player.getPersistentData().remove(RETURN);
+    }
+
+    static boolean awaitingReturn(ServerPlayer player) {
+        return player.getPersistentData().getBoolean(RETURN);
+    }
+
+    static void pending(MinecraftServer server, SiegeData data) {
+        var siege = data.siege();
+        boolean changing = siege.expeditions().changing();
+        var mine = server.getLevel(WORLD);
+        for (var player : server.getPlayerList().getPlayers()) {
+            if (!awaitingReturn(player) && !(changing && player.level() == mine)) continue;
+            if (player.isRemoved() || !player.isAlive() || player.wonGame) continue;
+            var world = server.overworld();
+            if (siege.leaveMine(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()),
+                    point -> SafeTravel.inspect(player, point),
+                    gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)).point(),
+                    point -> SafeTravel.move(player, point))) {
+                returned(player);
+                data.setDirty();
+            }
+        }
+        if (!changing || mine == null) return;
+        var present = new HashSet<UUID>();
+        mine.players().forEach(player -> present.add(player.getUUID()));
+        for (var player : server.getPlayerList().getPlayers()) {
+            if (player.level() == mine) present.add(player.getUUID());
+        }
+        if (siege.renewMine(present, next -> replace(server, data, mine, next))) data.setDirty();
+    }
+
+    // Called at the end of the server tick, outside the loop over the level array.
+    @SuppressWarnings("deprecation")
+    private static Cell replace(MinecraftServer server, SiegeData data, ServerLevel old, long next) {
+        var storage = storage(server);
+        if (storage.everdeep$selected() == next) return MiningGate.prepare(old);
+        var chunks = old.getChunkSource();
+        chunks.removeTicketsOnClosing();
+        if (chunks.chunkMap.hasWork()) {
+            chunks.tick(() -> true, false);
+            return null;
+        }
+
+        var access = (ServerAccess) server;
+        var world = server.getWorldData();
+        var stem = new LevelStem(old.dimensionTypeRegistration(), chunks.getGenerator());
+        old.save(null, true, false);
+        NeoForge.EVENT_BUS.post(new LevelEvent.Unload(old));
+        try {
+            old.close();
+        } catch (IOException error) {
+            LogUtils.getLogger().error("Error closing retired Everdeep mining dimension", error);
+        }
+
+        storage.everdeep$select(next);
+        var mine = new ServerLevel(server, access.everdeep$executor(), access.everdeep$storage(),
+                new DerivedLevelData(world, world.overworldData()), WORLD, stem,
+                LoggerChunkProgressListener.createCompleted(), world.isDebugWorld(),
+                BiomeManager.obfuscateSeed(world.worldGenOptions().seed()), List.of(), false,
+                server.overworld().getRandomSequences());
+        var border = server.overworld().getWorldBorder();
+        if (data.miningBorder != null) border.removeListener(data.miningBorder);
+        mine.getWorldBorder().applySettings(border.createSettings());
+        data.miningBorder = new BorderChangeListener.DelegateBorderChangeListener(mine.getWorldBorder());
+        border.addListener(data.miningBorder);
+        server.forgeGetWorldMap().put(WORLD, mine);
+        server.markWorldsDirty();
+        NeoForge.EVENT_BUS.post(new LevelEvent.Load(mine));
+        return MiningGate.prepare(mine);
+    }
+}

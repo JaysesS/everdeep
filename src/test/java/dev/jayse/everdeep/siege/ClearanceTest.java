@@ -3,6 +3,7 @@ package dev.jayse.everdeep.siege;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -141,6 +142,7 @@ class ClearanceTest {
         siege.finishBattle(team);
         var choice = siege.view().orElseThrow();
         siege.advanceVote(choice.ticksLeft(), team, i -> choice.rewards().options().indexOf(WaveRewards.Bonus.DAMAGE));
+        assertTrue(siege.renewMine(Set.of(), n -> new Cell(0, 90, 0)));
         siege.advance(siege.view().orElseThrow().ticksLeft(), team);
         siege.deploy(ignored -> front);
         assertTrue(siege.damageToEnemy(front, 10) > 10);
@@ -201,6 +203,7 @@ class ClearanceTest {
         var prep = siege.view().orElseThrow();
         assertEquals(Siege.Stage.PREPARATION, prep.stage());
         assertTrue(prep.applyHearts(first, 19, 0, 0, false).isEmpty());
+        assertTrue(siege.renewMine(Set.of(), n -> new Cell(0, 90, 0)));
         assertTrue(siege.advance(prep.ticksLeft(), online));
         var next = new Siege(siege.view().orElseThrow()).view().orElseThrow();
         assertTrue(next.defenders().contains(first));

@@ -23,6 +23,7 @@ public final class SiegeServer {
         tickets = new TicketController(ResourceLocation.fromNamespaceAndPath(modId, "siege"), (level, helper) ->
                 Set.copyOf(helper.getBlockTickets().keySet()).forEach(helper::removeAllTickets));
         modBus.addListener((RegisterTicketControllersEvent event) -> event.register(tickets));
+        NeoForge.EVENT_BUS.addListener(MiningWorlds::onLoad);
         NeoForge.EVENT_BUS.addListener(MiningGate::keepSpawn);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);
@@ -41,6 +42,7 @@ public final class SiegeServer {
         var data = SiegeData.get(server);
         if (!data.readable()) return;
         DefeatReturn.pending(server, data);
+        MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);
         var siege = data.siege();
         var view = siege.view().orElse(null);

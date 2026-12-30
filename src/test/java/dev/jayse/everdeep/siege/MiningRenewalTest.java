@@ -1,0 +1,155 @@
+package dev.jayse.everdeep.siege;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MiningRenewalTest {
+    private final UUID one = new UUID(1, 1);
+    private final UUID two = new UUID(2, 2);
+    private final List<Participant> players = List.of(
+            new Participant(one, Siege.Dimension.OVERWORLD, true, false, n -> {}),
+            new Participant(two, Siege.Dimension.OVERWORLD, true, false, n -> {}));
+    private final Cell entrance = new Cell(125, 70, -40);
+    private final Cell exit = new Cell(0, 90, 0);
+    private final Cell core = new Cell(0, 68, -40);
+    private final Cell tunnel = new Cell(10, 14, 2);
+    private final Wave wave = new Wave(1, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
+    private final Siege siege = new Siege(Siege.View.preparation(core, 1000, wave));
+    private final List<Long> opened = new ArrayList<>();
+    private final Map<Cell, String> world = new HashMap<>(Map.of(entrance, "house"));
+    private Map<Cell, String> mining = new HashMap<>(Map.of(tunnel, "air", exit, "chest"));
+    private final List<String> ground = new ArrayList<>(List.of("ore"));
+
+    private void win() {
+        siege.restoreExpeditions(new Expeditions(exit, Map.of(one, entrance, two, core)));
+        siege.advance(wave.preparationTicks(), players);
+        var enemy = new UUID(3, 3);
+        siege.deploy(group -> enemy);
+        siege.enemyDied(enemy, players);
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(players));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(players));
+    }
+
+    private Cell create(long generation) {
+        opened.add(generation);
+        mining = new HashMap<>(Map.of(tunnel, "stone", exit, "gate"));
+        ground.clear();
+        return exit;
+    }
+
+    private void checkBothEntrances(long expectedGeneration) {
+        var seen = new HashMap<UUID, Long>();
+        for (var player : players) {
+            var id = player.id();
+            var gate = id.equals(one) ? entrance : core;
+            var result = siege.useGate(id, Siege.Dimension.OVERWORLD, gate, new Expeditions.Travel() {
+                public Cell preparePlatform() { return fail("platform already exists"); }
+                public ReturnPoint.Surface surfaceExit(Cell entrance) { return fail(); }
+                public ReturnPoint.Landing inspect(ReturnPoint point) {
+                    return new ReturnPoint.Landing(true, 0, true, point.feet().equals(exit));
+                }
+                public boolean move(ReturnPoint target) {
+                    assertEquals(Siege.Dimension.MINING, target.dimension());
+                    assertEquals("stone", mining.get(tunnel));
+                    assertEquals("gate", mining.get(exit));
+                    seen.put(id, siege.expeditions().generation());
+                    return true;
+                }
+            });
+            assertEquals(Expeditions.Result.ENTERED, result);
+        }
+        assertEquals(Map.of(one, expectedGeneration, two, expectedGeneration), seen);
+    }
+
+    @Test
+    void victoryThenDefeatEachReplaceOnlyTheMineOnceForBothPlayers() {
+        win();
+        assertTrue(siege.expeditions().changing());
+        assertFalse(siege.renewMine(Set.of(one), this::create));
+        assertTrue(opened.isEmpty());
+        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertFalse(siege.renewMine(Set.of(), this::create));
+        assertEquals(List.of(1L), opened);
+        assertEquals(Map.of(tunnel, "stone", exit, "gate"), mining);
+        assertTrue(ground.isEmpty());
+        assertFalse(siege.canStayInMine(1L));
+        siege.advanceVote(1200, players, n -> 0);
+        assertTrue(siege.canStayInMine(1L));
+        checkBothEntrances(1);
+        mining.put(tunnel, "air");
+        ground.add("coal");
+        siege.advance(siege.view().orElseThrow().ticksLeft(), players);
+        siege.defenderDied(one);
+        siege.defenderDied(two);
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(players));
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(players));
+        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertFalse(siege.renewMine(Set.of(), this::create));
+        assertEquals(List.of(1L, 2L), opened);
+        assertEquals(Map.of(tunnel, "stone", exit, "gate"), mining);
+        assertTrue(ground.isEmpty());
+        assertEquals(Map.of(entrance, "house"), world);
+        assertEquals(1, siege.history().bestClearedWave());
+        assertTrue(siege.canStayInMine(2L));
+        assertFalse(siege.canStayInMine(0L));
+        assertEquals(entrance, siege.expeditions().entrances().get(one));
+        assertEquals(core, siege.expeditions().entrances().get(two));
+        for (var player : players) {
+            assertEquals(Expeditions.Result.CLOSED, siege.useGate(player.id(), Siege.Dimension.OVERWORLD,
+                    entrance, org.mockito.Mockito.mock(Expeditions.Travel.class)));
+            assertTrue(siege.returnAfterDefeat(player.id(), null, entrance,
+                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> null, p -> true));
+        }
+        checkBothEntrances(2);
+    }
+
+    @Test
+    void failedPreparationRetriesTheSameGenerationWithoutAdmittingStaleRequests() {
+        win();
+        var attempts = new ArrayList<Long>();
+        assertFalse(siege.renewMine(Set.of(), number -> {
+            attempts.add(number);
+            return null;
+        }));
+        assertTrue(siege.expeditions().changing());
+        assertFalse(siege.canStayInMine(0));
+        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertEquals(attempts, opened);
+    }
+
+    @Test
+    void closingMineSendsEachMinerToTheirOwnGateOnlyAfterLoading() {
+        win();
+        var destinations = new HashMap<UUID, ReturnPoint>();
+        assertFalse(siege.leaveMine(one, core, p -> new ReturnPoint.Landing(true, 0, false, false),
+                gate -> null, p -> fail("destination still loading")));
+        for (var player : players) {
+            var id = player.id();
+            assertTrue(siege.leaveMine(id, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                    gate -> null, p -> destinations.put(id, p) == null));
+        }
+        assertEquals(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance), destinations.get(one));
+        assertEquals(new ReturnPoint(Siege.Dimension.OVERWORLD, core), destinations.get(two));
+        assertTrue(siege.expeditions().entrances().isEmpty());
+        assertTrue(siege.renewMine(Set.of(), this::create));
+    }
+
+    @Test
+    void voteCanFinishButPreparationWaitsForTheNewMine() {
+        win();
+        siege.advanceVote(1200, players, n -> 0);
+        var preparing = siege.view().orElseThrow();
+        assertEquals(Siege.Stage.PREPARATION, preparing.stage());
+        assertFalse(siege.advance(preparing.ticksLeft(), players));
+        assertEquals(preparing, siege.view().orElseThrow());
+        assertTrue(siege.renewMine(Set.of(), this::create));
+        assertTrue(siege.advance(preparing.ticksLeft(), players));
+    }
+}

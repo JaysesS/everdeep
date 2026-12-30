@@ -18,6 +18,7 @@ final class DefeatReturn {
             if (siege.returnAfterDefeat(id, personal(player), SiegeData.cell(spawn),
                     point -> SafeTravel.inspect(player, point), () -> SafeTravel.surface(player, world, spawn).point(),
                     point -> SafeTravel.move(player, point))) {
+                MiningWorlds.returned(player);
                 player.clearFire();
                 data.setDirty();
             }
