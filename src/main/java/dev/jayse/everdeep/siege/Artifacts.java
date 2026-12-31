@@ -2,6 +2,7 @@ package dev.jayse.everdeep.siege;
 
 import java.util.EnumMap;
 import java.util.Locale;
+import java.util.Map;
 
 public final class Artifacts {
     public enum Kind {
@@ -40,6 +41,15 @@ public final class Artifacts {
         if (after.worn.isEmpty()) return true;
         for (int i = 0; i < player.slots(); i++) {
             if (i != replacedSlot && !after.include(player, player.item(i))) return false;
+        }
+        return true;
+    }
+
+    static <T> boolean accepts(Inventory<T> player, Map<Integer, T> replacements, Iterable<T> returns) {
+        var after = new Artifacts();
+        for (var item : returns) if (!after.include(player, item)) return false;
+        for (int i = 0; i < player.slots(); i++) {
+            if (!after.include(player, replacements.getOrDefault(i, player.item(i)))) return false;
         }
         return true;
     }

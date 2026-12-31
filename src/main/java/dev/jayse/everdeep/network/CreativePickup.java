@@ -24,6 +24,10 @@ public record CreativePickup<T>(int slot, T stack) implements CustomPacketPayloa
                 ItemStack.OPTIONAL_STREAM_CODEC, CreativePickup<ItemStack>::stack, CreativePickup::new),
                 (packet, context) -> {
                     var menu = context.player().inventoryMenu;
+                    if (packet.slot == CreativeMove.CURSOR) {
+                        menu.setCarried(packet.stack);
+                        return;
+                    }
                     packet.apply((i, item) -> menu.getSlot(i).set(item),
                             ((MenuAccess) menu).everdeep$lastSlots(), ItemStack::copy);
                 });

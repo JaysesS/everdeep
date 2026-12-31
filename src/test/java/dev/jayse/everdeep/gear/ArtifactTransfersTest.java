@@ -64,17 +64,57 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         inventory.put(41, inventory.remove(40));
         assertTrue(ArtifactTransfers.allows(this, spare, false, PICKUP, 0));
         assertFalse(ArtifactTransfers.allows(this, spare, false, QUICK_MOVE, 0));
-        assertFalse(ArtifactTransfers.allows(this, feather, true, QUICK_CRAFT, 8));
-        assertTrue(ArtifactTransfers.allows(this, feather, true, QUICK_CRAFT, 0));
+    }
+
+    @Test
+    void creativeDragMayFillAChestButCannotCloneIntoTwoPersonalSlotsOrAnOpenBag() {
+        inventory.put(41, feather);
+        assertTrue(ArtifactTransfers.drag(this, feather, 0));
+        assertTrue(ArtifactTransfers.drag(this, feather, 1));
+        assertFalse(ArtifactTransfers.drag(this, feather, 2));
+        assertTrue(ArtifactTransfers.drag(this, new Item(null, null, List.of(ore)), 3));
+    }
+
+    @Test
+    void returningAnAllayItemOrSwappingAStandHandKeepsTheBagOnTheEntityOnConflict() {
+        inventory.put(40, feather);
+        var bag = new Item(null, null, List.of(ore, spare));
+        var refusals = new ArrayList<Item>();
+        for (int outgoing : new int[]{-1, 0}) {
+            assertFalse(ArtifactTransfers.receive(this, bag, outgoing, () -> refusals.add(bag)));
+            assertEquals(Map.of(40, feather), inventory);
+        }
+        assertEquals(List.of(bag, bag), refusals);
+        assertTrue(ArtifactTransfers.receive(this, bag, 40, () -> fail()));
+    }
+
+    @Test
+    void selectingATradeOrSmeltingRecipeChecksAllReturnsBeforeClearingAnyInput() {
+        var bag = new Item(null, null, List.of(ore, spare));
+        var inputs = new ArrayList<>(List.of(ore, bag));
+        inventory.put(40, feather);
+        assertFalse(ArtifactTransfers.returnInputs(this, inputs, inputs::clear));
+        assertEquals(List.of(ore, bag), inputs);
+        inventory.clear();
+        inputs.set(0, feather);
+        assertFalse(ArtifactTransfers.returnInputs(this, inputs, inputs::clear));
+        assertEquals(List.of(feather, bag), inputs);
+        inputs.removeFirst();
+        assertTrue(ArtifactTransfers.returnInputs(this, inputs, inputs::clear));
+        assertTrue(inputs.isEmpty());
     }
 
     @Test
     void repeatedShiftCraftingStopsAtTheFirstFeatherAndDoesNotChargeForASecond() {
-        int materials = 3;
-        while (materials > 0 && ArtifactTransfers.allows(this, spare, false, QUICK_MOVE, 0)) {
-            inventory.put(materials--, spare);
-        }
-        assertEquals(2, materials);
+        var materials = new ArrayList<>(List.of(ore, ore, ore));
+        var craft = (java.util.function.Supplier<Item>) () -> {
+            materials.removeFirst();
+            inventory.put(materials.size(), spare);
+            return spare;
+        };
+        assertSame(spare, ArtifactTransfers.quickMove(this, spare, false, craft, () -> ore));
+        assertSame(ore, ArtifactTransfers.quickMove(this, spare, false, craft, () -> ore));
+        assertEquals(2, materials.size());
         assertEquals(1, inventory.size());
         assertEquals(8, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
     }

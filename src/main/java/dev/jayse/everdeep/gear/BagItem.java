@@ -3,6 +3,7 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -39,11 +40,16 @@ public final class BagItem extends Item implements GearItem {
     }
 
     static Bag.Cargo cargo(ItemStack stack) {
-        boolean storage = !(stack.getItem() instanceof ArtifactItem) && !stack.canFitInsideContainerItems()
+        boolean storage = stack.getItem() instanceof BagItem
                 || stack.has(DataComponents.BUNDLE_CONTENTS)
                 || contents(stack).getSlots() > 0 || stack.getCapability(Capabilities.ItemHandler.ITEM) != null;
-        return Bag.Cargo.of(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), storage,
+        return cargo(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.canFitInsideContainerItems(), storage,
                 tag -> stack.is(TagKey.create(Registries.ITEM, ResourceLocation.parse(tag))));
+    }
+
+    static Bag.Cargo cargo(String id, boolean fits, boolean storage, Predicate<String> tagged) {
+        // Artifacts opt out of vanilla portable storage. Both Everdeep bags still accept them.
+        return Bag.Cargo.of(id, storage || !fits && !tagged.test("everdeep:artifacts"), tagged);
     }
 
     @Override

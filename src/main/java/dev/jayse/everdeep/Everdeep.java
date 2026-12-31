@@ -11,6 +11,7 @@ import dev.jayse.everdeep.gear.GearUpgrade;
 import dev.jayse.everdeep.gear.HandDrillItem;
 import dev.jayse.everdeep.gear.JetpackItem;
 import dev.jayse.everdeep.gear.LavaCoolerItem;
+import dev.jayse.everdeep.network.CreativeMove;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.JetpackPackets;
@@ -93,6 +94,7 @@ public final class Everdeep {
 
     public Everdeep(IEventBus bus, Dist dist) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> CreativePickup.register(event));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> CreativeMove.register(event));
         bus.addListener((RegisterPayloadHandlersEvent event) -> JetpackPackets.register(event, y -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.JetpackControls.height(y);
         }));

@@ -30,10 +30,12 @@ class ArtifactResourcesTest {
         assertFalse(result.has("components"));
 
         var tag = json("data/everdeep/tags/item/artifacts").getAsJsonArray("values");
-        var cargo = Bag.Cargo.of(id, false, name -> name.equals("everdeep:artifacts")
+        var cargo = BagItem.cargo(id, false, false, name -> name.equals("everdeep:artifacts")
                 && tag.asList().stream().anyMatch(entry -> entry.getAsString().equals(id)));
         assertEquals(Bag.Cargo.ARTIFACT, cargo);
         for (var bag : Bag.Kind.values()) assertTrue(new Bag(bag, GearRarity.COMMON).accepts(cargo));
+        assertEquals(Bag.Cargo.STORAGE, BagItem.cargo(id, false, true, name -> true));
+        assertEquals(Bag.Cargo.STORAGE, BagItem.cargo("minecraft:shulker_box", false, false, name -> false));
 
         var table = GearResources.tableFor(id);
         var item = new CompoundTag();

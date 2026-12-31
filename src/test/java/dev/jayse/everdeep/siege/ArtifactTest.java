@@ -52,9 +52,29 @@ class ArtifactTest {
         assertTrue(Siege.canCarry(player, new Stack("iron", 64), -1));
     }
 
+    @Test
+    void scenario34LegendaryFeatherPreventsEvenALethalFallInEveryPosition() {
+        var feather = new Stack("feather");
+        feather.rarity = GearRarity.LEGENDARY;
+        for (int slot : new int[]{0, 40, 35, 41}) {
+            player.inventory.put(slot, feather);
+            assertEquals(0, Siege.artifacts(player).damage(FALL, 100));
+            assertEquals(100, Siege.artifacts(player).damage(OTHER, 100));
+            player.inventory.remove(slot);
+        }
+        for (var kind : Bag.Kind.values()) {
+            player.inventory.put(40, new Stack(kind.path()));
+            player.open(40);
+            player.put(0, feather, Bag.Cargo.ARTIFACT);
+            assertEquals(0, Siege.artifacts(player).damage(FALL, 100));
+            player.put(0, EMPTY);
+            assertEquals(100, Siege.artifacts(player).damage(FALL, 100));
+        }
+    }
+
     @ParameterizedTest
-    @CsvSource({"COMMON,8", "UNCOMMON,6", "RARE,4", "EPIC,2", "LEGENDARY,0"})
-    void scenario34OneFeatherProtectsAgainstFallsWhileMovingBetweenHandsPocketsAndBothBags(
+    @CsvSource({"COMMON,8", "UNCOMMON,6", "RARE,4", "EPIC,2"})
+    void firstModelDamageWhileMovingBetweenHandsPocketsAndBothBags(
             GearRarity rarity, float loss) {
         var feather = new Stack("feather");
         feather.rarity = rarity;

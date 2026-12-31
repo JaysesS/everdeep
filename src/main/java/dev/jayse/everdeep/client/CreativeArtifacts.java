@@ -1,43 +1,62 @@
 package dev.jayse.everdeep.client;
 
-import dev.jayse.everdeep.gear.ArtifactItem;
-import dev.jayse.everdeep.gear.BagItem;
+import dev.jayse.everdeep.gear.ArtifactTransfers;
+import dev.jayse.everdeep.network.CreativeMove;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
-import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class CreativeArtifacts {
-    public static void move(Player player, Runnable click) {
-        var client = Minecraft.getInstance();
-        if (player != client.player || !(client.screen instanceof CreativeModeInventoryScreen)) {
-            click.run();
-            return;
-        }
-        var before = player.inventoryMenu.getItems().stream().map(ItemStack::copy).toList();
-        click.run();
-        releaseMoved(before, player.inventoryMenu.getItems(),
-                stack -> stack.getItem() instanceof ArtifactItem || stack.getItem() instanceof BagItem,
-                ItemStack::matches, i -> client.gameMode.handleCreativeModeItemAdd(ItemStack.EMPTY, i));
+    // Only on the client thread during one click or hotbar load.
+    private static List<Runnable> delayed;
+
+    public static boolean defer(int slot, Runnable send) {
+        if (delayed == null || slot < InventoryMenu.ARMOR_SLOT_START || slot > InventoryMenu.SHIELD_SLOT) return false;
+        delayed.add(send);
+        return true;
     }
 
-    // Creative sends independent slot replacements in menu order, sometimes destination first.
-    static <T> void releaseMoved(List<T> before, List<T> after, Predicate<T> tracked, BiPredicate<T, T> same,
-                                 IntConsumer release) {
-        for (int i = InventoryMenu.ARMOR_SLOT_START; i < before.size(); i++) {
-            var old = before.get(i);
-            if (!tracked.test(old) || same.test(old, after.get(i))) continue;
-            for (int j = InventoryMenu.ARMOR_SLOT_START; j < after.size(); j++) {
-                if (same.test(old, after.get(j)) && !same.test(old, before.get(j))) {
-                    release.accept(i);
-                    break;
-                }
-            }
+    private static List<ItemStack> snapshot(InventoryMenu menu) {
+        var items = new ArrayList<ItemStack>(CreativeMove.CURSOR + 1);
+        for (var item : menu.getItems()) items.add(item.copy());
+        // Vanilla does not send creative cursor updates. Only mirror bags and artifacts.
+        items.add(ArtifactTransfers.relevant(menu.getCarried()) ? menu.getCarried().copy() : ItemStack.EMPTY);
+        return items;
+    }
+
+    public static void move(Minecraft client, Runnable action) {
+        if (delayed != null || client.player == null) {
+            action.run();
+            return;
         }
+        var menu = client.player.inventoryMenu;
+        var before = snapshot(menu);
+        var packets = new ArrayList<Runnable>();
+        delayed = packets;
+        try {
+            action.run();
+        } finally {
+            delayed = null;
+        }
+        var move = changes(before, snapshot(menu), ArtifactTransfers::relevant, ItemStack::matches);
+        if (move == null) packets.forEach(Runnable::run);
+        else PacketDistributor.sendToServer(move);
+    }
+
+    static <T> CreativeMove<T> changes(List<T> before, List<T> after, Predicate<T> tracked, BiPredicate<T, T> same) {
+        var changes = new ArrayList<CreativeMove.Change<T>>();
+        boolean relevant = false;
+        for (int i = InventoryMenu.ARMOR_SLOT_START; i < before.size(); i++) {
+            T old = before.get(i), now = after.get(i);
+            if (same.test(old, now)) continue;
+            relevant |= tracked.test(old) || tracked.test(now);
+            changes.add(new CreativeMove.Change<>(i, old, now));
+        }
+        return relevant ? new CreativeMove<>(changes) : null;
     }
 }

@@ -309,6 +309,10 @@ public final class Siege {
         return Artifacts.accepts(player, incoming, replacedSlot);
     }
 
+    public static <T> boolean canCarry(Artifacts.Inventory<T> player, Map<Integer, T> replacements, Iterable<T> returns) {
+        return Artifacts.accepts(player, replacements, returns);
+    }
+
     public static <T> Artifacts artifacts(Artifacts.Inventory<T> player) {
         return Artifacts.carried(player);
     }
