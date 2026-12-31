@@ -1,10 +1,13 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.JetpackPackets;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Jetpack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import java.util.HashMap;
 import java.util.UUID;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
@@ -26,15 +29,15 @@ class JetpackFlightTest {
             pack = step.pack();
             assertEquals(tick + 1, pack.spent());
             y += step.rise();
-            assertEquals(y, flight.vertical(y, 1000));
-            assertEquals(y, flight.vertical(y, -200));
+            assertEquals(y, reported(y, 1000));
+            assertEquals(y, reported(y, -200));
             assertTrue(flight.lifting());
         }
         assertEquals(23, y, 1e-9);
         flight.input(true);
         assertTrue(flight.step(siege, player, pack, true).isEmpty());
         assertFalse(flight.lifting());
-        assertEquals(y - .08, flight.vertical(y, y - .08));
+        assertEquals(y - .08, reported(y, y - .08));
     }
 
     @Test
@@ -45,7 +48,7 @@ class JetpackFlightTest {
         assertEquals(new Vec3(.22, 0, -.18), JetpackFlight.horizontal(new Vec3(.22, -.8, -.18)));
         flight.input(false);
         assertTrue(flight.step(siege, player, pack, true).isEmpty());
-        assertEquals(18.9, flight.vertical(19, 18.9));
+        assertEquals(18.9, reported(19, 18.9));
         assertFalse(flight.lifting());
     }
 
@@ -75,45 +78,107 @@ class JetpackFlightTest {
         assertEquals(136, pack.remaining());
     }
 
+    private double reported(double actual, double client) {
+        return flight.movement(new ServerboundMovePlayerPacket.Pos(0, client, 0, false), actual).getY(actual);
+    }
+
     @Test
     void shortBurstsBeforeTheHeightReceiptAreNotLost() {
-        for (int receipt : new int[]{2, 3, 5}) {
+        for (int delay : new int[]{2, 3, 5}) {
             var engine = new JetpackFlight();
             var pack = new Jetpack(GearRarity.COMMON, 0);
             var held = new boolean[]{true, false, true, true, false, false};
-            Vec3 pending = null;
+            var replies = new HashMap<Integer, JetpackPackets.Receipt>();
             double y = 40;
-            for (int i = 0; i < held.length; i++) {
-                if (i == receipt && pending != null) {
-                    y = pending.y;
-                    pending = null;
-                }
-                boolean lifting = engine.lifting();
-                engine.input(held[i] && !engine.transferring(pending));
+            for (int tick = 0; tick < held.length; tick++) {
+                if (replies.containsKey(tick)) engine.received(replies.get(tick));
+                engine.input(held[tick]);
                 var step = engine.step(siege, player, pack, true);
                 if (step.isPresent()) {
                     pack = step.get().pack();
                     y += step.get().rise();
-                    pending = engine.pendingPosition(pending, y);
-                } else if (lifting) {
-                    engine.confirmHeight(engine::cancel);
-                    pending = new Vec3(8, y, -12);
+                    replies.put(tick + delay, engine.height(y).receipt());
                 }
             }
-            assertEquals(3, pack.spent(), "receipt tick " + receipt);
-            assertEquals(40.6, y, 1e-9, "receipt tick " + receipt);
+            assertEquals(3, pack.spent(), "delay " + delay);
+            assertEquals(40.6, y, 1e-9, "delay " + delay);
         }
     }
 
     @Test
-    void anActualPortalCancelsTheBurstEvenAfterAHeightCorrection() {
-        var pending = new Vec3(20, 64, 0);
-        flight.confirmHeight(flight::cancel);
+    void sixtyBurstsWithThreeTicksRoundTripKeepHorizontalMovementAndRotation() {
+        var replies = new HashMap<Integer, JetpackPackets.Receipt>();
+        var pack = new Jetpack(GearRarity.COMMON, 0);
+        double y = 40;
+        for (int tick = 0; tick < 120; tick++) {
+            if (replies.containsKey(tick)) flight.received(replies.get(tick));
+            flight.input(tick % 2 == 0);
+            var step = flight.step(siege, player, pack, true);
+            if (step.isPresent()) {
+                pack = step.get().pack();
+                y += step.get().rise();
+                var height = flight.height(y);
+                assertEquals(y, height.y());
+                replies.put(tick + 3, height.receipt());
+            }
+            double x = .12 * (tick + 1);
+            var incoming = new ServerboundMovePlayerPacket.PosRot(x, y - .4, -x, 30, -15, true);
+            var movement = flight.movement(incoming, y);
+            assertEquals(x, movement.getX(0));
+            assertEquals(-x, movement.getZ(0));
+            assertEquals(30, movement.getYRot(0));
+            assertEquals(-15, movement.getXRot(0));
+            assertEquals(y, movement.getY(0));
+            assertFalse(movement.isOnGround());
+        }
+        assertEquals(60, pack.spent());
+        assertEquals(52, y, 1e-9);
+        flight.received(replies.get(121));
+        assertEquals(51.92, reported(y, 51.92));
+    }
+
+    @Test
+    void realTeleportCancelsInputAndOldOrRepeatedReceiptsCannotReleaseANewerHeight() {
+        var pack = new Jetpack(GearRarity.COMMON, 1);
         flight.input(true);
+        assertTrue(flight.step(siege, player, pack, true).isPresent());
+        var old = flight.height(65).receipt();
         flight.cancel();
-        assertTrue(flight.transferring(pending));
-        assertSame(pending, flight.pendingPosition(pending, 10));
-        assertTrue(flight.step(siege, player, new Jetpack(GearRarity.COMMON, 1), true).isEmpty());
-        assertFalse(flight.transferring(null));
+        assertTrue(flight.step(siege, player, pack, true).isEmpty());
+        assertEquals(80, reported(81, 80));
+        flight.input(true);
+        assertTrue(flight.step(siege, player, pack, true).isPresent());
+        var latest = flight.height(82).receipt();
+        flight.input(false);
+        assertTrue(flight.step(siege, player, pack, true).isEmpty());
+        flight.received(old);
+        flight.received(old);
+        assertEquals(82, reported(82, 65));
+        flight.received(latest);
+        flight.received(latest);
+        assertEquals(81.95, reported(82, 81.95));
+    }
+
+    @Test
+    void rotationAndGroundOnlyPacketsPreserveTheirFieldsDuringAndAfterThrust() {
+        var look = new ServerboundMovePlayerPacket.Rot(-45, 28, true);
+        var ground = new ServerboundMovePlayerPacket.StatusOnly(true);
+        var position = new ServerboundMovePlayerPacket.Pos(.2, 22, .1, true);
+        var pending = flight.height(65);
+        for (var packet : new ServerboundMovePlayerPacket[]{look, ground, position}) {
+            var move = flight.movement(packet, 65);
+            assertFalse(move.isOnGround());
+            assertEquals(packet.hasRotation(), move.hasRotation());
+            assertEquals(packet.hasPosition(), move.hasPosition());
+            assertEquals(packet.getYRot(0), move.getYRot(0));
+            assertEquals(packet.getXRot(0), move.getXRot(0));
+            assertEquals(packet.getX(0), move.getX(0));
+            assertEquals(packet.getZ(0), move.getZ(0));
+            assertEquals(65, move.getY(65));
+        }
+        flight.received(pending.receipt());
+        assertSame(ground, flight.movement(ground, 65));
+        assertSame(look, flight.movement(look, 65));
+        assertSame(position, flight.movement(position, 65));
     }
 }

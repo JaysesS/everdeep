@@ -32,7 +32,7 @@ public final class JetpackControls {
     public static void input(MovementInputUpdateEvent event) {
         var player = event.getEntity();
         boolean airborne = player.isAlive() && !player.isSpectator() && !player.isPassenger() && !player.isSleeping()
-                && !player.getAbilities().flying && !player.onGround() && !player.isInLiquid() && !player.isFallFlying();
+                && !player.getAbilities().flying && JetpackItem.airborne(player);
         local.update(worn(player), event.getInput().jumping, airborne, PacketDistributor::sendToServer);
     }
 

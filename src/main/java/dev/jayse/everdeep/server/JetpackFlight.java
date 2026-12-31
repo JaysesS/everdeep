@@ -8,11 +8,10 @@ import dev.jayse.everdeep.siege.Jetpack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.Optional;
-import java.util.Set;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.RelativeMovement;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -21,11 +20,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class JetpackFlight {
     public interface Controls {
         void everdeep$jetpackInput(boolean held);
+        void everdeep$jetpackReceipt(JetpackPackets.Receipt receipt);
     }
 
     private int heldTicks;
     private boolean lifting;
-    private boolean confirmingHeight;
+    private long sequence;
+    private int awaitingTicks;
     private ItemStack requested;
 
     public void input(ServerPlayer player, boolean held) {
@@ -38,22 +39,17 @@ public final class JetpackFlight {
         heldTicks = held ? 4 : 0;
     }
 
-    public boolean transferring(Vec3 pending) {
-        return pending != null && !confirmingHeight;
+    JetpackPackets.Height height(double y) {
+        awaitingTicks = 20;
+        return new JetpackPackets.Height(y, ++sequence);
     }
 
-    // Vanilla moves back to the pending position when the receipt arrives.
-    public Vec3 pendingPosition(Vec3 pending, double y) {
-        return pending != null && confirmingHeight && lifting ? new Vec3(pending.x, y, pending.z) : pending;
-    }
-
-    void confirmHeight(Runnable send) {
-        send.run();
-        // The teleport hook first cancels all previous inputs, including our own.
-        confirmingHeight = true;
+    public void received(JetpackPackets.Receipt receipt) {
+        if (receipt.sequence() == sequence) awaitingTicks = 0;
     }
 
     public void tick(ServerPlayer player, boolean teleporting) {
+        if (awaitingTicks > 0) awaitingTicks--;
         if (heldTicks == 0 && !lifting) return;
         if (teleporting || player.isChangingDimension() || player.isRemoved() || !player.isAlive()
                 || player.isPassenger() || player.isSleeping() || player.isSpectator() || player.getAbilities().flying) {
@@ -63,8 +59,7 @@ public final class JetpackFlight {
         var data = SiegeData.get(player.server);
         var chest = player.getItemBySlot(EquipmentSlot.CHEST);
         var pack = chest == requested && chest.getItem() instanceof JetpackItem ? JetpackItem.read(chest) : null;
-        boolean airborne = !player.onGround() && !player.isInLiquid() && !player.isFallFlying();
-        boolean wasLifting = lifting;
+        boolean airborne = JetpackItem.airborne(player);
         if (!data.readable() || SiegePause.restricted(player) || !player.server.tickRateManager().runsNormally()) {
             cancel();
         } else {
@@ -75,22 +70,16 @@ public final class JetpackFlight {
             }
         }
         requested = null;
-        if (wasLifting) {
-            // Confirm the last server height once before accepting client gravity again.
-            confirmHeight(() -> player.connection.teleport(player.getX(), player.getY(), player.getZ(),
-                    player.getYRot(), player.getXRot(),
-                    Set.of(RelativeMovement.X, RelativeMovement.Z, RelativeMovement.X_ROT, RelativeMovement.Y_ROT)));
-        }
     }
 
     public void cancel() {
         requested = null;
-        confirmingHeight = false;
+        awaitingTicks = 0;
         lifting = false;
         heldTicks = 0;
     }
 
-    private static void rise(ServerPlayer player, ItemStack chest, Jetpack.Thrust step) {
+    private void rise(ServerPlayer player, ItemStack chest, Jetpack.Thrust step) {
         BagPickup.giveAndSync(player, () -> {
             chest.set(Everdeep.JETPACK_SPENT.get(), step.pack().spent());
             return true;
@@ -100,7 +89,7 @@ public final class JetpackFlight {
         player.move(MoverType.PLAYER, new Vec3(0, step.rise(), 0));
         if (player.getY() > before) player.resetFallDistance();
         player.serverLevel().getChunkSource().move(player);
-        PacketDistributor.sendToPlayer(player, new JetpackPackets.Height(player.getY()));
+        PacketDistributor.sendToPlayer(player, height(player.getY()));
     }
 
     Optional<Jetpack.Thrust> step(Siege siege, Participant player, Jetpack chest, boolean airborne) {
@@ -112,8 +101,19 @@ public final class JetpackFlight {
 
     public boolean lifting() { return lifting; }
 
-    public double vertical(double actual, double reported) {
-        return lifting ? actual : reported;
+    // Position teleports suspend all movement. Only override Y and ground contact
+    // until the client has applied the last height, leaving X/Z and aim to vanilla.
+    public ServerboundMovePlayerPacket movement(ServerboundMovePlayerPacket move, double y) {
+        if (!lifting && awaitingTicks == 0) return move;
+        if (!move.hasPosition()) {
+            if (!move.isOnGround()) return move;
+            return move.hasRotation()
+                    ? new ServerboundMovePlayerPacket.Rot(move.getYRot(0), move.getXRot(0), false)
+                    : new ServerboundMovePlayerPacket.StatusOnly(false);
+        }
+        return move.hasRotation()
+                ? new ServerboundMovePlayerPacket.PosRot(move.getX(0), y, move.getZ(0), move.getYRot(0), move.getXRot(0), false)
+                : new ServerboundMovePlayerPacket.Pos(move.getX(0), y, move.getZ(0), false);
     }
 
     static Vec3 horizontal(Vec3 velocity) {

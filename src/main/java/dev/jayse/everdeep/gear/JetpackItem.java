@@ -21,7 +21,15 @@ public class JetpackItem extends Item implements Equipable, GearItem {
     public static final Codec<Integer> SPENT = Codec.intRange(0, new Jetpack(GearRarity.LEGENDARY, 0).capacity());
 
     public JetpackItem(Properties properties) {
-        super(properties.stacksTo(1));
+        super(configure(properties));
+    }
+
+    static Properties configure(Properties properties) {
+        return properties.stacksTo(1);
+    }
+
+    public static boolean airborne(Player player) {
+        return !player.onGround() && !player.isInLiquid() && !player.isFallFlying();
     }
 
     @Override public EquipmentSlot getEquipmentSlot() { return EquipmentSlot.CHEST; }
