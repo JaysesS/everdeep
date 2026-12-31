@@ -5,10 +5,7 @@ import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.BiPredicate;
-import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -70,48 +67,12 @@ public final class ArtifactTransfers {
         // Recipe-book returns may merge into an occupied off hand. Trade payments cannot.
         var offhand = inventory.getItem(Inventory.SLOT_OFFHAND);
         if (inventory.player.containerMenu instanceof RecipeBookMenu<?, ?> && !offhand.isEmpty()) held.add(offhand);
-        if (!roomForInputs(held, inputs, empty, ItemStack::getCount, inventory::getMaxStackSize,
-                ItemStack::isSameItemSameComponents)) {
-            if (inventory.player instanceof ServerPlayer player) {
-                player.displayClientMessage(Component.translatable("everdeep.artifact.no_space"), true);
-            }
-        } else if (returnInputs(new CarriedArtifacts(inventory), inputs, transfer)) {
-            return;
-        } else {
-            explain(inventory.player);
-        }
-        if (inventory.player instanceof ServerPlayer player) player.containerMenu.sendAllDataToRemote();
-    }
-
-    static <T> boolean returnInputs(Artifacts.Inventory<T> inventory, List<T> inputs, Runnable transfer) {
-        if (!Siege.canCarry(inventory, Map.of(), inputs)) return false;
-        transfer.run();
-        return true;
-    }
-
-    // Reserve room for all inputs before vanilla can partially clear either menu.
-    static <T> boolean roomForInputs(List<T> held, List<T> inputs, int empty, ToIntFunction<T> count,
-                                     ToIntFunction<T> capacity, BiPredicate<T, T> same) {
-        var stacks = new ArrayList<>(held);
-        int[] room = new int[held.size() + inputs.size()];
-        for (int i = 0; i < held.size(); i++) {
-            var item = held.get(i);
-            room[i] = capacity.applyAsInt(item) - count.applyAsInt(item);
-        }
-        for (var item : inputs) {
-            int need = count.applyAsInt(item);
-            for (int i = 0; i < stacks.size() && need > 0; i++) {
-                if (room[i] <= 0 || !same.test(item, stacks.get(i))) continue;
-                int merged = Math.min(need, room[i]);
-                need -= merged;
-                room[i] -= merged;
-            }
-            if (need == 0) continue;
-            if (empty-- <= 0 || need > capacity.applyAsInt(item)) return false;
-            room[stacks.size()] = capacity.applyAsInt(item) - need;
-            stacks.add(item);
-        }
-        return true;
+        var space = new Artifacts.Space<>(held, empty, inventory::getMaxStackSize, ItemStack::isSameItemSameComponents);
+        var result = Siege.returnInputs(new CarriedArtifacts(inventory), inputs, space, transfer);
+        if (result == Artifacts.Return.MOVED || !(inventory.player instanceof ServerPlayer player)) return;
+        if (result == Artifacts.Return.CONFLICT) explain(player);
+        else player.displayClientMessage(Component.translatable("everdeep.artifact.no_space"), true);
+        player.containerMenu.sendAllDataToRemote();
     }
 
     public static boolean creative(ServerPlayer player, int index, ItemStack stack) {

@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.Shadow;
 @Mixin(CreativeModeInventoryScreen.class)
 abstract class CreativeMoveMixin {
     @Shadow private Slot destroyItemSlot;
+    @Shadow private boolean isCreativeSlot(Slot slot) { throw new AssertionError(); }
 
     // Installing the creative listener sends old client slots before any player input.
     @WrapMethod(method = "init()V")
@@ -24,11 +25,16 @@ abstract class CreativeMoveMixin {
     @WrapMethod(method = "slotClicked")
     private void everdeep$moveCreative(Slot slot, int index, int button, ClickType type, Operation<Void> click) {
         if (slot != null && slot == destroyItemSlot && type == ClickType.QUICK_MOVE) {
-            // Shift-delete asks the server to clear all slots without changing the local inventory first.
+            CreativeArtifacts.clear(Minecraft.getInstance());
+            return;
+        }
+        // Only a copy from the catalog can be dropped without removing it from a personal slot.
+        if (type == ClickType.THROW && slot != destroyItemSlot && isCreativeSlot(slot)) {
             click.call(slot, index, button, type);
             return;
         }
-        boolean drop = type == ClickType.THROW || index == -999 && type == ClickType.PICKUP;
+        boolean drop = type == ClickType.THROW && (slot == null || slot != destroyItemSlot)
+                || index == -999 && type == ClickType.PICKUP;
         CreativeArtifacts.move(Minecraft.getInstance(), drop ? Action.DROP : Action.EDIT,
                 () -> click.call(slot, index, button, type));
     }

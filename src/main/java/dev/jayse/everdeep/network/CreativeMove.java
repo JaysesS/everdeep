@@ -1,9 +1,12 @@
 package dev.jayse.everdeep.network;
 
 import dev.jayse.everdeep.gear.CreativeInventory;
+import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.CreativeTransfer.Action;
 import dev.jayse.everdeep.siege.CreativeTransfer.Change;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntUnaryOperator;
 import java.util.function.UnaryOperator;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -19,8 +22,15 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public record CreativeMove<T>(long number, Action action, List<Change<T>> changes) implements CustomPacketPayload {
     public static final int CURSOR = InventoryMenu.SHIELD_SLOT + 1;
 
-    public CreativeMove<T> dropping() { return new CreativeMove<>(number, Action.DROP, changes); }
-    public CreativeMove<T> picking() { return new CreativeMove<>(number, Action.PICK, changes); }
+    // A prior rejection may still be in flight. Confirm accepted slots and cursor as well.
+    public void reply(Artifacts.Inventory<T> items, IntUnaryOperator slot, Consumer<CreativePickup<T>> send) {
+        for (var change : changes) {
+            int i = change.slot();
+            if (i < 0 || i >= items.slots()) continue;
+            int target = i == items.slots() - 1 ? CURSOR : slot.applyAsInt(i);
+            send.accept(new CreativePickup<>(target, items.item(i)));
+        }
+    }
 
     public CreativeMove<T> resolve(UnaryOperator<T> contents) {
         return new CreativeMove<>(number, action, changes.stream()

@@ -1,8 +1,12 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.ToIntFunction;
 
 public final class Artifacts {
     public enum Kind {
@@ -26,6 +30,34 @@ public final class Artifacts {
         int count(T stack);
         Kind artifact(T stack);
         GearRarity rarity(T stack);
+    }
+
+    public enum Return { MOVED, NO_SPACE, CONFLICT }
+
+    public record Space<T>(List<T> held, int empty, ToIntFunction<T> capacity, BiPredicate<T, T> same) {
+        boolean fits(Inventory<T> inventory, List<T> inputs) {
+            int free = empty;
+            var stacks = new ArrayList<>(held);
+            int[] room = new int[held.size() + inputs.size()];
+            for (int i = 0; i < held.size(); i++) {
+                var item = held.get(i);
+                room[i] = capacity.applyAsInt(item) - inventory.count(item);
+            }
+            for (var item : inputs) {
+                int need = inventory.count(item);
+                for (int i = 0; i < stacks.size() && need > 0; i++) {
+                    if (room[i] <= 0 || !same.test(item, stacks.get(i))) continue;
+                    int merged = Math.min(need, room[i]);
+                    need -= merged;
+                    room[i] -= merged;
+                }
+                if (need == 0) continue;
+                if (free-- <= 0 || need > capacity.applyAsInt(item)) return false;
+                room[stacks.size()] = capacity.applyAsInt(item) - need;
+                stacks.add(item);
+            }
+            return true;
+        }
     }
 
     private final EnumMap<Kind, GearRarity> worn = new EnumMap<>(Kind.class);
@@ -68,7 +100,10 @@ public final class Artifacts {
     private <T> boolean include(Inventory<T> player, T stack) {
         if (!player.isBag(stack)) return add(player, stack);
         boolean valid = player.count(stack) == 1;
-        for (var item : player.contents(stack)) valid &= add(player, item);
+        for (var item : player.contents(stack)) {
+            if (player.isBag(item) || player.otherStorage(item)) return false;
+            valid &= add(player, item);
+        }
         return valid;
     }
 

@@ -313,8 +313,12 @@ public final class Siege {
         return Artifacts.accepts(player, incoming, replacedSlot);
     }
 
-    public static <T> boolean canCarry(Artifacts.Inventory<T> player, Map<Integer, T> replacements, Iterable<T> returns) {
-        return Artifacts.accepts(player, replacements, returns);
+    public static <T> Artifacts.Return returnInputs(Artifacts.Inventory<T> inventory, List<T> inputs,
+                                                    Artifacts.Space<T> space, Runnable transfer) {
+        if (!Artifacts.accepts(inventory, Map.of(), inputs)) return Artifacts.Return.CONFLICT;
+        if (!space.fits(inventory, inputs)) return Artifacts.Return.NO_SPACE;
+        transfer.run();
+        return Artifacts.Return.MOVED;
     }
 
     public static <T> Artifacts artifacts(Artifacts.Inventory<T> player) {

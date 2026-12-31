@@ -2,6 +2,7 @@ package dev.jayse.everdeep.client;
 
 import dev.jayse.everdeep.siege.CreativeTransfer;
 import dev.jayse.everdeep.network.CreativeMove;
+import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
@@ -36,7 +37,11 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
     @Override public GearRarity rarity(String stack) { return GearRarity.LEGENDARY; }
 
     private CreativeMove<String> action(List<String> after) {
-        return new CreativeMove<>(++sequence, EDIT, CreativeArtifacts.changes(server, after, String::equals));
+        return action(after, EDIT);
+    }
+
+    private CreativeMove<String> action(List<String> after, CreativeTransfer.Action type) {
+        return new CreativeMove<>(++sequence, type, CreativeArtifacts.changes(server, after, String::equals));
     }
 
     private final List<String> drops = new ArrayList<>();
@@ -137,14 +142,14 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         server.set(9, "bag with feather");
         var client = new ArrayList<>(server);
         client.set(9, "");
-        var stale = action(client).dropping();
+        var stale = action(client, DROP);
         server.set(9, BAG);
         assertEquals(STALE, transfer(stale, false));
         assertEquals(BAG, server.get(9));
-        var current = action(client).dropping();
+        var current = action(client, DROP);
         assertEquals(LOCKED, transfer(current, true));
         assertTrue(drops.isEmpty());
-        current = action(client).dropping();
+        current = action(client, DROP);
         assertEquals(APPLIED, transfer(current, false));
         assertEquals(REPEATED, transfer(current, false));
         assertEquals("", server.get(9));
@@ -152,7 +157,7 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         assertEquals(REPEATED, transfer(current, false));
         assertEquals(BAG, server.get(9));
         assertEquals(List.of(BAG), drops);
-        assertTrue(apply(action(client).dropping()));
+        assertTrue(apply(action(client, DROP)));
         assertEquals(List.of(BAG, BAG), drops);
     }
 
@@ -162,10 +167,10 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         for (int i = 1; i <= 8; i++) server.set(i, "stone");
         var client = new ArrayList<>(server);
         client.set(9, client.set(0, "planks"));
-        assertTrue(apply(action(client).picking()));
+        assertTrue(apply(action(client, PICK)));
         assertEquals(client, server);
         Collections.swap(client, 9, 0);
-        assertTrue(apply(action(client).picking()));
+        assertTrue(apply(action(client, PICK)));
         assertEquals(client, server);
     }
 
@@ -180,6 +185,57 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         }
         assertTrue(Siege.canCarry(this, "chest with stone", -1));
         assertTrue(Siege.canCarry(this, "empty chest", -1));
+    }
+
+    @Test
+    void threeHotbarsBeforeAnyReplyConvergeOnTheLastAcceptedBag() {
+        server.set(40, "feather");
+        var client = new ArrayList<>(server);
+        var baseline = new ArrayList<>(server);
+        var requests = new ArrayList<CreativeMove<String>>();
+        for (String item : List.of(BAG, "", "bag with stone")) {
+            var before = new ArrayList<>(client);
+            client.set(0, item);
+            requests.add(new CreativeMove<>(++sequence, EDIT, CreativeArtifacts.changes(before, client, String::equals)));
+        }
+        var replies = new ArrayList<CreativePickup<String>>();
+        for (var move : requests) {
+            apply(move);
+            move.reply(this, i -> i, replies::add);
+        }
+        for (var packet : replies) packet.apply(client::set, baseline, item -> item);
+        assertEquals("bag with stone", server.get(0));
+        assertEquals(server, client);
+        assertEquals(server, baseline);
+    }
+
+    @Test
+    void shiftDeleteWithAStaleBagLeavesAllPersonalItemsAndTheCursorUntouched() {
+        server.set(0, "stone");
+        server.set(9, "bag with feather");
+        server.set(CURSOR, "diamond");
+        var clear = new CreativeMove<>(++sequence, EDIT, CreativeArtifacts.clear(server, "", String::equals));
+        server.set(9, BAG);
+        assertEquals(STALE, transfer(clear, false));
+        assertEquals("stone", server.get(0));
+        assertEquals(BAG, server.get(9));
+        assertEquals("diamond", server.get(CURSOR));
+        assertTrue(apply(new CreativeMove<>(++sequence, EDIT, CreativeArtifacts.clear(server, "", String::equals))));
+        assertEquals("", server.get(0));
+        assertEquals("", server.get(9));
+        assertEquals("diamond", server.get(CURSOR));
+        assertTrue(drops.isEmpty());
+    }
+
+    @Test
+    void qOverAPersonalSlotRequiresAnActualRemovalEvenWhenTheCursorIsOccupied() {
+        server.set(0, BAG);
+        server.set(CURSOR, "stone");
+        CreativeArtifacts.predict(() -> assertTrue(CreativeArtifacts.capture(-1)));
+        assertFalse(CreativeArtifacts.capture(-1));
+        assertEquals(STALE, transfer(action(new ArrayList<>(server), DROP), false));
+        assertTrue(drops.isEmpty());
+        assertEquals(BAG, server.get(0));
     }
 
     @Test
@@ -206,7 +262,7 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         server.set(0, BAG);
         var client = new ArrayList<>(server);
         client.set(0, "planks");
-        assertEquals(NO_SPACE, transfer(action(client).picking(), false));
+        assertEquals(NO_SPACE, transfer(action(client, PICK), false));
         assertEquals(BAG, server.get(0));
         assertTrue(apply(action(client)));
         assertEquals("planks", server.get(0));
@@ -218,7 +274,7 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         var client = new ArrayList<>(server);
         client.set(0, "chest at coordinates");
         for (String real : List.of("chest with bag", "chest with feather", "chest with stone")) {
-            var pick = action(client).picking().resolve(stack -> stack.equals("chest at coordinates") ? real : stack);
+            var pick = action(client, PICK).resolve(stack -> stack.equals("chest at coordinates") ? real : stack);
             if (real.equals("chest with stone")) {
                 assertTrue(apply(pick));
                 assertEquals(real, server.get(0));

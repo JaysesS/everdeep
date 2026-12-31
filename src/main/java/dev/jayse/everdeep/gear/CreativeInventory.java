@@ -6,6 +6,7 @@ import dev.jayse.everdeep.server.SiegePause;
 import dev.jayse.everdeep.siege.CreativeTransfer;
 import dev.jayse.everdeep.siege.CreativeTransfer.Action;
 import dev.jayse.everdeep.siege.CreativeTransfer.Result;
+import java.util.function.IntUnaryOperator;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
@@ -26,6 +27,7 @@ public final class CreativeInventory {
         if (!player.isCreative() || player.containerMenu != menu) return;
         var connection = (Connection) player.connection;
         var items = new CarriedArtifacts(player.getInventory());
+        IntUnaryOperator slot = i -> menu.findSlot(items.inventory(), i).orElseThrow();
         boolean locked = SiegePause.restricted(player);
         var move = locked ? request : request.resolve(stack -> resolve(player, stack));
         var result = connection.everdeep$transfers().apply(items, move.number(), move.action(), move.changes(),
@@ -34,9 +36,9 @@ public final class CreativeInventory {
                         menu.setCarried(stack);
                         menu.setRemoteCarried(stack);
                     } else {
-                        int slot = menu.findSlot(items.inventory(), i).orElseThrow();
-                        menu.getSlot(slot).setByPlayer(stack);
-                        menu.setRemoteSlot(slot, stack);
+                        int target = slot.applyAsInt(i);
+                        menu.getSlot(target).setByPlayer(stack);
+                        menu.setRemoteSlot(target, stack);
                     }
                 }, change -> {
                     var removed = change.before().copyWithCount(change.before().getCount() - change.after().getCount());
@@ -46,14 +48,8 @@ public final class CreativeInventory {
         if (result == Result.CONFLICT) ArtifactTransfers.explain(player);
         if (result == Result.STALE) player.displayClientMessage(Component.translatable("everdeep.artifact.changed"), true);
         if (result == Result.NO_SPACE) player.displayClientMessage(Component.translatable("everdeep.artifact.no_space"), true);
-        for (var change : request.changes()) {
-            int i = change.slot();
-            if (i < 0 || i >= items.slots()) continue;
-            var actual = items.item(i);
-            if (result == Result.APPLIED && ItemStack.matches(actual, change.after())) continue;
-            int slot = i == items.slots() - 1 ? CreativeMove.CURSOR : menu.findSlot(items.inventory(), i).orElseThrow();
-            PacketDistributor.sendToPlayer(player, new CreativePickup<>(slot, actual.copy()));
-        }
+        request.reply(items, slot, packet -> PacketDistributor.sendToPlayer(player,
+                new CreativePickup<>(packet.slot(), packet.stack().copy())));
     }
 
     private static boolean referencesBlock(CustomData data) {

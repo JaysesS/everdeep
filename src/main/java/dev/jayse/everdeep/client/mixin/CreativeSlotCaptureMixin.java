@@ -11,11 +11,11 @@ import org.spongepowered.asm.mixin.Mixin;
 abstract class CreativeSlotCaptureMixin {
     @WrapMethod(method = "handleCreativeModeItemAdd")
     private void everdeep$deferSlot(ItemStack item, int slot, Operation<Void> send) {
-        if (!CreativeArtifacts.defer(slot, () -> send.call(item, slot))) send.call(item, slot);
+        if (!CreativeArtifacts.capture(slot)) send.call(item, slot);
     }
 
     @WrapMethod(method = "handleCreativeModeItemDrop")
     private void everdeep$deferDrop(ItemStack item, Operation<Void> send) {
-        if (!CreativeArtifacts.defer(-1, () -> send.call(item))) send.call(item);
+        if (!CreativeArtifacts.capture(-1)) send.call(item);
     }
 }
