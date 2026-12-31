@@ -2,15 +2,19 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.mixin.NavigationAccess;
 import dev.jayse.everdeep.siege.Assault;
+import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Isolation;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Route;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
@@ -21,6 +25,8 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -107,18 +113,66 @@ class StrandedEnemyTest {
         var target = SiegeData.pos(core).above();
         var blocked = new Path(List.of(new Node(0, 70, -9), new Node(0, 70, -8)), target, false);
         var open = new Path(List.of(new Node(0, 70, -7), new Node(0, 70, -2)), target, true);
-        when(navigation.getPath()).thenReturn(blocked);
+        var current = new AtomicReference<>(blocked);
+        when(navigation.getPath()).thenAnswer(call -> current.get());
+        when(navigation.moveTo(any(Path.class), eq(1.0))).thenAnswer(call -> {
+            current.set(call.getArgument(0));
+            return true;
+        });
         var destination = Vec3.atBottomCenterOf(target);
-        var stranded = new StrandedEnemy(c -> Isolation.Space.ACCESSIBLE, this::move, portals::add);
         when(navigation.createPath(destination.x, destination.y, destination.z, 1)).thenReturn(blocked, open);
-        WaveAssault.approachCore(navigation, destination);
-        stranded.afterApproach(navigation, data, tick, aim);
-        verify(navigation).moveTo(blocked, 1);
-        WaveAssault.approachCore(navigation, destination);
-        when(navigation.getPath()).thenReturn(open);
-        stranded.afterApproach(navigation, data, tick + CoreAttack.INTERVAL, aim);
-        verify(navigation).moveTo(open, 1);
+        var stranded = new StrandedEnemy(c -> {
+            assertFalse(current.get().canReach(), "a full path to the core needs no inspection");
+            return Isolation.Space.ACCESSIBLE;
+        }, this::move, portals::add);
+        var advance = new WaveAssault.Advance(aim, navigation, destination, () -> true, () -> stranded);
+        for (long time : List.of(tick, tick + CoreAttack.INTERVAL)) {
+            var orders = new WaveAssault.Orders(data, time);
+            advance.issue(orders, aim.order(0.5, 71, -8.5, c -> false, false, false), false, () -> fail(), () -> false);
+            orders.follow(mock(Breach.World.class));
+            assertSame(time == tick ? blocked : open, current.get());
+        }
         verify(navigation, never()).stop();
         assertTrue(portals.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPathToTheRoofOfTheCoreDoesNotProveTheEnemyCanReachIt(boolean barrier) {
+        var trapped = new Assault(enemy, 0.5, 72, 0.5);
+        var target = data.siege().aim(tick, trapped, List.of()).orElseThrow();
+        var order = target.order(0.5, 73.74, 0.5, part -> false, false, false);
+        assertEquals(Assault.Action.ADVANCE, order.action());
+        move(new Vec3(trapped.x(), trapped.y(), trapped.z()));
+        // GroundPathNavigation raises a solid target to the air above it, inside the cell.
+        var feet = new Cell(0, 72, 0);
+        var raised = new Path(List.of(new Node(0, 72, 0)), SiegeData.pos(feet), true);
+        var current = new AtomicReference<Path>();
+        when(navigation.getPath()).thenAnswer(call -> current.get());
+        when(navigation.moveTo(0.5, 71, 0.5, 1)).thenAnswer(call -> {
+            current.set(raised);
+            return true;
+        });
+        var stranded = new StrandedEnemy(cell -> cell.equals(feet) || cell.equals(new Cell(0, 73, 0))
+                ? Isolation.Space.INTERIOR : Isolation.Space.WALL, this::move, portals::add);
+        var orders = new WaveAssault.Orders(data, tick);
+        var walls = mock(Breach.World.class);
+        var advance = new WaveAssault.Advance(target, navigation, Vec3.atBottomCenterOf(SiegeData.pos(core).above()),
+                () -> true, () -> stranded);
+        advance.issue(orders, order, false, () -> fail(), () -> {
+            if (barrier) {
+                var part = new Cell(0, 72, -1);
+                when(walls.block(part)).thenReturn(Breach.Block.of("minecraft:bedrock", -1));
+                var breach = new Route(List.of(), List.of(part), 1);
+                orders.choices.add(new Route.Options(trapped, List.of(breach), Map.of(), c -> false));
+                orders.walkers.put(enemy, route -> fail("no opening"));
+            }
+            return barrier;
+        });
+        orders.follow(walls);
+        assertSame(raised, current.get());
+        assertEquals(List.of(exit), portals);
+        assertEquals(3.5F, mob.getFloat("Health"));
+        assertEquals(1, data.siege().view().orElseThrow().remaining());
     }
 }

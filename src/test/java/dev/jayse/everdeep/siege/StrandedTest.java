@@ -58,6 +58,11 @@ class StrandedTest {
         assertTrue(battle.enemies().contains(enemy));
         assertFalse(siege.deploy(group -> fail()));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
+        left.clear();
+        right.clear();
+        team.forEach(siege::onJoin);
+        assertEquals(battle, left.getLast().view());
+        assertEquals(battle, right.getLast().view());
         assertEquals(Siege.Stage.BATTLE, left.getLast().view().stage());
         assertEquals(left, right);
         assertTrue(siege.enemyDied(enemy, team));

@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -45,16 +46,50 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
     }
 
     // Collect the wave's observations before anyone changes a wall.
-    private static final class Orders {
+    static final class Orders {
+        private final SiegeData data;
+        private final long tick;
         final List<CoreAttack> attacks = new ArrayList<>();
         final List<Breach.Blow> blows = new ArrayList<>();
         final List<Route.Options> choices = new ArrayList<>();
         final Map<UUID, Consumer<Route>> walkers = new HashMap<>();
+
+        Orders(SiegeData data, long tick) {
+            this.data = data;
+            this.tick = tick;
+        }
+
+        void follow(Breach.World walls) {
+            var routes = data.siege().routes(tick, choices, walls);
+            walkers.forEach((id, follow) -> follow.accept(routes.get(id)));
+        }
+    }
+
+    record Advance(Assault.Aim aim, PathNavigation navigation, Vec3 destination, BooleanSupplier present,
+                   Supplier<StrandedEnemy> stranded) {
+        void issue(Orders orders, Assault.Order order, boolean switched, BooleanSupplier takePosition,
+                   BooleanSupplier survey) {
+            var movement = navigate(navigation, order, switched, destination, takePosition, survey);
+            var id = aim.attacker().enemy();
+            var follow = orders.walkers.get(id);
+            if (movement != Assault.Movement.TO_CORE && follow == null) return;
+            // Wait for the shared choice before relocating anyone. A direct approach has
+            // already started, a failed survey still needs its ordinary approach.
+            orders.walkers.put(id, route -> {
+                if (!present.getAsBoolean()) return;
+                if (follow != null && route != null) {
+                    follow.accept(route);
+                    return;
+                }
+                if (follow != null) approachCore(navigation, destination);
+                stranded.get().afterApproach(navigation, orders.data, orders.tick, aim);
+            });
+        }
     }
 
     static void approach(ServerLevel level, SiegeData data, List<Participant> online) {
         var siege = data.siege();
-        var orders = new Orders();
+        var orders = new Orders(data, level.getGameTime());
         var walls = data.walls(level);
         if (siege.restoreDoors(walls)) data.setDirty();
         for (var entity : data.battleEntities.loaded()) {
@@ -67,8 +102,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
             siege.aim(level.getGameTime(), enemy, players).ifPresent(aim ->
                     new WaveAssault(level, mob, aim, data).act(orders, walls));
         }
-        var routes = siege.routes(level.getGameTime(), orders.choices, walls);
-        orders.walkers.forEach((id, follow) -> follow.accept(routes.get(id)));
+        orders.follow(walls);
         var hits = siege.strikeCore(level.getGameTime(), orders.attacks, online);
         if (!hits.isEmpty()) {
             data.setDirty();
@@ -92,13 +126,16 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
         if (player != null) mob.getLookControl().setLookAt(player, 30, 30);
         var destination = player == null ? Vec3.atBottomCenterOf(SiegeData.pos(aim.center()).above()) : player.position();
         var traps = traps();
-        var movement = navigate(mob.getNavigation(), order, switched, destination,
+        var advance = new Advance(aim, mob.getNavigation(), destination,
+                () -> mob.isAlive() && level.getEntity(mob.getUUID()) == mob,
+                () -> StrandedEnemy.in(level, data.siege().view().orElseThrow(), mob));
+        int observations = orders.choices.size();
+        advance.issue(orders, order, switched,
                 () -> new AssaultPath().takePosition(mob, aim, feet -> clearShot(feet, player), traps),
-                () -> survey(orders, walls, destination, traps));
-        if (!orders.walkers.containsKey(mob.getUUID())) {
+                () -> survey(orders, walls, traps));
+        if (orders.choices.size() == observations) {
             orders.choices.add(new Route.Options(aim.attacker(), List.of(), Map.of(), this::seesPassage));
         }
-        if (movement == Assault.Movement.TO_CORE) orders.walkers.put(mob.getUUID(), ignored -> checkIsolation());
         switch (order.action()) {
             case HIT_CORE -> orders.attacks.add(order.attack());
             case MELEE -> {
@@ -109,7 +146,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
         }
     }
 
-    private boolean survey(Orders orders, SiegeWalls walls, Vec3 destination, Traps traps) {
+    private boolean survey(Orders orders, SiegeWalls walls, Traps traps) {
         var navigation = mob.getNavigation();
         var builder = data.siege().builder().filter(b -> b.enemy().equals(mob.getUUID())).orElse(null);
         var terrain = builder == null ? null : new BuilderTerrain.Loaded(level);
@@ -126,11 +163,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
         if (survey.choices().isEmpty()) return false;
         orders.choices.add(survey.choices());
         orders.walkers.put(mob.getUUID(), route -> {
-            if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
-            if (route == null) {
-                approachCore(navigation, destination);
-                checkIsolation();
-            } else if (!route.construction().isEmpty()) {
+            if (!route.construction().isEmpty()) {
                 if (path.cross(navigation, data, level.getGameTime(), survey.way(), route, terrain)) {
                     mob.swing(InteractionHand.MAIN_HAND);
                 }
@@ -141,12 +174,6 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
 
     private boolean seesPassage(Cell feet) {
         return ray(mob.getEyePosition(), Vec3.atCenterOf(SiegeData.pos(feet))).getType() == HitResult.Type.MISS;
-    }
-
-    private void checkIsolation() {
-        if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
-        var view = data.siege().view().orElseThrow();
-        StrandedEnemy.in(level, view, mob).afterApproach(mob.getNavigation(), data, level.getGameTime(), aim);
     }
 
     private Traps traps() {

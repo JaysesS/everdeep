@@ -42,7 +42,9 @@ record StrandedEnemy(Function<Cell, Isolation.Space> inspect, Consumer<Vec3> rel
 
     void afterApproach(PathNavigation navigation, SiegeData data, long tick, Assault.Aim aim) {
         var path = navigation.getPath();
-        if (path != null && !path.isDone() && path.canReach()) return;
+        // Ground navigation can report success for a substitute destination on the roof.
+        if (path != null && !path.isDone() && path.canReach() && path.getNodeCount() > 1
+                && path.getTarget().equals(SiegeData.pos(aim.center()).above())) return;
         data.siege().returnStranded(tick, aim, inspect, exit -> {
             WaveAssault.stop(navigation);
             relocate.accept(Vec3.atBottomCenterOf(SiegeData.pos(exit)));
