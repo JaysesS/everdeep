@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -68,15 +70,37 @@ class ArtifactMiningSpeedTest {
         var worn = rings(GearRarity.LEGENDARY);
         int[] efficiency = {26};
         Supplier<Float> stone = () -> siege.mining(first, worn).speed(8 + efficiency[0]) / 1.5f / 30;
-        float ordinary = MiningSpeed.measurePickaxe(worn, () -> efficiency[0] = 0, stone);
+        MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = 0);
+        float ordinary = stone.get();
         assertEquals(12f / 45, ordinary);
         assertTrue(ordinary < 1);
-        float enchanted = MiningSpeed.measurePickaxe(worn, () -> efficiency[0] = 26, stone);
+        MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = 26);
+        float enchanted = stone.get();
         assertEquals(51f / 45, enchanted);
         assertTrue(enchanted >= 1);
         var empty = new Artifacts();
-        float noRings = MiningSpeed.measurePickaxe(empty, () -> fail("no rings"),
-                () -> siege.mining(first, empty).speed(8 + efficiency[0]) / 1.5f / 30);
+        MiningSpeed.refreshPickaxe(empty, () -> fail("no rings"));
+        float noRings = siege.mining(first, empty).speed(8 + efficiency[0]) / 1.5f / 30;
         assertEquals(34f / 45, noRings, 1e-6f);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 1, 0.26666667", "5, 8, 0.24"})
+    void firstModelAnUnenchantedPickaxeCannotFinishAnEarlierDelayedHit(int stop, int change, float expected) {
+        var worn = rings(GearRarity.LEGENDARY);
+        int[] efficiency = {26};
+        var bonus = siege.mining(first, worn);
+        float initial = bonus.speed(8 + efficiency[0]) / 3 / 30;
+        var swing = new PickaxeProgress(initial, bonus.percent(), () -> efficiency[0] != 26);
+        for (int tick = 0; tick <= change; tick++) {
+            int selected = tick < change ? 26 : 0;
+            MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = selected);
+            float speed = (8f + efficiency[0]) / (tick >= 2 ? 5 : 1);
+            float rate = bonus.speed(speed) / 3 / 30;
+            float progress = swing.rate(tick, rate, bonus.percent()) * (tick + 1);
+            if (tick == stop) assertTrue(progress < .7f);
+            if (tick >= stop) assertTrue(progress < 1f, "premature break at " + progress);
+            if (tick == change) assertEquals(expected, progress, 1e-6);
+        }
     }
 }

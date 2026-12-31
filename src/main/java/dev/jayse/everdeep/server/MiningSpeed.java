@@ -11,7 +11,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -65,15 +64,15 @@ public final class MiningSpeed {
                 signal -> PacketDistributor.sendToPlayer(player, signal));
     }
 
-    public static float measure(ServerPlayer player, Supplier<Float> measure) {
-        if (!player.getMainHandItem().is(ItemTags.PICKAXES)) return measure.get();
-        return measurePickaxe(worn(player), (EquipmentAccess) player, measure);
+    public static void refreshPickaxe(ServerPlayer player) {
+        if (player.getMainHandItem().is(ItemTags.PICKAXES)) {
+            refreshPickaxe(worn(player), (EquipmentAccess) player);
+        }
     }
 
-    static float measurePickaxe(Artifacts worn, EquipmentAccess equipment, Supplier<Float> measure) {
-        // A slot selection and the first hit can arrive before the next equipment tick.
+    static void refreshPickaxe(Artifacts worn, EquipmentAccess equipment) {
+        // Both packet handling and the game mode tick can precede the regular equipment tick.
         if (worn.hasMiningRing()) equipment.everdeep$updateEquipment();
-        return measure.get();
     }
 
     public static void harvested(ServerPlayer player, ItemStack tool) {
