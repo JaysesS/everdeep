@@ -146,17 +146,17 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
     }
 
     static void navigate(PathNavigation navigation, Assault.Order order, boolean switched,
-                         Vec3 destination, BooleanSupplier takePosition, BooleanSupplier attackObstacle) {
+                         Vec3 destination, BooleanSupplier takePosition, BooleanSupplier survey) {
         if (switched) stop(navigation);
-        switch (order.move(takePosition, attackObstacle)) {
+        switch (order.move(takePosition, survey)) {
             case STOP -> stop(navigation);
-            case POSITIONED -> {}
+            case POSITIONED, WAIT_FOR_ROUTE -> {}
             case TO_CORE -> approachCore(navigation, destination);
             case PURSUE -> refreshPath(navigation, destination, 0);
         }
     }
 
-    private static void approachCore(PathNavigation navigation, Vec3 destination) {
+    static void approachCore(PathNavigation navigation, Vec3 destination) {
         var path = navigation.getPath();
         if (path != null && !path.isDone() && !(path instanceof AssaultPath.LocalPath)) {
             var target = path.getTarget();

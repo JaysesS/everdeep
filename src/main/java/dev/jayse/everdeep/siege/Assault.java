@@ -30,7 +30,7 @@ public record Assault(UUID enemy, double x, double y, double z) {
     }
 
     public enum Action { ADVANCE, SEEK_SHOT, MELEE, SHOOT, HIT_CORE }
-    public enum Movement { STOP, POSITIONED, TO_CORE, PURSUE }
+    public enum Movement { STOP, POSITIONED, WAIT_FOR_ROUTE, TO_CORE, PURSUE }
 
     boolean hears(Assault other) {
         return squared(x - other.x, y - other.y, z - other.z) <= DETECTION_RADIUS * DETECTION_RADIUS;
@@ -41,11 +41,11 @@ public record Assault(UUID enemy, double x, double y, double z) {
             return attack.target();
         }
 
-        public Movement move(BooleanSupplier takePosition, BooleanSupplier attackObstacle) {
+        public Movement move(BooleanSupplier takePosition, BooleanSupplier survey) {
             if (action != Action.ADVANCE && action != Action.SEEK_SHOT) return Movement.STOP;
             if (action == Action.SEEK_SHOT && takePosition.getAsBoolean()) return Movement.POSITIONED;
             if (defender() != null) return Movement.PURSUE;
-            return attackObstacle.getAsBoolean() ? Movement.STOP : Movement.TO_CORE;
+            return survey.getAsBoolean() ? Movement.WAIT_FOR_ROUTE : Movement.TO_CORE;
         }
     }
 

@@ -326,6 +326,39 @@ class AssaultNavigationTest {
     }
 
     @Test
+    void aHiddenGapAndUnbreakableWallDoNotCancelAnActiveApproachDuringAJump() {
+        var core = new Cell(0, 70, 0);
+        var target = SiegeData.pos(core).above();
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        var attacker = new Assault(new UUID(2, 1), 0.68, 70.8, 9.5);
+        var aim = siege.aim(40, attacker, List.of()).orElseThrow();
+        var order = aim.order(0.68, 72.54, 9.5, part -> false, false, false);
+        var wall = new Cell(0, 70, 8);
+        var gap = new Cell(4, 71, 8);
+        var options = new Route.Options(attacker, List.of(new Route(List.of(), List.of(wall), 2)),
+                Map.of(gap, new Route(List.of(gap), List.of(), 3)), cell -> false);
+        var world = mock(Breach.World.class);
+        when(world.block(wall)).thenReturn(Breach.Block.of("minecraft:bedrock", -1));
+        var navigation = navigationWithPaths();
+        var destination = Vec3.atBottomCenterOf(target);
+        var path = new Path(List.of(new Node(0, 70, 9), new Node(1, 71, 9), new Node(2, 71, 9)), target, false);
+        navigation.moveTo(path, 1);
+        path.advance();
+        doReturn(null).when(navigation).createPath(eq(target), anyInt());
+        WaveAssault.navigate(navigation, order, false, destination, () -> fail(), () -> !options.isEmpty());
+        var choice = siege.routes(40, List.of(options), world).get(attacker.enemy());
+        assertNull(choice);
+        assertFalse(navigation.isDone());
+        WaveAssault.approachCore(navigation, destination);
+        assertFalse(navigation.isDone());
+        assertEquals(new BlockPos(1, 71, 9), navigation.getPath().getNextNodePos());
+    }
+
+    @Test
     void onlyABlockedAdvanceWithoutAFiringPositionStopsForABreach() {
         var navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
         var enemy = new Assault(new UUID(2, 1), 0.5, 70, 0.5);
@@ -334,11 +367,19 @@ class AssaultNavigationTest {
         var archer = aim.order(0.5, 71.5, 0.5, part -> false, true, false);
         WaveAssault.navigate(navigation, archer, false, destination, () -> true, () -> fail());
         verifyNoInteractions(navigation);
-        var blows = new ArrayList<String>();
-        WaveAssault.navigate(navigation, archer, false, destination, () -> false, () -> blows.add("archer"));
+        var surveys = new ArrayList<String>();
+        WaveAssault.navigate(navigation, archer, false, destination, () -> false, () -> surveys.add("archer"));
         var melee = aim.order(0.5, 71.5, 0.5, part -> false, false, false);
-        WaveAssault.navigate(navigation, melee, false, destination, () -> fail(), () -> blows.add("melee"));
-        assertEquals(List.of("archer", "melee"), blows);
+        WaveAssault.navigate(navigation, melee, false, destination, () -> fail(), () -> surveys.add("melee"));
+        assertEquals(List.of("archer", "melee"), surveys);
+        verifyNoInteractions(navigation);
+        var hits = new ArrayList<Breach.Blow>();
+        var wall = new Cell(1, 70, 0);
+        var breach = new Route(List.of(), List.of(wall), 1);
+        var other = new UUID(2, 2);
+        new AssaultPath().follow(navigation, enemy.enemy(), breach, hits::add);
+        new AssaultPath().follow(navigation, other, breach, hits::add);
+        assertEquals(List.of(new Breach.Blow(enemy.enemy(), wall), new Breach.Blow(other, wall)), hits);
         verify(navigation, times(2)).stop();
         verify(navigation, never()).moveTo(anyDouble(), anyDouble(), anyDouble(), anyDouble());
         when(navigation.isDone()).thenReturn(true);
