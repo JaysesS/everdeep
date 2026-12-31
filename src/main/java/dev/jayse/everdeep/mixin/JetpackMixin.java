@@ -2,9 +2,11 @@ package dev.jayse.everdeep.mixin;
 
 import dev.jayse.everdeep.network.JetpackPackets;
 import dev.jayse.everdeep.server.JetpackFlight;
+import dev.jayse.everdeep.server.JetpackPilot;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -19,10 +21,10 @@ abstract class JetpackMixin implements JetpackFlight.Controls {
     @Shadow public ServerPlayer player;
     @Shadow private boolean clientIsFloating;
     @Shadow private Vec3 awaitingPositionFromClient;
-    @Unique private final JetpackFlight everdeep$flight = new JetpackFlight();
+    @Unique private final JetpackFlight<ItemStack> everdeep$flight = new JetpackFlight<>();
 
     @Override public void everdeep$jetpackInput(boolean held) {
-        everdeep$flight.input(player, held && awaitingPositionFromClient == null);
+        everdeep$flight.input(new JetpackPilot(player), held && awaitingPositionFromClient == null);
     }
 
     @Override public void everdeep$jetpackReceipt(JetpackPackets.Receipt receipt) {
@@ -32,7 +34,7 @@ abstract class JetpackMixin implements JetpackFlight.Controls {
     // Before resetPosition records the coordinates restored after ServerPlayer.doTick.
     @Inject(method = "tick", at = @At("HEAD"))
     private void everdeep$lift(CallbackInfo callback) {
-        everdeep$flight.tick(player, awaitingPositionFromClient != null);
+        everdeep$flight.tick(new JetpackPilot(player), awaitingPositionFromClient != null);
         if (everdeep$flight.lifting()) clientIsFloating = false;
     }
 

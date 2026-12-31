@@ -5,158 +5,188 @@ import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Jetpack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JetpackFlightTest {
-    private final Siege siege = new Siege(ZOMBIES);
-    private final Participant player = new Participant(new UUID(47, 1), Siege.Dimension.MINING, true, false, notice -> {});
-    private final JetpackFlight flight = new JetpackFlight();
+    private static final class Pack {
+        Jetpack value = new Jetpack(GearRarity.COMMON, 0);
+    }
+
+    private static final class Pilot implements JetpackFlight.Pilot<Pack> {
+        final Siege siege = new Siege(ZOMBIES);
+        final Participant player = new Participant(new UUID(47, 1), Siege.Dimension.MINING, true, false, notice -> {});
+        final List<JetpackPackets.Height> messages = new ArrayList<>();
+        Pack chest = new Pack();
+        boolean airborne = true;
+        double ceiling = 320;
+        double y = 40;
+
+        @Override public Pack equipped() { return chest; }
+        @Override public boolean available() { return true; }
+        @Override public boolean airborne() { return airborne; }
+        @Override public Siege siege() { return siege; }
+        @Override public Participant member() { return player; }
+        @Override public Jetpack read(Pack pack) { return pack.value; }
+        @Override public double rise(Pack pack, Jetpack.Thrust step) {
+            pack.value = step.pack();
+            y = Math.min(ceiling, y + step.rise());
+            return y;
+        }
+        @Override public void send(JetpackPackets.Height height) { messages.add(height); }
+    }
+
+    private final JetpackFlight<Pack> flight = new JetpackFlight<>();
+    private final Pilot pilot = new Pilot();
+
+    private void tick(boolean held) {
+        flight.input(pilot, held);
+        flight.tick(pilot, false);
+    }
+
+    private double reported(double client) {
+        return flight.movement(new ServerboundMovePlayerPacket.Pos(0, client, 0, false), pilot.y).getY(pilot.y);
+    }
 
     @Test
     void repeatedJumpMessagesCannotChangeTheStepOrSpendFasterThanTheServerClock() {
-        var pack = new Jetpack(GearRarity.LEGENDARY, 0);
-        double y = -41;
+        pilot.chest.value = new Jetpack(GearRarity.LEGENDARY, 0);
         for (int tick = 0; tick < 160; tick++) {
-            for (int i = 0; i < 10; i++) flight.input(true);
-            var step = flight.step(siege, player, pack, true).orElseThrow();
-            pack = step.pack();
-            assertEquals(tick + 1, pack.spent());
-            y += step.rise();
-            assertEquals(y, reported(y, 1000));
-            assertEquals(y, reported(y, -200));
+            for (int i = 0; i < 10; i++) flight.input(pilot, true);
+            flight.tick(pilot, false);
+            assertEquals(tick + 1, pilot.chest.value.spent());
+            assertEquals(pilot.y, reported(1000));
+            assertEquals(pilot.y, reported(-200));
+            assertEquals(pilot.y, pilot.messages.getLast().y());
             assertTrue(flight.lifting());
+            flight.received(pilot.messages.getLast().receipt());
         }
-        assertEquals(23, y, 1e-9);
-        flight.input(true);
-        assertTrue(flight.step(siege, player, pack, true).isEmpty());
+        assertEquals(104, pilot.y, 1e-9);
+        tick(true);
         assertFalse(flight.lifting());
-        assertEquals(y - .08, reported(y, y - .08));
+        assertEquals(160, pilot.messages.size());
+        assertEquals(pilot.y - .08, reported(pilot.y - .08));
     }
 
     @Test
-    void horizontalSpeedSurvivesActivationAndGravityResumesOnRelease() {
-        var pack = new Jetpack(GearRarity.UNCOMMON, 0);
-        flight.input(true);
-        assertEquals(.25, flight.step(siege, player, pack, true).orElseThrow().rise());
-        assertEquals(new Vec3(.22, 0, -.18), JetpackFlight.horizontal(new Vec3(.22, -.8, -.18)));
-        flight.input(false);
-        assertTrue(flight.step(siege, player, pack, true).isEmpty());
-        assertEquals(18.9, reported(19, 18.9));
+    void switchingPacksBetweenInputAndTickAndBetweenTicksCannotSpendEitherByMistake() {
+        var first = pilot.chest;
+        flight.input(pilot, true);
+        var second = pilot.chest = new Pack();
+        flight.tick(pilot, false);
+        assertEquals(0, first.value.spent());
+        assertEquals(0, second.value.spent());
+        assertTrue(pilot.messages.isEmpty());
+        tick(true);
+        assertEquals(1, second.value.spent());
+        pilot.chest = first;
+        flight.tick(pilot, false);
+        pilot.chest = second;
+        flight.tick(pilot, false);
+        assertEquals(0, first.value.spent());
+        assertEquals(1, second.value.spent());
+        assertEquals(1, pilot.messages.size());
+        pilot.chest = null;
+        tick(true);
+        assertFalse(flight.lifting());
+        assertEquals(1, pilot.messages.size());
+    }
+
+    @Test
+    void noChargeOnTheGroundAndNoStaleInputAfterLanding() {
+        pilot.airborne = false;
+        tick(true);
+        pilot.airborne = true;
+        flight.tick(pilot, false);
+        assertEquals(0, pilot.chest.value.spent());
         assertFalse(flight.lifting());
     }
 
     @Test
-    void staleInputDoesNotCarryOverToTheNextPackOrAnotherPlayer() {
-        var pack = new Jetpack(GearRarity.RARE, 60);
-        flight.input(true);
-        var used = flight.step(siege, player, pack, true).orElseThrow().pack();
-        assertTrue(new JetpackFlight().step(siege, player, pack, true).isEmpty());
-        assertTrue(flight.step(siege, player, null, true).isEmpty());
-        assertFalse(flight.lifting());
-        assertTrue(flight.step(siege, player, used, true).isEmpty());
-        flight.input(true);
-        assertTrue(flight.step(siege, player, used, false).isEmpty());
-        assertTrue(flight.step(siege, player, used, true).isEmpty());
-    }
-
-    @Test
-    void aSilentConnectionCannotKeepAnEngineRunning() {
-        var pack = new Jetpack(GearRarity.EPIC, 0);
-        flight.input(true);
-        for (int i = 0; i < 4; i++) {
-            pack = flight.step(siege, player, pack, true).orElseThrow().pack();
+    void aSilentConnectionStopsAfterFourStepsAndReleasesUnacknowledgedAltitudeAfterTwentyTicks() {
+        pilot.ceiling = 40.1;
+        tick(true);
+        for (int i = 0; i < 3; i++) flight.tick(pilot, false);
+        assertEquals(40.1, pilot.y);
+        assertEquals(4, pilot.chest.value.spent());
+        for (int tick = 1; tick < 20; tick++) {
+            flight.tick(pilot, false);
+            assertFalse(flight.lifting());
+            assertEquals(40.1, reported(39));
         }
-        assertTrue(flight.step(siege, player, pack, true).isEmpty());
-        assertFalse(flight.lifting());
-        assertEquals(136, pack.remaining());
+        flight.tick(pilot, false);
+        assertEquals(39, reported(39));
+        assertEquals(4, pilot.messages.size());
+        assertEquals(4, pilot.chest.value.spent());
     }
 
-    private double reported(double actual, double client) {
-        return flight.movement(new ServerboundMovePlayerPacket.Pos(0, client, 0, false), actual).getY(actual);
-    }
-
-    @Test
-    void shortBurstsBeforeTheHeightReceiptAreNotLost() {
-        for (int delay : new int[]{2, 3, 5}) {
-            var engine = new JetpackFlight();
-            var pack = new Jetpack(GearRarity.COMMON, 0);
-            var held = new boolean[]{true, false, true, true, false, false};
-            var replies = new HashMap<Integer, JetpackPackets.Receipt>();
-            double y = 40;
-            for (int tick = 0; tick < held.length; tick++) {
-                if (replies.containsKey(tick)) engine.received(replies.get(tick));
-                engine.input(held[tick]);
-                var step = engine.step(siege, player, pack, true);
-                if (step.isPresent()) {
-                    pack = step.get().pack();
-                    y += step.get().rise();
-                    replies.put(tick + delay, engine.height(y).receipt());
-                }
-            }
-            assertEquals(3, pack.spent(), "delay " + delay);
-            assertEquals(40.6, y, 1e-9, "delay " + delay);
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 5})
+    void shortBurstsBeforeTheHeightReceiptAreNotLost(int delay) {
+        var held = new boolean[]{true, false, true, true, false, false};
+        var replies = new HashMap<Integer, JetpackPackets.Receipt>();
+        for (int t = 0; t < held.length; t++) {
+            if (replies.containsKey(t)) flight.received(replies.get(t));
+            tick(held[t]);
+            if (held[t]) replies.put(t + delay, pilot.messages.getLast().receipt());
         }
+        assertEquals(3, pilot.chest.value.spent());
+        assertEquals(3, pilot.messages.size());
+        assertEquals(40.6, pilot.y, 1e-9);
     }
 
     @Test
     void sixtyBurstsWithThreeTicksRoundTripKeepHorizontalMovementAndRotation() {
         var replies = new HashMap<Integer, JetpackPackets.Receipt>();
-        var pack = new Jetpack(GearRarity.COMMON, 0);
-        double y = 40;
-        for (int tick = 0; tick < 120; tick++) {
-            if (replies.containsKey(tick)) flight.received(replies.get(tick));
-            flight.input(tick % 2 == 0);
-            var step = flight.step(siege, player, pack, true);
-            if (step.isPresent()) {
-                pack = step.get().pack();
-                y += step.get().rise();
-                var height = flight.height(y);
-                assertEquals(y, height.y());
-                replies.put(tick + 3, height.receipt());
-            }
-            double x = .12 * (tick + 1);
-            var incoming = new ServerboundMovePlayerPacket.PosRot(x, y - .4, -x, 30, -15, true);
-            var movement = flight.movement(incoming, y);
+        for (int t = 0; t < 120; t++) {
+            if (replies.containsKey(t)) flight.received(replies.get(t));
+            tick(t % 2 == 0);
+            if (t % 2 == 0) replies.put(t + 3, pilot.messages.getLast().receipt());
+            double x = .12 * (t + 1);
+            var incoming = new ServerboundMovePlayerPacket.PosRot(x, pilot.y - .4, -x, 30, -15, true);
+            var movement = flight.movement(incoming, pilot.y);
             assertEquals(x, movement.getX(0));
             assertEquals(-x, movement.getZ(0));
             assertEquals(30, movement.getYRot(0));
             assertEquals(-15, movement.getXRot(0));
-            assertEquals(y, movement.getY(0));
+            assertEquals(pilot.y, movement.getY(0));
             assertFalse(movement.isOnGround());
         }
-        assertEquals(60, pack.spent());
-        assertEquals(52, y, 1e-9);
+        assertEquals(60, pilot.chest.value.spent());
+        assertEquals(52, pilot.y, 1e-9);
         flight.received(replies.get(121));
-        assertEquals(51.92, reported(y, 51.92));
+        assertEquals(51.92, reported(51.92));
     }
 
     @Test
-    void realTeleportCancelsInputAndOldOrRepeatedReceiptsCannotReleaseANewerHeight() {
-        var pack = new Jetpack(GearRarity.COMMON, 1);
-        flight.input(true);
-        assertTrue(flight.step(siege, player, pack, true).isPresent());
-        var old = flight.height(65).receipt();
+    void teleportCancelsInputAndOldOrRepeatedReceiptsCannotReleaseANewerHeight() {
+        tick(true);
+        var old = pilot.messages.getLast().receipt();
         flight.cancel();
-        assertTrue(flight.step(siege, player, pack, true).isEmpty());
-        assertEquals(80, reported(81, 80));
-        flight.input(true);
-        assertTrue(flight.step(siege, player, pack, true).isPresent());
-        var latest = flight.height(82).receipt();
-        flight.input(false);
-        assertTrue(flight.step(siege, player, pack, true).isEmpty());
+        flight.tick(pilot, true);
+        pilot.y = 81;
+        flight.tick(pilot, false);
+        assertFalse(flight.lifting());
+        assertEquals(80, reported(80));
+        tick(true);
+        var latest = pilot.messages.getLast().receipt();
+        tick(false);
         flight.received(old);
         flight.received(old);
-        assertEquals(82, reported(82, 65));
+        assertEquals(81.2, reported(65));
         flight.received(latest);
         flight.received(latest);
-        assertEquals(81.95, reported(82, 81.95));
+        assertEquals(81.15, reported(81.15));
     }
 
     @Test
@@ -164,9 +194,11 @@ class JetpackFlightTest {
         var look = new ServerboundMovePlayerPacket.Rot(-45, 28, true);
         var ground = new ServerboundMovePlayerPacket.StatusOnly(true);
         var position = new ServerboundMovePlayerPacket.Pos(.2, 22, .1, true);
-        var pending = flight.height(65);
+        tick(true);
+        tick(false);
+        assertEquals(new Vec3(.22, 0, -.18), JetpackPilot.horizontal(new Vec3(.22, -.8, -.18)));
         for (var packet : new ServerboundMovePlayerPacket[]{look, ground, position}) {
-            var move = flight.movement(packet, 65);
+            var move = flight.movement(packet, pilot.y);
             assertFalse(move.isOnGround());
             assertEquals(packet.hasRotation(), move.hasRotation());
             assertEquals(packet.hasPosition(), move.hasPosition());
@@ -174,11 +206,11 @@ class JetpackFlightTest {
             assertEquals(packet.getXRot(0), move.getXRot(0));
             assertEquals(packet.getX(0), move.getX(0));
             assertEquals(packet.getZ(0), move.getZ(0));
-            assertEquals(65, move.getY(65));
+            assertEquals(pilot.y, move.getY(pilot.y));
         }
-        flight.received(pending.receipt());
-        assertSame(ground, flight.movement(ground, 65));
-        assertSame(look, flight.movement(look, 65));
-        assertSame(position, flight.movement(position, 65));
+        flight.received(pilot.messages.getLast().receipt());
+        assertSame(ground, flight.movement(ground, pilot.y));
+        assertSame(look, flight.movement(look, pilot.y));
+        assertSame(position, flight.movement(position, pilot.y));
     }
 }

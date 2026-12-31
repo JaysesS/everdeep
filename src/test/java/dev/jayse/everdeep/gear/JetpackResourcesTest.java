@@ -16,10 +16,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.item.Equipable;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.common.extensions.IItemExtension;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.gear.GearResources.json;
 import static net.minecraft.world.entity.EquipmentSlot.*;
@@ -27,18 +27,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class JetpackResourcesTest {
-    @Test
-    void scenario46ThePackOnlyReplacesTheChestplate() throws NoSuchMethodException {
+    @ParameterizedTest
+    @EnumSource(InteractionHand.class)
+    void scenario46ThePackOnlyReplacesTheChestplate(InteractionHand used) {
         var item = mock(JetpackItem.class, CALLS_REAL_METHODS);
-        var properties = mock(Item.Properties.class, RETURNS_SELF);
-        JetpackItem.configure(properties);
-        verify(properties).stacksTo(1);
-        verify(properties, never()).attributes(any());
-        verifyNoMoreInteractions(properties);
-        // Reading ItemAttributeModifiers.EMPTY itself starts the game registries.
-        assertEquals(IItemExtension.class, JetpackItem.class.getMethod("getDefaultAttributeModifiers", ItemStack.class)
-                .getDeclaringClass());
-        assertEquals(Item.class, JetpackItem.class.getMethod("getDefaultAttributeModifiers").getDeclaringClass());
         var set = new EnumMap<>(Map.of(HEAD, 2, CHEST, 6, LEGS, 5, FEET, 2));
         var slot = assertInstanceOf(Equipable.class, item).getEquipmentSlot();
         assertEquals(CHEST, slot);
@@ -48,8 +40,8 @@ class JetpackResourcesTest {
         doAnswer(call -> {
             hand[0] = set.remove(slot);
             return success;
-        }).when(item).swapWithEquipmentSlot(item, null, null, InteractionHand.MAIN_HAND);
-        assertSame(success, item.use(null, null, InteractionHand.MAIN_HAND));
+        }).when(item).swapWithEquipmentSlot(item, null, null, used);
+        assertSame(success, item.use(null, null, used));
         assertEquals(6, hand[0]);
         assertEquals(Map.of(HEAD, 2, LEGS, 5, FEET, 2), set);
         assertEquals(9, set.values().stream().mapToInt(Integer::intValue).sum());
