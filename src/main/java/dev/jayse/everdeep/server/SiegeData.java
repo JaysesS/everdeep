@@ -94,9 +94,24 @@ public final class SiegeData extends SavedData {
     }
 
     SiegeWalls walls(ServerLevel overworld) {
-        if (walls == null) walls = new SiegeWalls(overworld, new WallBlocks.Loaded(overworld), () -> overworld.players().stream()
-                .map(player -> new SiegeWalls.Viewer(player.position(), player.connection::send)).toList());
+        return walls(() -> new SiegeWalls(overworld, new WallBlocks.Loaded(overworld), () -> overworld.players().stream()
+                .map(player -> new SiegeWalls.Viewer(player.position(), player.connection::send)).toList()));
+    }
+
+    SiegeWalls walls(Supplier<SiegeWalls> create) {
+        if (walls == null) walls = create.get();
         return walls;
+    }
+
+    Siege.Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
+        var outcome = siege.finishBattle(battle, online, removeCore, loseBase);
+        if (outcome != Siege.Outcome.UNDECIDED) {
+            if (walls != null) walls.clear();
+            missing.clear();
+            setDirty();
+            battleEntities.removeExpired(siege);
+        }
+        return outcome;
     }
 
     public void checkpoint(MinecraftServer server) {

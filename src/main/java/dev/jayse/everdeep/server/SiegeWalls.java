@@ -13,7 +13,6 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
-import net.minecraft.world.Containers;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -124,7 +123,7 @@ final class SiegeWalls implements Breach.World {
             var storage = level.getBlockEntity(target);
             if (!level.destroyBlock(target, false)) return false;
             // Chests spill on removal. Shulker boxes normally keep their items in the suppressed block drop.
-            if (storage instanceof ShulkerBoxBlockEntity box) Containers.dropContents(level, target, box);
+            if (storage instanceof ShulkerBoxBlockEntity box) blocks.spill(target, box);
             while (!pending.isEmpty() || !connected.isEmpty()) {
                 while (!pending.isEmpty()) settle(pending.remove());
                 if (!connected.isEmpty()) settleScaffolds();

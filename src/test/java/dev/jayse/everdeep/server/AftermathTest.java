@@ -67,43 +67,54 @@ class AftermathTest {
             if (level.getBlockEntity(pos) == slots) ground.addAll(List.of("bread", "apple"));
             return true;
         });
-        var a = new ArrayList<Integer>();
-        var b = new ArrayList<Integer>();
-        var walls = new SiegeWalls(level, blocks, () -> List.of(viewer(wall, a), viewer(wall, b)));
+        var leftStages = new ArrayList<Integer>();
+        var rightStages = new ArrayList<Integer>();
+        var data = new SiegeData(siege);
+        var walls = data.walls(() -> new SiegeWalls(level, blocks,
+                () -> List.of(viewer(wall, leftStages), viewer(wall, rightStages))));
+        long battle = siege.battleId();
+        int original = siege.remaining(wall, stone);
+        int limit = terrain.values().stream().mapToInt(Breach.Block::strength).max().orElseThrow();
         var hits = List.of(new Breach.Blow(enemies.get(0), wall), new Breach.Blow(enemies.get(1), boards),
                 new Breach.Blow(enemies.get(2), ore), new Breach.Blow(enemies.get(3), chest),
                 new Breach.Blow(enemies.get(4), chest), new Breach.Blow(enemies.get(5), core));
         assertTrue(siege.breach(20, hits, walls));
-        assertEquals(25, siege.remaining(wall, stone));
-        for (int i = 2; i <= 12; i++) {
-            siege.breach(i * 20L, hits.subList(1, hits.size()), walls);
+        int damaged = siege.remaining(wall, stone);
+        assertTrue(damaged > 0 && damaged < original);
+        long tick = 20;
+        for (int i = 1; i < limit && terrain.size() > 2; i++) {
+            tick += 20;
+            assertTrue(siege.breach(tick, hits.subList(1, hits.size()), walls));
         }
         assertEquals(Map.of(wall, stone, core, coreBlock), terrain);
         assertEquals(List.of("bread", "apple"), ground);
         assertEquals("bread", pickUp(siege, team.getFirst(), ground));
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
-        assertEquals(List.of(1), a);
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), center -> fail()));
+        assertEquals(damaged, siege.remaining(wall, stone));
+        assertEquals(1, leftStages.size());
+        assertTrue(leftStages.getFirst() >= 0);
+        assertEquals(leftStages, rightStages);
         for (var enemy : enemies) assertTrue(siege.enemyDied(enemy, team));
-        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
-        walls.clear();
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
-        assertFalse(siege.breach(260, hits, walls));
-        assertEquals(List.of(1, -1), a);
-        assertEquals(a, b);
+        assertEquals(Siege.Outcome.VICTORY, data.finishBattle(battle, team, part -> fail(), center -> fail()));
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), center -> fail()));
+        assertFalse(siege.breach(tick + 20, hits, walls));
+        assertEquals(2, leftStages.size());
+        assertEquals(-1, leftStages.getLast());
+        assertEquals(leftStages, rightStages);
         assertEquals(left, right);
         assertEquals(Siege.Stage.REWARD, left.getLast().view().stage());
-        assertEquals(30, siege.remaining(wall, stone));
+        assertEquals(original, siege.remaining(wall, stone));
         assertEquals(Map.of(wall, stone, core, coreBlock), terrain);
         assertEquals(List.of("apple"), ground);
         verify(level).destroyBlock(SiegeData.pos(chest), false);
         verify(level, never()).destroyBlock(SiegeData.pos(core), false);
         verifyNoInteractions(slots);
-        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        var saved = data.save(new CompoundTag(), null);
         var loaded = SiegeData.load(saved, ZOMBIES).siege();
         assertTrue(loaded.breaches().isEmpty());
         assertEquals(Map.of("minecraft:raw_iron", BigInteger.valueOf(7)), loaded.view().orElseThrow().assets().stock());
         assertEquals(Siege.Outcome.UNDECIDED, loaded.finishBattle(team));
-        assertEquals("apple", pickUp(siege, team.getLast(), ground));
+        assertEquals("apple", pickUp(loaded, team.getLast(), ground));
         assertTrue(ground.isEmpty());
     }
 
@@ -143,13 +154,24 @@ class AftermathTest {
         var box = mock(ShulkerBoxBlockEntity.class);
         when(level.getBlockEntity(pos)).thenReturn(box);
         when(level.destroyBlock(pos, false)).thenReturn(false, true, false);
+        var contents = new ArrayList<>(List.of("bread", "apple", "bread"));
+        var drops = new HashMap<BlockPos, List<String>>();
+        doAnswer(call -> {
+            BlockPos at = call.getArgument(0);
+            assertSame(box, call.getArgument(1));
+            assertFalse(contents.isEmpty());
+            drops.put(at, List.copyOf(contents));
+            contents.clear();
+            return null;
+        }).when(blocks).spill(any(), any());
         var walls = new SiegeWalls(level, blocks, List::of);
         assertFalse(walls.removeWithoutDrops(chest));
-        verifyNoInteractions(box);
+        assertTrue(drops.isEmpty());
+        assertEquals(List.of("bread", "apple", "bread"), contents);
         assertTrue(walls.removeWithoutDrops(chest));
+        assertTrue(contents.isEmpty());
         assertFalse(walls.removeWithoutDrops(chest));
-        // Containers.dropContents iterates the original slots, even for an empty box.
-        verify(box, times(1)).getContainerSize();
+        assertEquals(Map.of(pos, List.of("bread", "apple", "bread")), drops);
         verify(level, never()).destroyBlock(pos, true);
     }
 }

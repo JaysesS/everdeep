@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.Block;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 interface WallBlocks {
@@ -34,6 +36,7 @@ interface WallBlocks {
     boolean isScaffold(BlockPos pos);
     Support support(BlockPos pos);
     void fall(BlockPos pos);
+    void spill(BlockPos pos, ShulkerBoxBlockEntity box);
     void setDistance(BlockPos pos, int distance);
 
     static boolean upperDoor(BlockGetter level, BlockPos pos) {
@@ -78,6 +81,10 @@ interface WallBlocks {
         public void fall(BlockPos pos) {
             // Use the block's own falling behavior, including the damage of an anvil.
             level.getBlockState(pos).tick(level, pos, level.random);
+        }
+
+        public void spill(BlockPos pos, ShulkerBoxBlockEntity box) {
+            Containers.dropContents(level, pos, box);
         }
 
         public void setDistance(BlockPos pos, int distance) {

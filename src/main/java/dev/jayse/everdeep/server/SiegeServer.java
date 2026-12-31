@@ -127,15 +127,11 @@ public final class SiegeServer {
         // An interrupted loss can resume before the item entities in the forced chunks have loaded.
         var latest = data.siege().view().orElseThrow();
         if (latest.defeatPending() && !baseLoaded(level, latest)) return;
-        var outcome = data.siege().finishBattle(battle, online, part -> {
+        var outcome = data.finishBattle(battle, online, part -> {
             var pos = SiegeData.pos(part);
             if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
         }, center -> BaseConstruction.loseBase(level, center, view.assets()));
         if (outcome == Siege.Outcome.UNDECIDED) return;
-        data.walls(level).clear();
-        data.missing.clear();
-        data.setDirty();
-        data.battleEntities.removeExpired(data.siege());
         // Include the single-player host in level.dat and the outcome before the first return.
         level.getServer().saveEverything(true, true, false);
         if (outcome == Siege.Outcome.VICTORY) ObserverReturn.pending(level.getServer(), data);
