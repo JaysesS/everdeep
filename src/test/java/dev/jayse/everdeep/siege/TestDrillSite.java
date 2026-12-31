@@ -47,6 +47,8 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
     protected int writes;
     protected int plans;
     protected BiPredicate<Integer, Integer> supported = (x, z) -> true;
+    private BiPredicate<Integer, Integer> lastTerrain = supported;
+    private final Set<Cell> sampledColumns = new HashSet<>();
     protected boolean loading;
     int inspected;
 
@@ -57,6 +59,7 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
     @Override public DrillRelocation.Surface surface(int x, int z) {
         inspected++;
         if (loading) return DrillRelocation.Unavailable.LOADING;
+        sampledColumns.add(new Cell(x, 0, z));
         if (!supported.test(x, z)) return DrillRelocation.Unavailable.BLOCKED;
         var top = new Cell(x, x < 0 ? 72 : 80, z);
         if (placed.contains(top)) top = new Cell(x, top.y() + 1, z);
@@ -86,6 +89,15 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
     }
 
     protected boolean renew() {
+        // Model the block change events of a terrain edit in already sampled columns.
+        if (lastTerrain != supported) {
+            for (var column : sampledColumns) {
+                int x = column.x();
+                int z = column.z();
+                if (lastTerrain.test(x, z) != supported.test(x, z)) siege.miningColumnChanged(x, z);
+            }
+            lastTerrain = supported;
+        }
         return siege.renewMine(Set.of(), List.of(), next -> {
             var gate = siege.expeditions().planPlatform(() -> exit, () -> {});
             return new MiningPortals.Platform(gate, MiningPortalsTest.READY, this);

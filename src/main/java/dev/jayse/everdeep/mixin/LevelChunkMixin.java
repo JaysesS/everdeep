@@ -2,6 +2,7 @@ package dev.jayse.everdeep.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import dev.jayse.everdeep.server.BaseConstruction;
+import dev.jayse.everdeep.server.MiningWorlds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,6 +23,8 @@ abstract class LevelChunkMixin {
 
     @Inject(method = "setBlockState", at = @At("RETURN"))
     private void everdeep$changed(BlockPos pos, BlockState state, boolean moving, CallbackInfoReturnable<BlockState> result) {
-        BaseConstruction.changed((LevelChunk) (Object) this, pos, result.getReturnValue(), state);
+        var chunk = (LevelChunk) (Object) this;
+        BaseConstruction.changed(chunk, pos, result.getReturnValue(), state);
+        if (result.getReturnValue() != null) MiningWorlds.terrainChanged(chunk, pos);
     }
 }

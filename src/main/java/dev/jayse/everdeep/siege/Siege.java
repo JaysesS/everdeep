@@ -364,6 +364,10 @@ public final class Siege {
         return true;
     }
 
+    public void miningColumnChanged(int x, int z) {
+        expeditions.drills.changed(x, z);
+    }
+
     public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
                              LongFunction<MiningPortals.Platform> prepare) {
         if (paused || !expeditions.changing() || !present.isEmpty()) return false;

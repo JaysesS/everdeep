@@ -10,22 +10,77 @@ import static dev.jayse.everdeep.siege.Siege.Dimension.MINING;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
+    @Test
+    void changingAnUndergroundBlockCannotStarveAFullBatchOfUnchangedSurfaces() {
+        bounds = new DrillRelocation.Bounds(-100, 1000, -100, 100);
+        for (int i = 0; i < 257; i++) install(new Cell(2 * i, 30, -10), GearRarity.COMMON);
+        win();
+        for (int i = 0; i < 10 && siege.expeditions().changing(); i++) {
+            int before = inspected;
+            siege.miningColumnChanged(0, -10);
+            renew();
+            assertTrue(inspected - before <= 256);
+        }
+        assertFalse(siege.expeditions().changing());
+        assertEquals(257, placed.size());
+        assertEquals(1, plans);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {25, 26})
+    void restoredGroundBehindTheSearchFrontierBeatsADistantReplacement(int recovered) {
+        install(first, GearRarity.COMMON);
+        supported = (x, z) -> x == 45 && z == -8;
+        win();
+        assertFalse(renew());
+        supported = (x, z) -> (x == recovered || x == 45) && z == -8;
+        finishTransfer(12);
+        assertEquals(Set.of(new Cell(recovered, 80, -8)), placed);
+        assertEquals(1, plans);
+        assertEquals(1, writes);
+    }
+
+    @Test
+    void aChangeInTheFirstBatchCannotMoveTheOriginForTheSecondSearch() {
+        bounds = new DrillRelocation.Bounds(-100, 1000, -100, 100);
+        for (int i = 0; i < 255; i++) install(new Cell(100 + 2 * i, 30, -10), GearRarity.COMMON);
+        install(first, GearRarity.COMMON);
+        install(second, GearRarity.COMMON);
+        supported = (x, z) -> x >= 100 && z == -10 || x == -23 && z == 19
+                || (x == 23 || x == 24 || x == 26) && z == -8;
+        win();
+        for (int i = 0; i < 3; i++) assertFalse(renew());
+        assertEquals(0, plans);
+        supported = (x, z) -> x >= 100 && z == -10 || x == -23 && z == 19 || (x == 23 || x == 26) && z == -8;
+        finishTransfer(10);
+        assertEquals(new Cell(26, 80, -8), siege.installedDrills().get(255));
+        assertEquals(1, plans);
+        assertEquals(257, writes);
+    }
+
     private boolean refuseRemoval;
 
     @Override public boolean clearDrill(Cell target) {
         return !refuseRemoval && super.clearDrill(target);
     }
 
-    @Test
-    void afterAFailedRemovalCheckTheNewSupportAgainBeforeMovingEitherDrill() {
+    private void startOverThreeSupports(boolean afterSave) {
         install(new Cell(-16, 30, 2), GearRarity.RARE);
         install(new Cell(-16, 18, 8), GearRarity.COMMON);
         bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
         win();
-        interrupted = new Cell(-16, 72, 8);
-        assertFalse(renew());
-        interrupted = null;
+        if (afterSave) {
+            interrupted = new Cell(-16, 72, 8);
+            assertFalse(renew());
+            assertEquals(Set.of(new Cell(-16, 72, 2)), placed);
+            interrupted = null;
+        }
         supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
+    }
+
+    @Test
+    void afterAFailedRemovalCheckTheNewSupportAgainBeforeMovingEitherDrill() {
+        startOverThreeSupports(true);
         refuseRemoval = true;
         for (int tick = 0; tick < 12; tick++) assertFalse(renew());
         assertEquals(1, plans);
@@ -52,17 +107,7 @@ class AutoDrillLandingTest extends TestDrillSite {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aCentralPositionIsUnsuitableIfItWouldLockTheOnlyTwoCompatibleColumns(boolean afterSave) {
-        install(new Cell(-16, 30, 2), GearRarity.RARE);
-        install(new Cell(-16, 18, 8), GearRarity.COMMON);
-        bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
-        win();
-        if (afterSave) {
-            interrupted = new Cell(-16, 72, 8);
-            assertFalse(renew());
-            assertEquals(Set.of(new Cell(-16, 72, 2)), placed);
-            interrupted = null;
-        }
-        supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
+        startOverThreeSupports(afterSave);
         finishTransfer(32);
         assertPair(new Cell(-16, 72, 0), new Cell(-16, 72, 4));
         assertEquals(afterSave ? 2 : 1, plans);

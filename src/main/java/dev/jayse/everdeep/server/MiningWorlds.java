@@ -23,7 +23,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.border.BorderChangeListener;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.DerivedLevelData;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -45,6 +47,17 @@ public final class MiningWorlds {
         if (!data.readable()) return;
         if (data.siege().pauseIfNeeded(List.of())) data.setDirty();
         storage(server).everdeep$select(folderOnLoad(data.siege()));
+    }
+
+    public static void terrainChanged(LevelChunk chunk, BlockPos pos) {
+        if (!(chunk.getLevel() instanceof ServerLevel mine) || mine.dimension() != WORLD) return;
+        var server = mine.getServer();
+        if (!server.isSameThread() || server.overworld() == null || server.getLevel(WORLD) != mine
+                || !mine.players().isEmpty()) return;
+        // LevelChunk updates the heightmap before it returns the replaced state.
+        if (pos.getY() < chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ())) return;
+        var data = SiegeData.get(server);
+        if (data.readable()) data.siege().miningColumnChanged(pos.getX(), pos.getZ());
     }
 
     static long folderOnLoad(Siege siege) {
