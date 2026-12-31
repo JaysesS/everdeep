@@ -632,6 +632,15 @@ public final class Siege {
         return pauseIfNeeded(online, false);
     }
 
+    public boolean pauseAfterCombat(List<Participant> online, Runnable dueAttacks) {
+        // A hit due on the tick of the last online defender's death can still end the siege.
+        if (!paused && current != null && current.stage == Stage.BATTLE && !current.defeatPending()
+                && online.stream().noneMatch(this::participant)) {
+            dueAttacks.run();
+        }
+        return pauseIfNeeded(online);
+    }
+
     private boolean pauseIfNeeded(List<Participant> online, boolean requireLiving) {
         if (paused || current == null || current.defeatPending()
                 || online.stream().anyMatch(member -> participant(member) && (!requireLiving || member.alive()))) {
@@ -645,9 +654,13 @@ public final class Siege {
         return true;
     }
 
+    public boolean canResume(Participant member) {
+        return paused && member.alive() && participant(member);
+    }
+
     public boolean resume(UUID id, long battle, List<Participant> online) {
-        if (!paused || battle != battleId || online.stream().noneMatch(member ->
-                member.id().equals(id) && member.alive() && participant(member))) return false;
+        if (battle != battleId || online.stream().noneMatch(member ->
+                member.id().equals(id) && canResume(member))) return false;
         paused = false;
         notifyPlayers(online, true);
         return !paused;

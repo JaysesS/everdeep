@@ -83,7 +83,7 @@
 - [x] [04.01 · Возродиться во время подготовки](../defeat/issues/01-ordinary-death.md) · [№26](../defeat/spec.md#testing-decisions) · после [03.01](../siege-cycle/issues/01-countdown.md)
 - [x] [04.02 · Вернуть наблюдателя до выбора награды](../defeat/issues/02-observer.md) · [№13](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
 - [x] [04.03 · Завершить осаду при гибели команды или ядра](../defeat/issues/03-last-defender.md) · [№17](../defeat/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md), [02.03](../core/issues/03-hits.md)
-- [ ] [04.04 · Сохранить бой для отключившегося союзника](../defeat/issues/04-offline-ally.md) · [№13, 17](../defeat/spec.md#testing-decisions) · после [04.02](../defeat/issues/02-observer.md), [04.03](../defeat/issues/03-last-defender.md), [03.04](../siege-cycle/issues/04-pause.md)
+- [x] [04.04 · Сохранить бой для отключившегося союзника](../defeat/issues/04-offline-ally.md) · [№13, 17](../defeat/spec.md#testing-decisions) · после [04.02](../defeat/issues/02-observer.md), [04.03](../defeat/issues/03-last-defender.md), [03.04](../siege-cycle/issues/04-pause.md)
 - [x] [04.05 · Удалить базу и начать заново в том же мире](../defeat/issues/05-reset-base.md) · [№17](../defeat/spec.md#testing-decisions), [№37](../core/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [02.02](../core/issues/02-boundary.md)
 - [ ] [04.06 · Применить потери участника при повторном входе](../defeat/issues/06-inventory-loss.md) · [№17](../defeat/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [03.05](../siege-cycle/issues/05-admission.md)
 
@@ -271,6 +271,8 @@
 - [04.01](../defeat/issues/01-ordinary-death.md) · Обычное возрождение сохраняет результат правил мира, показывает текущий этап и при нуле запускает одну ожидающую волну. При возрождении после поражения виден последний итог, обновление того же выбора сохраняет закрытие через Esc.
 
 - [04.02](../defeat/issues/02-observer.md) · Погибший наблюдает с сохранением вещей. Выбор ждёт безопасного возвращения подключённых наблюдателей. Сверяем записи мира и игрока по номеру боя, новой гибели и ранее полученным исходам. Пропущенное возрождение после потери ядра завершается безопасным переносом. Старые сохранения проверены на данных трёх прежних сборок. При откате до установки ядра возвращаем наблюдателя с вещами к безопасной точке появления.
+
+- [04.04](../defeat/issues/04-offline-ally.md) · При живом союзнике вне сети наблюдатель ждёт ручного продолжения. Удар в момент гибели последнего защитника в сети ещё может разрушить ядро.
 
 ### История обсуждений
 

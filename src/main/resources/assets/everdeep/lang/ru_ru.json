@@ -60,6 +60,7 @@
   "everdeep.ready.confirmed": "%s подтверждает готовность · Готовы %s",
   "everdeep.ready.withdrawn": "%s отзывает готовность · Готовы %s",
   "everdeep.ready.unchanged": "Готовность не изменилась. Проверьте текущую волну и этап осады.",
+  "everdeep.pause.await_defender": "Ждём продолжения от живого защитника",
   "everdeep.pause.resume": "[Продолжить осаду]",
   "everdeep.pause.recovering": "Оборона · Волна %s · Пересчёт противников после продолжения",
   "everdeep.pause.status": "Осада приостановлена · %s · Здоровье ядра %s · Монет %s",

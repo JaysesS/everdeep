@@ -80,7 +80,7 @@ public final class SiegePause {
             var view = data.siege().view().orElseThrow();
             for (var player : server.getPlayerList().getPlayers()) {
                 var stage = phase(data, view, player.getUUID());
-                player.displayClientMessage(overlay(stage, data.siege().battleId()), true);
+                player.displayClientMessage(overlay(stage, data.siege(), SiegePlayers.member(player)), true);
             }
         }
     }
@@ -157,6 +157,17 @@ public final class SiegePause {
         return Component.translatable("everdeep.pause.overlay", stage, resumeCommand(battle));
     }
 
+    static Component overlay(Component stage, Siege siege, Participant member) {
+        return siege.canResume(member) ? overlay(stage, siege.battleId())
+                : Component.translatable("everdeep.pause.overlay", stage, control(siege, member));
+    }
+
+    static Component control(Siege siege, Participant member) {
+        if (siege.canResume(member)) return control(siege.battleId());
+        return Component.translatable(siege.view().orElseThrow().stage() == Siege.Stage.BATTLE
+                ? "everdeep.pause.await_defender" : "everdeep.pause.denied");
+    }
+
     static Component control(long battle) {
         var click = new ClickEvent(ClickEvent.Action.RUN_COMMAND, resumeCommand(battle));
         return Component.translatable("everdeep.pause.resume")
@@ -173,8 +184,9 @@ public final class SiegePause {
         var data = SiegeData.get(player.server);
         var stage = phase(data, view, player.getUUID());
         player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
-        player.sendSystemMessage(control(data.siege().battleId()));
-        player.displayClientMessage(overlay(stage, data.siege().battleId()), true);
+        var member = SiegePlayers.member(player);
+        player.sendSystemMessage(control(data.siege(), member));
+        player.displayClientMessage(overlay(stage, data.siege(), member), true);
         CoreStorage.refresh(player, view);
     }
 }

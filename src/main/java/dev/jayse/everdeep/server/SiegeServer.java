@@ -73,10 +73,15 @@ public final class SiegeServer {
 
     private void advance(MinecraftServer server, SiegeData data) {
         var siege = data.siege();
-        var view = siege.view().orElse(null);
-        if (view == null) return;
+        if (siege.view().isEmpty()) return;
         var online = SiegePlayers.online(server);
-        SiegePause.check(server, data, online);
+        var level = server.overworld();
+        boolean attackDue = !data.awaitingEnemies() && level.getGameTime() % CoreAttack.INTERVAL == 0;
+        boolean justPaused = siege.pauseAfterCombat(online, () -> {
+            if (attackDue) WaveAttack.approach(level, data, online);
+        });
+        SiegePause.syncAfterCheck(server, data, justPaused);
+        var view = siege.view().orElseThrow();
         boolean active = view.defeatPending() || siege.activeArea(online).isPresent();
         if (data.areaLoaded != active) {
             updateApproaches(server.overworld(), view, active);
@@ -93,11 +98,10 @@ public final class SiegeServer {
             view = siege.view().orElseThrow();
         }
         if (view.stage() == Siege.Stage.BATTLE) {
-            var level = server.overworld();
             long battle = siege.battleId();
             if (!view.defeatPending()) {
                 deploy(level, data, view);
-                if (level.getGameTime() % CoreAttack.INTERVAL == 0) WaveAttack.approach(level, data, online);
+                if (attackDue) WaveAttack.approach(level, data, online);
             }
             finishBattle(level, data, battle, view, online);
         } else if (view.stage() == Siege.Stage.REWARD) {

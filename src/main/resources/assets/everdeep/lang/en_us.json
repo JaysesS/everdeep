@@ -60,6 +60,7 @@
   "everdeep.ready.confirmed": "%s is ready · Ready players %s",
   "everdeep.ready.withdrawn": "%s is no longer ready · Ready players %s",
   "everdeep.ready.unchanged": "Readiness unchanged. Check the current wave and siege phase.",
+  "everdeep.pause.await_defender": "Waiting for a living defender to resume",
   "everdeep.pause.resume": "[Resume siege]",
   "everdeep.pause.recovering": "Battle · Wave %s · Recounting enemies on resume",
   "everdeep.pause.status": "Siege paused · %s · Core health %s · Coins %s",
