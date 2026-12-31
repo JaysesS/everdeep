@@ -30,7 +30,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.border.BorderChangeListener;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
@@ -75,7 +74,7 @@ public final class SiegeData extends SavedData {
     public static SiegeData get(MinecraftServer server) {
         var level = server.overworld();
         var planner = new Wave.Planner(level.random::nextInt, column -> WaveAttack.surface(level, column),
-                (x, z) -> level.areEntitiesLoaded(ChunkPos.asLong(x, z)));
+                (x, z) -> WaveAttack.loaded(level, x, z));
         var factory = new Factory<>(() -> new SiegeData(planner), (tag, registries) -> load(tag, planner));
         return level.getDataStorage().computeIfAbsent(factory, "everdeep_siege");
     }

@@ -33,6 +33,11 @@ public final class Siege {
     private static final int CORE_HEALTH = 1000;
 
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {
+        static DefenceArea around(Cell center, int radius) {
+            return new DefenceArea((center.x() - radius) >> 4, (center.x() + radius) >> 4,
+                    (center.z() - radius) >> 4, (center.z() + radius) >> 4);
+        }
+
         public boolean fullyLoaded(BiPredicate<Integer, Integer> loaded) {
             for (int x = minChunkX; x <= maxChunkX; x++) {
                 for (int z = minChunkZ; z <= maxChunkZ; z++) {
@@ -122,6 +127,10 @@ public final class Siege {
             return stage == Stage.BATTLE && (health <= 0 || fallen.containsAll(defenders));
         }
 
+        public boolean awaitingPortal() {
+            return stage == Stage.REWARD && ticksLeft == 0;
+        }
+
         public Admission admission(UUID id) {
             if (revivals.containsKey(id)) return Admission.RETURNING;
             return switch (stage) {
@@ -129,7 +138,8 @@ public final class Siege {
                 case BATTLE -> !defenders.contains(id) ? Admission.WAITING
                         : fallen.contains(id) ? Admission.OBSERVER : Admission.DEFENDER;
                 case RETURNING -> defenders.contains(id) ? Admission.VICTOR : Admission.WAITING;
-                case REWARD -> defenders.contains(id) ? Admission.VOTER : Admission.WAITING;
+                case REWARD -> !defenders.contains(id) ? Admission.WAITING
+                        : awaitingPortal() ? Admission.VICTOR : Admission.VOTER;
                 case DEFEAT -> Admission.DEFEATED;
             };
         }
@@ -178,8 +188,7 @@ public final class Siege {
         }
 
         public DefenceArea defenceArea() {
-            return new DefenceArea((center.x() - DEFENCE_RADIUS) >> 4, (center.x() + DEFENCE_RADIUS) >> 4,
-                    (center.z() - DEFENCE_RADIUS) >> 4, (center.z() + DEFENCE_RADIUS) >> 4);
+            return DefenceArea.around(center, DEFENCE_RADIUS);
         }
 
         public static View preparation(Cell center, double health, Wave wave) {
@@ -191,7 +200,7 @@ public final class Siege {
 
     public record Target(Cell center, Cell clicked) {}
 
-    public enum Placement { PREVIEW, NEED_PREVIEW, PLACED, ALREADY_PLACED, WRONG_WORLD, UNSUITABLE }
+    public enum Placement { PREVIEW, NEED_PREVIEW, LOADING, PLACED, ALREADY_PLACED, WRONG_WORLD, UNSUITABLE }
 
     public interface Site {
         boolean freeAndSupported(Cell pos);
@@ -667,10 +676,12 @@ public final class Siege {
             if (!site.freeAndSupported(part)) return Placement.UNSUITABLE;
         }
         if (!confirming) return Placement.PREVIEW;
+        var portal = InvasionPortal.plan(center, planner);
+        if (portal == null) return Placement.LOADING;
         if (!site.install(parts)) return Placement.UNSUITABLE;
         var admitted = livingPlayers(online);
         lastDefeat = null;
-        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), center, planner));
+        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), portal, planner));
         siegeMembers.addAll(admitted);
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
@@ -873,7 +884,7 @@ public final class Siege {
 
     public boolean deploy(Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
         if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
-        if (!current.defenceArea().fullyLoaded(planner.loaded())) return false;
+        if (!InvasionPortal.approachesLoaded(current.center, planner)) return false;
         var exits = new EnumMap<Wave.From, Iterator<Cell>>(Wave.From.class);
         var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;
@@ -1128,6 +1139,10 @@ public final class Siege {
     public void advanceVote(int ticks, List<Participant> online, IntUnaryOperator draw) {
         if (paused || current == null || current.stage != Stage.REWARD || online.isEmpty()) return;
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
+        if (current.awaitingPortal()) {
+            if (InvasionPortal.approachesLoaded(current.center, planner)) prepareNextWave(online);
+            return;
+        }
         settle(Math.max(0, current.ticksLeft - ticks), current.rewards, online, draw);
     }
 
@@ -1146,10 +1161,19 @@ public final class Siege {
         }
         var result = rewards.resolve(eligible, draw);
         double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_HEALTH / 10.0 : 0);
+        // A closed vote survives a restart even when the approaches are still loading.
+        current = new View(current.center, health, current.wave, 0, Stage.REWARD, current.defenders,
+                Set.of(), current.deployed, Map.of(), result, current.assets, current.revivals);
+        prepareNextWave(online);
+        if (current.awaitingPortal()) online.forEach(member -> member.send(current, false));
+    }
+
+    private void prepareNextWave(List<Participant> online) {
         var admitted = livingPlayers(online);
         var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center, planner);
-        current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
-                Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
+        if (next == null) return;
+        current = new View(current.center, current.health, next, next.preparationTicks(), Stage.PREPARATION,
+                Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets, current.revivals);
         siegeMembers.addAll(admitted);
         online.forEach(member -> member.rewardResult(current));
     }

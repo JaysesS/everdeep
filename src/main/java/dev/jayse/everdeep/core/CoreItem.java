@@ -13,17 +13,20 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 
 public final class CoreItem extends Item {
+    private static final TicketType<Integer> APPROACHES = TicketType.create("everdeep_approaches", Integer::compareTo, 200);
     private final Supplier<CoreBlock> block;
 
     public CoreItem(Properties properties, Supplier<CoreBlock> block) {
@@ -56,8 +59,12 @@ public final class CoreItem extends Item {
         if (result == Siege.Placement.PLACED) {
             data.setDirty();
         } else {
+            if (result == Siege.Placement.LOADING) {
+                int chunks = Math.ceilDiv(Siege.DEFENCE_RADIUS, 16) + 1;
+                player.serverLevel().getChunkSource().addRegionTicket(APPROACHES, new ChunkPos(center), chunks, player.getId());
+            }
             CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
-                if (result == Siege.Placement.PREVIEW) {
+                if (result == Siege.Placement.PREVIEW || result == Siege.Placement.LOADING) {
                     tag.putLong("center", center.asLong());
                     tag.putLong("clicked", context.getClickedPos().asLong());
                     tag.putUUID("builder", player.getUUID());

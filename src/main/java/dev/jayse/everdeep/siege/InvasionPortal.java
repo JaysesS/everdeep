@@ -10,6 +10,8 @@ import java.util.function.Function;
 
 record InvasionPortal(From side, Cell feet) {
     private static final int DISTANCE = 48;
+    // The opening extends beyond the block and the entity query includes two more blocks.
+    private static final int ENTITY_MARGIN = 3;
     private static final List<Column> APPROACHES = approaches();
 
     private record Column(int x, int z, From side) {
@@ -44,7 +46,12 @@ record InvasionPortal(From side, Cell feet) {
         return List.copyOf(columns);
     }
 
-    static InvasionPortal plan(Cell center, Function<Cell, Cell> surface) {
+    static boolean approachesLoaded(Cell center, Wave.Planner planner) {
+        return Siege.DefenceArea.around(center, Siege.DEFENCE_RADIUS + ENTITY_MARGIN).fullyLoaded(planner.loaded());
+    }
+
+    static InvasionPortal plan(Cell center, Wave.Planner planner) {
+        boolean loading = false;
         for (var column : APPROACHES) {
             var target = column.at(center);
             var side = column.side;
@@ -52,9 +59,14 @@ record InvasionPortal(From side, Cell feet) {
                 side = side == From.NORTH ? From.SOUTH : From.NORTH;
                 target = new Cell(target.x(), target.y(), center.z() - column.z);
             }
-            var feet = surface.apply(target);
+            if (!Siege.DefenceArea.around(target, ENTITY_MARGIN).fullyLoaded(planner.loaded())) {
+                loading = true;
+                continue;
+            }
+            var feet = planner.surface().apply(target);
             if (feet != null) return new InvasionPortal(side, feet);
         }
+        if (loading) return null;
         // No ground yet. Keep the promised side and retry when the battle is active.
         return new InvasionPortal(center.z() < 0 ? From.SOUTH : From.NORTH, null);
     }

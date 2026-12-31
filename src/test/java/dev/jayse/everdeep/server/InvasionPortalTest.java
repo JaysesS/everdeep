@@ -1,12 +1,18 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.RewardPackets;
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import dev.jayse.everdeep.siege.WaveRewards;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -20,6 +26,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -44,7 +51,11 @@ class InvasionPortalTest {
     private static final BiPredicate<Integer, Integer> LOADED = (x, z) -> true;
 
     private SiegeData place(Function<Cell, Cell> surface) {
-        var data = new SiegeData(new Wave.Planner(bound -> 0, surface, LOADED));
+        return place(surface, LOADED);
+    }
+
+    private SiegeData place(Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded) {
+        var data = new SiegeData(new Wave.Planner(bound -> 0, surface, loaded));
         var target = new Siege.Target(core, new Cell(-12, 71, 0));
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(target, Siege.Dimension.OVERWORLD, true, target,
                 new Siege.Site() {
@@ -100,10 +111,12 @@ class InvasionPortalTest {
         assertNull(WaveAttack.surface(world, target));
     }
 
-    @Test
-    void resumeWaitsForSavedEntitiesBeforeReusingTheOnlyLedge() {
-        var data = place(column -> column);
-        var ledge = notices.getFirst().portal();
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void resumeWaitsForEntitiesOnEitherSideOfTheChunkEdge(int offset) {
+        var ledge = new Cell(core.x(), core.y(), core.z() - Siege.DEFENCE_RADIUS);
+        var data = place(column -> column.equals(ledge) ? ledge : null);
+        assertEquals(ledge, notices.getFirst().portal());
         var floor = new ArrayList<>(List.of(ledge));
         var loading = new ArrayList<Cell>();
         var planner = new Wave.Planner(n -> fail("no redraw"), point -> floor.contains(point) ? point : null,
@@ -115,7 +128,7 @@ class InvasionPortalTest {
         assertEquals(List.of(ledge), arrivals);
         active.onLogout(team.getFirst(), List.of(team.getLast()), () -> {});
         active.onLogout(team.getLast(), List.of(), () -> {});
-        loading.add(ledge);
+        loading.add(new Cell(ledge.x(), ledge.y(), ledge.z() + offset));
         var restored = SiegeData.load(active.save(new CompoundTag(), null), planner);
         var resumed = restored.siege();
         assertTrue(resumed.paused());
@@ -127,11 +140,106 @@ class InvasionPortalTest {
         loading.clear();
         floor.clear(); // The saved enemy is now visible on the ledge.
         assertFalse(deploy(resumed));
-        var nearby = new Cell(ledge.x() + 2, ledge.y(), ledge.z());
+        var nearby = new Cell(ledge.x() + 2, ledge.y(), ledge.z() + 1);
         floor.add(nearby);
         assertTrue(deploy(resumed));
         assertEquals(List.of(ledge, nearby), arrivals);
         assertEquals(List.of(ledge, nearby), openings);
+    }
+
+    @Test
+    void planningUsesAClearLedgeOverOneWhoseEntitiesAreStillLoading() {
+        var south = new Cell(core.x(), core.y(), -north.z());
+        var data = place(point -> point.equals(north) || point.equals(south) ? point : null,
+                (x, z) -> z != (north.z() >> 4));
+        var announced = notices.getFirst();
+        assertEquals(south, announced.portal());
+        assertEquals(Wave.From.SOUTH, announced.groups().getFirst().direction());
+        var restored = SiegeData.load(data.save(new CompoundTag(), null),
+                new Wave.Planner(n -> fail(), point -> point.equals(south) ? point : null, LOADED));
+        assertTrue(restored.siege().advance(announced.preparationTicks(), team));
+        assertTrue(deploy(restored.siege()));
+        assertEquals(List.of(south), arrivals);
+    }
+
+    @Test
+    void noConfirmedGroundYetLeavesTheCoreAndTheDrawUntouched() {
+        var target = new Siege.Target(core, new Cell(-12, 71, 0));
+        var ready = new AtomicBoolean();
+        var site = mock(Siege.Site.class);
+        when(site.freeAndSupported(any())).thenReturn(true);
+        when(site.install(any())).thenReturn(true);
+        var siege = new Siege(new Wave.Planner(n -> {
+            assertTrue(ready.get());
+            return 0;
+        }, column -> column.equals(north) ? column : null, (x, z) -> ready.get() || z != (north.z() >> 4) - 1));
+        assertEquals(Siege.Placement.PREVIEW, siege.placeCore(target, Siege.Dimension.OVERWORLD, false, null, site, team));
+        assertEquals(Siege.Placement.LOADING, siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, team));
+        verify(site, never()).install(any());
+        assertTrue(siege.view().isEmpty());
+        assertTrue(notices.isEmpty());
+        assertTrue(underground.isEmpty());
+        ready.set(true);
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, team));
+        verify(site).install(any());
+        assertEquals(north, notices.getFirst().portal());
+        assertEquals(notices, underground);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void loadingAfterTheVotePreservesTheResultAcrossRestartWithoutPromisingASide(boolean timedOut) {
+        var voter = team.getFirst().id();
+        var previous = place(point -> point).siege().view().orElseThrow().wave();
+        notices.clear();
+        underground.clear();
+        var choice = new Siege.View(core, 1000, previous, 20, Siege.Stage.REWARD, Set.of(voter),
+                Set.of(), previous.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
+        var waiting = new Wave.Planner(n -> fail("no wave draw until ground is confirmed"),
+                point -> point, (x, z) -> false);
+        var siege = new Siege(waiting, choice, 2);
+        if (timedOut) {
+            siege.advanceVote(20, team, n -> choice.rewards().options().indexOf(WaveRewards.Bonus.CORE));
+        } else {
+            assertTrue(siege.vote(1, voter, WaveRewards.Bonus.CORE, team, n -> fail()));
+        }
+        assertFalse(siege.vote(1, voter, WaveRewards.Bonus.HEART, team, n -> fail()));
+        siege.advanceVote(20, team, n -> fail());
+        var closed = siege.view().orElseThrow();
+        assertEquals(1, closed.rewards().count(WaveRewards.Bonus.CORE));
+        assertEquals(Siege.Admission.VICTOR, closed.admission(voter));
+        var packets = new ArrayList<RewardPackets.Choice>();
+        RewardPackets.update(voter, closed, false, packets::add);
+        assertEquals(1, packets.size());
+        assertTrue(packets.getFirst().options().isEmpty());
+        assertTrue(notices.isEmpty());
+        assertTrue(underground.isEmpty());
+        var east = new Cell(core.x() + 40, core.y(), core.z());
+        var restored = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null),
+                new Wave.Planner(n -> 0, point -> point.equals(east) ? point : null, LOADED)).siege();
+        restored.advanceVote(1, team, n -> fail());
+        restored.advanceVote(1, team, n -> fail());
+        var preparation = restored.view().orElseThrow();
+        assertEquals(Siege.Stage.PREPARATION, preparation.stage());
+        assertEquals(2, preparation.wave().number());
+        assertEquals(east, preparation.wave().portal());
+        assertEquals(closed.health(), preparation.health());
+        assertEquals(closed.rewards(), preparation.rewards());
+        assertEquals(List.of(preparation.wave()), notices);
+        assertEquals(notices, underground);
+    }
+
+    @Test
+    void aFullyExploredVoidKeepsThePromisedSideUntilSupportAppears() {
+        var data = place(point -> null);
+        var wave = notices.getFirst();
+        assertNull(wave.portal());
+        assertEquals(Wave.From.NORTH, wave.groups().getFirst().direction());
+        var restored = SiegeData.load(data.save(new CompoundTag(), null),
+                new Wave.Planner(n -> fail(), point -> point.equals(north) ? point : null, LOADED));
+        assertTrue(restored.siege().advance(wave.preparationTicks(), team));
+        assertTrue(deploy(restored.siege()));
+        assertEquals(List.of(north), arrivals);
     }
 
     @Test

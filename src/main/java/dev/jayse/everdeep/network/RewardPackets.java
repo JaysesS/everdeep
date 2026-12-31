@@ -59,6 +59,8 @@ public final class RewardPackets {
             Bonus selected = view.rewards().votes().get(player);
             send.accept(new Choice(view.wave().number(), (view.ticksLeft() + 19) / 20,
                     options.stream().map(Enum::name).toList(), selected == null ? -1 : options.indexOf(selected), open));
+        } else if (view.awaitingPortal()) {
+            send.accept(new Choice(view.wave().number(), 0, List.of(), -1, false));
         } else if (open && view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
             send.accept(new Choice(view.wave().number() - 1, 0, List.of(), -1, false));
         }
@@ -75,7 +77,7 @@ public final class RewardPackets {
         if (siege.vote(vote.wave, player.getUUID(), options.get(vote.option), SiegePlayers.online(player.server),
                 player.getRandom()::nextInt)) {
             var latest = siege.view().orElseThrow();
-            if (latest.stage() == Siege.Stage.REWARD) {
+            if (latest.stage() == Siege.Stage.REWARD && !latest.awaitingPortal()) {
                 data.setDirty();
                 update(player, latest, false);
             } else data.checkpoint(player.server);

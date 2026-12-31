@@ -15,6 +15,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -49,6 +50,12 @@ final class WaveAttack {
             case SKELETON -> EntityType.SKELETON;
             case SPIDER -> EntityType.SPIDER;
         };
+    }
+
+    static boolean loaded(ServerLevel level, int x, int z) {
+        var chunk = level.getChunkSource().getChunkNow(x, z);
+        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)
+                && level.areEntitiesLoaded(ChunkPos.asLong(x, z));
     }
 
     static Cell surface(Level level, Cell column) {
@@ -103,7 +110,7 @@ final class WaveAttack {
     }
 
     static void loadPreviousBattle(ServerLevel level, SiegeData data, Siege.View battle) {
-        if (!battle.defenceArea().fullyLoaded((x, z) -> level.areEntitiesLoaded(ChunkPos.asLong(x, z)))) return;
+        if (!battle.defenceArea().fullyLoaded((x, z) -> loaded(level, x, z))) return;
         var loaded = new EnumMap<Siege.Dimension, Set<UUID>>(Siege.Dimension.class);
         for (var entity : data.battleEntities.loaded()) {
             if (entity instanceof Mob && entity.isAlive() && entity.getTags().contains(WAVE)

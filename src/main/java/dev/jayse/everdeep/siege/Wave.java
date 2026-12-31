@@ -33,7 +33,11 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
     }
 
     public static Wave announce(int number, int participants, Cell center, Planner planner) {
-        var portal = InvasionPortal.plan(center, planner.surface);
+        var portal = InvasionPortal.plan(center, planner);
+        return portal == null ? null : announce(number, participants, portal, planner);
+    }
+
+    static Wave announce(int number, int participants, InvasionPortal portal, Planner planner) {
         int budget = (number + 3) * (participants + 1);
         var types = Enemy.values();
         var counts = new EnumMap<Enemy, Integer>(Enemy.class);

@@ -111,8 +111,10 @@ public final class SiegeServer {
             finishBattle(level, data, battle, view, online);
         } else if (view.stage() == Siege.Stage.REWARD) {
             siege.advanceVote(1, online, server.overworld().random::nextInt);
-            if (siege.view().orElseThrow().stage() == Siege.Stage.REWARD) data.setDirty();
-            else data.checkpoint(server);
+            var latest = siege.view().orElseThrow();
+            if (latest.stage() != Siege.Stage.REWARD || !view.awaitingPortal() && latest.awaitingPortal()) {
+                data.checkpoint(server);
+            } else if (!latest.awaitingPortal()) data.setDirty();
         }
     }
 
