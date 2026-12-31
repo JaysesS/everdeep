@@ -348,6 +348,13 @@ public final class Siege {
         return Optional.of(chest.fire());
     }
 
+    public Optional<Jetpack> recharge(Participant player, Jetpack chest, boolean supported, boolean transferring) {
+        if (paused || !canPrepare(player) || chest == null || !supported || transferring || chest.spent() == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(chest.recharge());
+    }
+
     public Expeditions expeditions() {
         return expeditions;
     }

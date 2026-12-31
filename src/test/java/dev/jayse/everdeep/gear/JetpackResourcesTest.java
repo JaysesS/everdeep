@@ -2,15 +2,22 @@ package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Jetpack;
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -22,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.gear.GearResources.json;
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static net.minecraft.world.entity.EquipmentSlot.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -118,5 +126,40 @@ class JetpackResourcesTest {
             assertTrue(labels.get("everdeep.jetpack.speed").getAsString().contains("%s"));
             assertTrue(labels.get("everdeep.jetpack.time").getAsString().contains("%s"));
         }
+    }
+
+    @Test
+    void scenario47RelogAndUpgradingPreserveTheChargeAndTheOddTickOfSupport() throws IOException {
+        var miner = new Participant(new UUID(47, 1), Siege.Dimension.MINING, true, false, notice -> {});
+        var siege = new Siege(ZOMBIES);
+        var pack = new Jetpack(GearRarity.COMMON, 78);
+        var half = siege.recharge(miner, pack, true, false).orElseThrow();
+        var used = siege.thrust(miner, half, true, true).orElseThrow().pack();
+        assertEquals(1, used.remaining());
+        assertTrue(used.halfTick());
+
+        var stored = new CompoundTag();
+        stored.putString("id", "everdeep:jetpack");
+        stored.put("everdeep:jetpack_spent", JetpackItem.SPENT.encodeStart(NbtOps.INSTANCE, used.spent()).getOrThrow());
+        stored.put("everdeep:jetpack_half_tick",
+                JetpackItem.HALF_TICK.encodeStart(NbtOps.INSTANCE, used.halfTick()).getOrThrow());
+        var bytes = new ByteArrayOutputStream();
+        NbtIo.write(stored, new DataOutputStream(bytes));
+        var read = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        var table = GearResources.tableFor("everdeep:jetpack");
+        assertEquals(Component.translatable("everdeep.jetpack.time", "0.05"), JetpackItem.time(loadPack(read)));
+        var copper = new CompoundTag();
+        copper.putString("id", "minecraft:copper_ingot");
+        var upgraded = loadPack(Siege.upgradeGear(List.of(read, copper), table).orElseThrow());
+        assertEquals(21, upgraded.remaining());
+        var rejoined = new Siege(ZOMBIES);
+        var home = new Participant(miner.id(), Siege.Dimension.OVERWORLD, true, false, notice -> {});
+        assertEquals(22, rejoined.recharge(home, upgraded, true, false).orElseThrow().remaining());
+    }
+
+    private static Jetpack loadPack(CompoundTag stored) {
+        return new Jetpack(GearResources.tableFor("everdeep:jetpack").rarity(stored),
+                JetpackItem.SPENT.parse(NbtOps.INSTANCE, stored.get("everdeep:jetpack_spent")).getOrThrow(),
+                JetpackItem.HALF_TICK.parse(NbtOps.INSTANCE, stored.get("everdeep:jetpack_half_tick")).getOrThrow());
     }
 }

@@ -19,6 +19,7 @@ import net.minecraft.world.level.Level;
 
 public class JetpackItem extends Item implements Equipable, GearItem {
     public static final Codec<Integer> SPENT = Codec.intRange(0, new Jetpack(GearRarity.LEGENDARY, 0).capacity());
+    public static final Codec<Boolean> HALF_TICK = Codec.BOOL;
 
     public JetpackItem(Properties properties) {
         super(properties.stacksTo(1));
@@ -36,7 +37,15 @@ public class JetpackItem extends Item implements Equipable, GearItem {
     }
 
     public static Jetpack read(ItemStack stack) {
-        return new Jetpack(GearItem.rarity(stack), stack.getOrDefault(Everdeep.JETPACK_SPENT.get(), 0));
+        return new Jetpack(GearItem.rarity(stack), stack.getOrDefault(Everdeep.JETPACK_SPENT.get(), 0),
+                stack.getOrDefault(Everdeep.JETPACK_HALF_TICK.get(), false));
+    }
+
+    public static void save(ItemStack stack, Jetpack pack) {
+        if (pack.spent() == 0) stack.remove(Everdeep.JETPACK_SPENT.get());
+        else stack.set(Everdeep.JETPACK_SPENT.get(), pack.spent());
+        if (pack.halfTick()) stack.set(Everdeep.JETPACK_HALF_TICK.get(), true);
+        else stack.remove(Everdeep.JETPACK_HALF_TICK.get());
     }
 
     public static Component time(Jetpack pack) {

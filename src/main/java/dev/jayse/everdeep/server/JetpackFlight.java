@@ -17,10 +17,13 @@ public final class JetpackFlight<T> {
         T equipped();
         boolean available();
         boolean airborne();
+        boolean supported();
+        boolean transferring();
         Siege siege();
         Participant member();
         Jetpack read(T pack);
-        double rise(T pack, Jetpack.Thrust step);
+        void save(T pack, Jetpack state);
+        double rise(double step);
         void send(JetpackPackets.Height height);
     }
 
@@ -41,30 +44,47 @@ public final class JetpackFlight<T> {
 
     public void tick(Pilot<T> pilot, boolean teleporting) {
         if (awaitingTicks > 0) awaitingTicks--;
-        if (heldTicks == 0 && !lifting) return;
+        var chest = pilot.equipped();
+        if (chest == null) {
+            stop();
+            return;
+        }
         if (teleporting || !pilot.available()) {
             cancel();
             return;
         }
-        var chest = pilot.equipped();
-        var pack = chest != null && chest == requested ? pilot.read(chest) : null;
-        var step = pilot.siege().thrust(pilot.member(), pack, heldTicks > 0, pilot.airborne());
-        lifting = step.isPresent();
-        if (!lifting) {
-            heldTicks = 0;
-            requested = null;
-            return;
+        var pack = pilot.read(chest);
+        if (heldTicks > 0 && chest == requested) {
+            var step = pilot.siege().thrust(pilot.member(), pack, true, pilot.airborne());
+            if (step.isPresent()) {
+                lift(pilot, chest, step.get());
+                return;
+            }
         }
+        stop();
+        if (pack.spent() > 0 && pilot.supported()) {
+            pilot.siege().recharge(pilot.member(), pack, true, pilot.transferring())
+                    .ifPresent(charged -> pilot.save(chest, charged));
+        }
+    }
+
+    private void lift(Pilot<T> pilot, T chest, Jetpack.Thrust step) {
+        lifting = true;
         heldTicks--;
-        double y = pilot.rise(chest, step.get());
+        pilot.save(chest, step.pack());
+        double y = pilot.rise(step.rise());
         if (!lifting) return; // A teleport during movement cancels the flight.
         awaitingTicks = 20;
         pilot.send(new JetpackPackets.Height(y, ++sequence));
     }
 
     public void cancel() {
-        requested = null;
+        stop();
         awaitingTicks = 0;
+    }
+
+    private void stop() {
+        requested = null;
         lifting = false;
         heldTicks = 0;
     }

@@ -173,4 +173,31 @@ class AutoDrillTest implements AutoDrill.Ground {
         assertTrue(siege.installDrill(MINING, machine, GearRarity.COMMON, () -> true));
         assertEquals(0, siege.drillAt(machine).orElseThrow().fuel());
     }
+
+    @ParameterizedTest
+    @CsvSource({"COMMON,15,30,false", "UNCOMMON,18,36,false", "RARE,20,40,false", "EPIC,22,45,true",
+            "LEGENDARY,30,60,true"})
+    void scenario47FirstModelCanOneChargeLiftTheMinerFromTheDrilledShaft(
+            GearRarity rarity, int shortDepth, int longDepth, boolean both) {
+        assertTrue(siege.installDrill(MINING, machine, rarity, () -> true));
+        assertEquals(64, siege.fuelDrill(machine, 64));
+        run(15 * 60 * 20);
+        int shortShaft = siege.drillAt(machine).orElseThrow().depth();
+        assertEquals(shortDepth, shortShaft);
+        assertEquals(64, siege.fuelDrill(machine, 64));
+        run(15 * 60 * 20);
+        int longShaft = siege.drillAt(machine).orElseThrow().depth();
+        assertEquals(longDepth, longShaft);
+
+        double lift = 0;
+        var pack = new Jetpack(rarity, 0);
+        while (pack.remaining() > 0) {
+            var step = siege.thrust(team.getFirst(), pack, true, true).orElseThrow();
+            lift += step.rise();
+            pack = step.pack();
+        }
+        assertTrue(lift >= shortShaft);
+        assertEquals(both, lift >= longShaft);
+        if (both) assertEquals(4, lift - longShaft, 1e-9);
+    }
 }

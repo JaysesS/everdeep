@@ -29,18 +29,23 @@ class JetpackFlightTest {
         final List<JetpackPackets.Height> messages = new ArrayList<>();
         Pack chest = new Pack();
         boolean airborne = true;
+        boolean supported;
+        boolean transferring;
+        boolean available = true;
         double ceiling = 320;
         double y = 40;
 
         @Override public Pack equipped() { return chest; }
-        @Override public boolean available() { return true; }
+        @Override public boolean available() { return available; }
+        @Override public boolean supported() { return supported; }
+        @Override public boolean transferring() { return transferring; }
         @Override public boolean airborne() { return airborne; }
         @Override public Siege siege() { return siege; }
         @Override public Participant member() { return player; }
         @Override public Jetpack read(Pack pack) { return pack.value; }
-        @Override public double rise(Pack pack, Jetpack.Thrust step) {
-            pack.value = step.pack();
-            y = Math.min(ceiling, y + step.rise());
+        @Override public void save(Pack pack, Jetpack state) { pack.value = state; }
+        @Override public double rise(double step) {
+            y = Math.min(ceiling, y + step);
             return y;
         }
         @Override public void send(JetpackPackets.Height height) { messages.add(height); }
@@ -212,5 +217,50 @@ class JetpackFlightTest {
         assertSame(ground, flight.movement(ground, pilot.y));
         assertSame(look, flight.movement(look, pilot.y));
         assertSame(position, flight.movement(position, pilot.y));
+    }
+
+    @Test
+    void scenario47OnlyTheWornPackRechargesWhenStandingOnSupportOutsideATransfer() {
+        var worn = pilot.chest;
+        worn.value = new Jetpack(GearRarity.COMMON, 79);
+        tick(true);
+        assertEquals(0, worn.value.remaining());
+        flight.received(pilot.messages.getLast().receipt());
+        tick(true);
+        assertFalse(flight.lifting());
+        pilot.airborne = false;
+        flight.tick(pilot, false); // No block touching the feet.
+        pilot.supported = true;
+        flight.tick(pilot, true); // Awaiting teleport confirmation.
+        pilot.transferring = true;
+        flight.tick(pilot, false);
+        pilot.transferring = false;
+        pilot.available = false;
+        flight.tick(pilot, false);
+        pilot.available = true;
+        assertEquals(new Jetpack(GearRarity.COMMON, 80), worn.value);
+
+        flight.tick(pilot, false);
+        pilot.chest = null;
+        flight.tick(pilot, false);
+        var spare = pilot.chest = new Pack();
+        spare.value = new Jetpack(GearRarity.COMMON, 80);
+        flight.tick(pilot, false);
+        assertEquals(0, worn.value.remaining());
+        assertEquals(0, spare.value.remaining());
+
+        pilot.chest = worn;
+        var rejoined = new JetpackFlight<Pack>();
+        rejoined.tick(pilot, false);
+        assertEquals(1, worn.value.remaining());
+        assertEquals(0, spare.value.remaining());
+        assertEquals(1, pilot.messages.size());
+        pilot.airborne = true;
+        pilot.supported = false;
+        rejoined.input(pilot, true);
+        rejoined.tick(pilot, false);
+        assertEquals(0, worn.value.remaining());
+        assertEquals(2, pilot.messages.size());
+        assertEquals(40.4, pilot.messages.getLast().y(), 1e-9);
     }
 }
