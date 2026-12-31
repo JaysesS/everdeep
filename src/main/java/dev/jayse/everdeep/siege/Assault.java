@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.UUID;
 import java.util.function.Function;
@@ -42,6 +43,11 @@ public record Assault(UUID enemy, double x, double y, double z) {
 
         public UUID defender() {
             return atCore() ? null : player.id();
+        }
+
+        public Optional<Breach.Blow> obstacle(double width, double height, Breach.Trace trace, Breach.World world) {
+            if (!atCore()) return Optional.empty();
+            return Breach.obstacle(attacker, center, width, height, trace, world);
         }
 
         public boolean canShootPlayer(double x, double y, double z) {

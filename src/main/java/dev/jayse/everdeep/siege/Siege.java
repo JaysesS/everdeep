@@ -219,6 +219,7 @@ public final class Siege {
     }
 
     private final Wave.Planner planner;
+    private final Breach breach = new Breach();
     private View current;
     private GolemCombat golem;
     private boolean paused;
@@ -988,6 +989,42 @@ public final class Siege {
         return current.livingDefender(id) && !offlineDefenders.contains(id) && !awaitingSafeReturn(id);
     }
 
+    public Map<Cell, Breach.Damage> breaches() {
+        return breach.snapshot();
+    }
+
+    public void restoreBreach(Cell part, Breach.Damage damage) {
+        if (current != null && current.stage == Stage.BATTLE && canRemoveOrMove(part)) breach.restore(part, damage);
+    }
+
+    public int remaining(Cell part, Breach.Block block) {
+        return breach.remaining(part, block);
+    }
+
+    public boolean replaced(Cell part, Breach.World world) {
+        return breach.replaced(part, world);
+    }
+
+    public boolean breach(long tick, List<Breach.Blow> blows, Breach.World world) {
+        if (!active(battleId, Stage.BATTLE) || current.defeatPending() || blows.isEmpty()) return false;
+        var last = new HashMap<>(current.lastCoreHits);
+        var counts = new HashMap<Cell, Integer>();
+        var blocks = new HashMap<Cell, Breach.Block>();
+        for (var blow : blows) {
+            var previous = last.get(blow.enemy());
+            if (previous == null || previous != CoreAttack.NEVER_HIT && tick - previous < CoreAttack.INTERVAL) continue;
+            if (!canRemoveOrMove(blow.part())) continue;
+            var block = blocks.computeIfAbsent(blow.part(), world::block);
+            if (block == null || block.strength() <= 0) continue;
+            last.put(blow.enemy(), tick);
+            counts.merge(blow.part(), 1, Integer::sum);
+        }
+        if (counts.isEmpty()) return false;
+        current = current.combat(current.health, current.fallen, current.deployed, last);
+        counts.forEach((part, count) -> breach.hit(part, blocks.get(part), count, world));
+        return true;
+    }
+
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online) {
         return strikeCore(tick, attacks, online, () -> {});
     }
@@ -1071,6 +1108,7 @@ public final class Siege {
         if (current.defeatPending()) {
             pauseAfterFall = false;
             golem = null;
+            breach.clear();
             offlineDefenders.clear();
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
@@ -1093,6 +1131,7 @@ public final class Siege {
         }
         if (pauseAfterFall || current.remaining() != 0 || online.stream().noneMatch(member -> member.alive() && !member.spectator()
                 && current.livingDefender(member.id()))) return Outcome.UNDECIDED;
+        breach.clear();
         offlineDefenders.clear();
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));

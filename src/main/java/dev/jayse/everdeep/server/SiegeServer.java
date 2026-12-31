@@ -27,6 +27,7 @@ public final class SiegeServer {
         modBus.addListener((RegisterTicketControllersEvent event) -> event.register(tickets));
         NeoForge.EVENT_BUS.addListener(MiningWorlds::onLoad);
         NeoForge.EVENT_BUS.addListener(PortalSite::frameDrops);
+        NeoForge.EVENT_BUS.addListener(SiegeWalls::secondaryDrops);
         NeoForge.EVENT_BUS.addListener(MiningGate::keepSpawn);
         NeoForge.EVENT_BUS.addListener(ReadyCommands::register);
         NeoForge.EVENT_BUS.addListener(SiegePause::register);
@@ -53,6 +54,7 @@ public final class SiegeServer {
         var server = event.getServer();
         var data = SiegeData.get(server);
         if (!data.readable()) return;
+        if (server.getTickCount() % 100 == 0) data.walls(server.overworld()).refresh(data);
         if (data.siege().paused()) {
             if (data.areaLoaded) {
                 updateApproaches(server.overworld(), data.siege().view().orElseThrow(), false);
@@ -130,6 +132,7 @@ public final class SiegeServer {
             if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
         }, center -> BaseConstruction.loseBase(level, center, view.assets()));
         if (outcome == Siege.Outcome.UNDECIDED) return;
+        data.walls(level).clear();
         data.missing.clear();
         data.setDirty();
         data.battleEntities.removeExpired(data.siege());

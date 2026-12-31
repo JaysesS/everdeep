@@ -213,7 +213,7 @@ class GolemCombatTest {
     @Test
     void formatFiveIdentifiesTheGolemOnlyWhenItsEntityReturns() {
         var old = new SiegeData(battle(10)).save(new CompoundTag(), null);
-        assertEquals(8, old.getInt("format"));
+        assertEquals(9, old.getInt("format"));
         old.putInt("format", 5);
         old.remove("golem");
         old.remove("golemLastTick");

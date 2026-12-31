@@ -520,7 +520,7 @@ class ResumeReserveTest {
         state.putString("id", "everdeep:breach_golem");
         assertTrue(data.missing.removed(siege, siege.battleId(), boss, RemovalReason.DISCARDED, () -> state));
         var saved = data.save(new CompoundTag(), null);
-        assertEquals(8, saved.getInt("format"));
+        assertEquals(9, saved.getInt("format"));
         var restored = SiegeData.load(saved, ZOMBIES);
         var after = restored.siege();
         assertFalse(after.deploy(group -> fail()));

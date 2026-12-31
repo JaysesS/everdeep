@@ -40,7 +40,28 @@ class AssaultNavigationTest {
         var aim = siege.aim(20, new Assault(mob, 0.5, 70, 0.5), List.of(target)).orElseThrow();
         var order = aim.order(0.5, 71.5, 0.5, part -> fail(), bow, close);
         assertEquals(player, order.defender());
-        WaveAssault.navigate(navigation, order, switched, new Vec3(targetX, 70, 0.5), () -> fail());
+        WaveAssault.navigate(navigation, order, switched, new Vec3(targetX, 70, 0.5), () -> fail(), () -> fail());
+    }
+
+    @Test
+    void onlyABlockedAdvanceWithoutAFiringPositionStopsForABreach() {
+        var navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
+        var enemy = new Assault(new UUID(2, 1), 0.5, 70, 0.5);
+        var aim = new Assault.Aim(enemy, new Cell(4, 70, 0), null);
+        var destination = new Vec3(4.5, 71, 0.5);
+        var archer = aim.order(0.5, 71.5, 0.5, part -> false, true, false);
+        WaveAssault.navigate(navigation, archer, false, destination, () -> true, () -> fail());
+        verifyNoInteractions(navigation);
+        var blows = new ArrayList<String>();
+        WaveAssault.navigate(navigation, archer, false, destination, () -> false, () -> blows.add("archer"));
+        var melee = aim.order(0.5, 71.5, 0.5, part -> false, false, false);
+        WaveAssault.navigate(navigation, melee, false, destination, () -> fail(), () -> blows.add("melee"));
+        assertEquals(List.of("archer", "melee"), blows);
+        verify(navigation, times(2)).stop();
+        verify(navigation, never()).moveTo(anyDouble(), anyDouble(), anyDouble(), anyDouble());
+        when(navigation.isDone()).thenReturn(true);
+        WaveAssault.navigate(navigation, melee, false, destination, () -> fail(), () -> false);
+        verify(navigation).moveTo(4.5, 71, 0.5, 1);
     }
 
     @Test

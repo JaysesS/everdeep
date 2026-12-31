@@ -238,7 +238,7 @@ class WaveAdaptationTest {
         var data = SiegeData.load(old, planner(n -> fail("no redraw during migration")));
         assertEquals(home.getFirst(), data.siege().view().orElseThrow().wave());
         var latest = place(n -> n - 1).save(new CompoundTag(), null);
-        assertEquals(8, latest.getInt("format"));
+        assertEquals(9, latest.getInt("format"));
         latest.putInt("format", 7);
         assertEquals(FIRE_ZOMBIE, SiegeData.load(latest, planner(n -> fail()))
                 .siege().view().orElseThrow().wave().groups().getFirst().enemy());

@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: [Волны 01](../../waves/issues/01-roster.md)
 
@@ -16,7 +16,15 @@ Blocked by: [Волны 01](../../waves/issues/01-roster.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Суммирует без лимита по 5 в секунду. Трое снимают 30, четверо 40. Разрушение одно, без добычи. Новый блок получает собственную прочность.
-- [ ] **Данные для игроков** — До разрушения видны трещины, затем проход без руды. Игрок обычным инструментом получает обычную добычу.
-- [ ] Проверить округление твёрдости ×20 вверх с минимумом 1, обсидиан 200 и запрет пролома неразрушаемого блока.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Суммирует без лимита по 5 в секунду. Трое снимают 30, четверо 40. Разрушение одно, без добычи. Новый блок получает собственную прочность.
+- [x] **Данные для игроков** — До разрушения видны трещины, затем проход без руды. Игрок обычным инструментом получает обычную добычу.
+- [x] Проверить округление твёрдости ×20 вверх с минимумом 1, обсидиан 200 и запрет пролома неразрушаемого блока.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+В сценарии 8 трое за две секунды сняли 30, оставив 10 из 40. Четверо сняли все 40. Для каждого разрушенного блока сервер один раз запросил удаление без материалов. Проверены подход четверых в два ряда, высота и дальность, выбор цели перед проломом, приоритет позиции для выстрела, сложение без ограничения, повтор удара, гибель моба, защита ядра и неразрушаемых блоков, округление и обсидиан. Два защитника получают одну стадию трещин. При замене даже тем же материалом и при каждом исходе боя урон сбрасывается. Обычная добыча сохраняется. В адаптере проверены флаг удаления без добычи, подавление вторичных материалов при проломе, снятие ограничения после исключения и очистка трещин у отошедшего защитника.
+
+[Предварительные решения №35, 124](../spec.md#проломы-и-разрушение-блоков) определяют досягаемость, общий интервал с атакой ядра и срок действия повреждений. Сохранение 9 удерживает остаток на паузе, ограничивает время последнего удара при откате часов мира. Проверены чтение 8 и защита будущего формата. Сравнение обхода и пролома относится к [06.03](03-route.md), последствия для сундука и подбор запасов — к [06.05](05-aftermath.md).
+
+`./gradlew -q test --tests '*BreachTest' --tests '*BreachSaveTest' --tests '*SiegeWallsTest' --tests '*Assault*Test' --tests '*CoreAttackTest'` (43), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest'` (516), `./gradlew -q build` (527) прошли без ошибок и пропусков. Проверены JAR 0.1.0, основной класс, метаданные, mixin, 15 JSON, совпадение 85 ключей переводов, отсутствие тестовых NBT и `git diff --check`. Minecraft не запускался. Через `javap -p -c` проверены вызовы в JAR от тика до удара, от замены блока до очистки, запись и восстановление. В игре остаётся проверить движение у стены, вид трещин на двух клиентах и предметы при проломе и добыче киркой.

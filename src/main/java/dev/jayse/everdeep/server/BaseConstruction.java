@@ -81,9 +81,14 @@ public final class BaseConstruction {
 
     public static void changed(LevelChunk chunk, BlockPos pos, BlockState before, BlockState after) {
         if (before == null || before.is(after.getBlock()) || !(chunk.getLevel() instanceof ServerLevel world)
-                || world.dimension() != Level.OVERWORLD || !chunk.hasData(PLACED)) return;
-        var marks = chunk.getData(PLACED);
+                || world.dimension() != Level.OVERWORLD) return;
         var part = SiegeData.cell(pos);
+        if (!before.isAir() && world.getServer().isSameThread() && world.getServer().overworld() == world) {
+            var data = SiegeData.get(world.getServer());
+            if (data.readable()) data.walls(world).changed(data, part);
+        }
+        if (!chunk.hasData(PLACED)) return;
+        var marks = chunk.getData(PLACED);
         if (before.is(Blocks.MOVING_PISTON) && marks.matches(part, key(after))) return;
         if (before.getBlock() instanceof PistonBaseBlock && after.is(Blocks.MOVING_PISTON)) return;
         if (marks.replaced(part)) chunk.setUnsaved(true);

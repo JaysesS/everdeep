@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.BaseAssets;
+import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Expeditions;
@@ -30,6 +31,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.border.BorderChangeListener;
@@ -37,7 +39,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final int FORMAT = 8;
+    private static final int FORMAT = 9;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -55,6 +57,7 @@ public final class SiegeData extends SavedData {
     private final Siege siege;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
     private CompoundTag unsupported;
+    private SiegeWalls walls;
     final MissingEnemies missing = new MissingEnemies();
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
@@ -88,6 +91,12 @@ public final class SiegeData extends SavedData {
         var factory = new Factory<>(() -> new SiegeData(planner),
                 (tag, registries) -> load(tag, planner, level.getGameTime()));
         return level.getDataStorage().computeIfAbsent(factory, "everdeep_siege");
+    }
+
+    SiegeWalls walls(ServerLevel overworld) {
+        if (walls == null) walls = new SiegeWalls(overworld, packet ->
+                overworld.getServer().getPlayerList().broadcastAll(packet, overworld.dimension()));
+        return walls;
     }
 
     public void checkpoint(MinecraftServer server) {
@@ -145,10 +154,16 @@ public final class SiegeData extends SavedData {
             Wave wave = format == 1 ? formatOneWave(tag.getInt("wave"), center) : readWave(tag);
             var current = new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
-                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
+                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits"), worldTime), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals"));
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
             data.missing.load(data.siege, tag);
+            for (var item : tag.getList("breaches", Tag.TAG_COMPOUND)) {
+                var entry = (CompoundTag) item;
+                var block = new Breach.Block(entry.getString("block"), entry.getInt("strength"));
+                data.siege.restoreBreach(cell(BlockPos.of(entry.getLong("pos"))),
+                        new Breach.Damage(block, entry.getInt("remaining")));
+            }
             if (tag.hasUUID("golem")) {
                 // A siege checkpoint can be newer than the overworld clock in level.dat.
                 data.siege.restoreGolem(new GolemCombat(tag.getUUID("golem"),
@@ -444,9 +459,11 @@ public final class SiegeData extends SavedData {
         online.forEach(siege::onJoin);
     }
 
-    private static Map<UUID, Long> lastHits(Set<UUID> enemies, CompoundTag saved) {
+    private static Map<UUID, Long> lastHits(Set<UUID> enemies, CompoundTag saved, long worldTime) {
         var hits = new HashMap<UUID, Long>();
-        for (var id : enemies) hits.put(id, saved.contains(id.toString()) ? saved.getLong(id.toString()) : CoreAttack.NEVER_HIT);
+        for (var id : enemies) {
+            hits.put(id, saved.contains(id.toString()) ? Math.min(worldTime, saved.getLong(id.toString())) : CoreAttack.NEVER_HIT);
+        }
         return hits;
     }
 
@@ -650,6 +667,16 @@ public final class SiegeData extends SavedData {
             tag.put("enemies", writeIds(view.enemies()));
             if (!view.enemies().isEmpty()) WaveRecovery.checkpoint(this, liveEnemies.apply(battleEntities.loaded()));
             missing.save(siege, tag);
+            var breaches = new ListTag();
+            siege.breaches().forEach((part, damage) -> {
+                var entry = new CompoundTag();
+                entry.putLong("pos", pos(part).asLong());
+                entry.putString("block", damage.block().id());
+                entry.putInt("strength", damage.block().strength());
+                entry.putInt("remaining", damage.remaining());
+                breaches.add(entry);
+            });
+            tag.put("breaches", breaches);
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {
                 if (tick != CoreAttack.NEVER_HIT) hits.putLong(id.toString(), tick);

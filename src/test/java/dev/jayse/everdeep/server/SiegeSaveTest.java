@@ -45,7 +45,7 @@ class SiegeSaveTest {
     @Test
     void aFutureSaveWithDifferentReturnRecordsIsPreservedWithoutDecodingThem() {
         var future = new CompoundTag();
-        future.putInt("format", 9);
+        future.putInt("format", 10);
         var returns = new ListTag();
         returns.add(new IntArrayTag(new int[]{1, 2}));
         future.put("returns", returns);
