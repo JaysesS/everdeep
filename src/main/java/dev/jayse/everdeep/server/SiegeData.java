@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -52,6 +53,7 @@ public final class SiegeData extends SavedData {
     private boolean awaitingEnemies;
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
+    private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
     private CompoundTag unsupported;
     final MissingEnemies missing = new MissingEnemies();
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
@@ -70,7 +72,12 @@ public final class SiegeData extends SavedData {
     }
 
     SiegeData(Siege siege) {
+        this(siege, WaveRecovery::living);
+    }
+
+    SiegeData(Siege siege, Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies) {
         this.siege = siege;
+        this.liveEnemies = liveEnemies;
     }
 
     public static SiegeData get(MinecraftServer server) {
@@ -641,7 +648,7 @@ public final class SiegeData extends SavedData {
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("enemies", writeIds(view.enemies()));
-            if (!view.enemies().isEmpty()) WaveRecovery.checkpoint(this);
+            if (!view.enemies().isEmpty()) WaveRecovery.checkpoint(this, liveEnemies.apply(battleEntities.loaded()));
             missing.save(siege, tag);
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {

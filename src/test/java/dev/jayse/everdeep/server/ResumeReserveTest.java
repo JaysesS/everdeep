@@ -18,6 +18,7 @@ import net.minecraft.world.entity.Entity.RemovalReason;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static dev.jayse.everdeep.siege.TestWaves.dryGround;
@@ -31,6 +32,7 @@ class ResumeReserveTest {
     private final List<UUID> arrivals = new ArrayList<>();
     private final AtomicBoolean loaded = new AtomicBoolean(true);
     private final List<UUID> present = new ArrayList<>();
+    private final List<WaveRecovery.Live> living = new ArrayList<>();
 
     private boolean recover(SiegeData data, BiPredicate<UUID, CompoundTag> spawn) {
         return data.missing.recover(data.siege(), new MissingEnemies.World() {
@@ -64,7 +66,7 @@ class ResumeReserveTest {
         var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
         assertTrue(siege.advance(wave.preparationTicks(), solo));
         assertTrue(siege.deploy(this::enter));
-        return new SiegeData(siege);
+        return new SiegeData(siege, ignored -> living);
     }
 
     private UUID enter(Wave.Group group) {
@@ -157,7 +159,8 @@ class ResumeReserveTest {
         var incoming = arrivals.getLast();
         var state = wounded(incoming);
         state.getCompound("NeoForgeData").putInt("everdeep_wave", 48);
-        data.missing.remember(siege, siege.battleId(), incoming, () -> state);
+        living.add(new WaveRecovery.Live(siege.battleId(), incoming, true, state.getCompound("NeoForgeData"),
+                state::copy));
         var checkpoint = new CompoundTag();
         assertTrue(data.onLogout(player, List.of(), () -> data.save(checkpoint, null)));
         var saved = SiegeData.load(checkpoint, ZOMBIES);
@@ -170,13 +173,77 @@ class ResumeReserveTest {
         loaded.set(true);
         assertTrue(recover(saved, (id, tag) -> {
             assertEquals(incoming, id);
-            assertWounded(state, tag);
+            assertEquals(state.getFloat("Health"), tag.getFloat("Health"));
+            assertEquals(48, tag.getCompound("NeoForgeData").getInt("everdeep_wave"));
             return true;
         }));
         assertFalse(recover(saved, (id, tag) -> fail()));
         assertFalse(saved.siege().deploy(group -> fail()));
         assertEquals(100, saved.siege().view().orElseThrow().enemies().size());
         assertEquals(101, saved.siege().view().orElseThrow().remaining());
+    }
+
+    @Test
+    void aHiddenSectionStillContributesItsRegisteredMobsAtTheFirstSave() {
+        var data = battle(1);
+        var enemy = arrivals.getLast();
+        var state = wounded(enemy);
+        living.add(new WaveRecovery.Live(data.siege().battleId(), enemy, true,
+                state.getCompound("NeoForgeData"), state::copy));
+        var saved = reload(data);
+        assertTrue(recover(saved, (id, tag) -> {
+            assertEquals(enemy, id);
+            assertEquals(3.5F, tag.getFloat("Health"));
+            return true;
+        }));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1})
+    void anEarlierChunkCannotHealTheLastEnemyAtTheSameCoordinates(long revision) {
+        var data = battle(1);
+        long battle = data.siege().battleId();
+        var enemy = arrivals.getLast();
+        var state = wounded(enemy);
+        var persistent = state.getCompound("NeoForgeData");
+        persistent.putLong(MissingEnemies.REVISION, revision);
+        living.add(new WaveRecovery.Live(battle, enemy, true, persistent, state::copy));
+        var checkpoint = new CompoundTag();
+        assertTrue(data.onLogout(player, List.of(), () -> data.save(checkpoint, null)));
+        var saved = SiegeData.load(checkpoint, ZOMBIES);
+        var world = new BattleEntities<String>(ignored -> {});
+        assertFalse(world.joinSavedEnemy("20 HP", battle, enemy, "minecraft:overworld", revision, saved));
+        assertTrue(saved.siege().resume(player.id(), battle, solo));
+        assertTrue(recover(saved, (id, tag) -> {
+            assertEquals(3.5F, tag.getFloat("Health"));
+            return world.join("3.5 HP", battle, saved.siege());
+        }));
+        assertEquals(List.of("3.5 HP"), world.loaded());
+    }
+
+    @Test
+    void theMatchingChunkOfTheSecondCheckpointLoadsWithoutAReplacement() {
+        var data = battle(1);
+        var enemy = arrivals.getLast();
+        long battle = data.siege().battleId();
+        var state = wounded(enemy);
+        var persistent = state.getCompound("NeoForgeData");
+        living.add(new WaveRecovery.Live(battle, enemy, true, persistent, state::copy));
+        living.add(new WaveRecovery.Live(battle, arrivals.getFirst(), false, new CompoundTag(), () -> fail()));
+        living.add(new WaveRecovery.Live(battle - 1, arrivals.get(1), true, new CompoundTag(), () -> fail()));
+        var firstSave = reload(data);
+        long first = persistent.getLong(MissingEnemies.REVISION);
+        state.putFloat("Health", 1.5F);
+        var next = reload(data);
+        long second = persistent.getLong(MissingEnemies.REVISION);
+        assertNotEquals(first, second);
+        var world = new BattleEntities<String>(ignored -> {});
+        assertTrue(world.joinSavedEnemy("first", battle, enemy, "minecraft:overworld", first, firstSave));
+        assertFalse(world.joinSavedEnemy("old", battle, enemy, "minecraft:overworld", first, next));
+        assertTrue(world.joinSavedEnemy("second", battle, enemy, "minecraft:overworld", second, next));
+        present.add(enemy);
+        assertFalse(recover(next, (id, tag) -> fail()));
+        assertEquals(8, next.siege().view().orElseThrow().remaining());
     }
 
     @Test

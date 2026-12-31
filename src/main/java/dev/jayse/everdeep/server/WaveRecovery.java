@@ -1,7 +1,10 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Siege;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -21,11 +24,33 @@ public record WaveRecovery(MinecraftServer server, Siege siege) implements Missi
         }
     }
 
-    static void checkpoint(SiegeData data) {
-        for (var entity : data.battleEntities.loaded()) {
-            if (entity instanceof Mob mob && mob.isAlive() && mob.isAddedToLevel()) {
-                data.missing.remember(data.siege(), WaveAttack.battleOf(mob), mob.getUUID(), () -> snapshot(mob));
+    public interface Registered {
+        boolean everdeep$registered();
+    }
+
+    record Live(long battle, UUID enemy, boolean registered, CompoundTag persistent,
+                Supplier<CompoundTag> snapshot) {}
+
+    static List<Live> living(List<Entity> tracked) {
+        var living = new ArrayList<Live>();
+        for (var entity : tracked) {
+            if (entity instanceof Mob mob && mob.isAlive()) {
+                living.add(new Live(WaveAttack.battleOf(mob), mob.getUUID(), ((Registered) mob).everdeep$registered(),
+                        mob.getPersistentData(), () -> snapshot(mob)));
             }
+        }
+        return living;
+    }
+
+    static void checkpoint(SiegeData data, List<Live> living) {
+        for (var mob : living) {
+            if (!mob.registered()) continue;
+            data.missing.remember(data.siege(), mob.battle(), mob.enemy(), () -> {
+                // The next entity save must identify this exact siege checkpoint.
+                var persistent = mob.persistent();
+                persistent.putLong(MissingEnemies.REVISION, persistent.getLong(MissingEnemies.REVISION) + 1);
+                return mob.snapshot().get();
+            });
         }
     }
 
