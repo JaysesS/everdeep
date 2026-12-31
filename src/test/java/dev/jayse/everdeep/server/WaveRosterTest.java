@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntUnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
@@ -49,10 +50,14 @@ class WaveRosterTest {
     @CsvSource({"1,1,8", "1,2,12", "2,2,15", "48,1,102", "48,2,153"})
     void firstModelSpendsOnePointPerRegularWithEqualWeights(int number, int participants, int points) {
         var draws = new AtomicInteger();
-        var wave = Wave.announce(number, participants, center, bound -> {
+        var present = team(number, participants);
+        announce(number, present, bound -> {
             assertEquals(3, bound);
             return draws.getAndIncrement() % bound;
         });
+        var wave = announced.get(present.getFirst().id()).getFirst();
+        assertEquals(number, wave.number());
+        assertEquals(participants, wave.participants());
         assertEquals(points, wave.count());
         assertEquals(points, draws.get());
         assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, (points + 2) / 3, Wave.From.NORTH),
@@ -60,10 +65,9 @@ class WaveRosterTest {
                 new Wave.Group(Wave.Enemy.SPIDER, points / 3, Wave.From.NORTH)), wave.groups());
     }
 
-    private SiegeData announce(int number, List<Participant> present) {
+    private SiegeData announce(int number, List<Participant> present, IntUnaryOperator draw) {
         if (number == 1) {
-            var draws = new AtomicInteger();
-            var data = new SiegeData(bound -> draws.getAndIncrement() % bound);
+            var data = new SiegeData(draw);
             place(data.siege(), present);
             return data;
         }
@@ -71,20 +75,26 @@ class WaveRosterTest {
         var voter = present.getFirst().id();
         var reward = new Siege.View(center, 1000, previous, 20, Siege.Stage.REWARD, Set.of(voter),
                 Set.of(), previous.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
-        var data = new SiegeData(new Siege(bound -> 2, reward, number));
+        var data = new SiegeData(new Siege(draw, reward, number));
         assertTrue(data.siege().vote(number - 1, voter, WaveRewards.Bonus.CORE, present, n -> fail()));
         return data;
     }
 
-    @ParameterizedTest
-    @CsvSource({"1,1", "1,2", "48,1", "48,2"})
-    void everyoneReceivesTheSameAttackAfterLateEntryAndReload(int number, int participants) {
+    private ArrayList<Participant> team(int number, int participants) {
         var present = new ArrayList<Participant>();
         present.add(player(1, Siege.Dimension.OVERWORLD, false));
         // The mine is available at core placement and closes for the vote.
         if (participants == 2) present.add(player(2, number == 1 ? Siege.Dimension.MINING : Siege.Dimension.END, false));
         present.add(player(3, Siege.Dimension.END, true));
-        var data = announce(number, present);
+        return present;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1", "1,2", "48,1", "48,2"})
+    void everyoneReceivesTheSameAttackAfterLateEntryAndReload(int number, int participants) {
+        var present = team(number, participants);
+        var draws = new AtomicInteger();
+        var data = announce(number, present, bound -> number == 48 ? 2 : draws.getAndIncrement() % bound);
         var wave = announced.get(present.getFirst().id()).getFirst();
         assertEquals(number, wave.number());
         assertEquals(participants, wave.participants());
