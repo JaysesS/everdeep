@@ -222,6 +222,7 @@ public final class Siege {
     private final Breach breach = new Breach();
     private View current;
     private GolemCombat golem;
+    private Builder builder;
     private boolean paused;
     private boolean pauseAfterFall;
     private boolean deploying;
@@ -940,6 +941,7 @@ public final class Siege {
                 current = current.admitEnemy(enemy);
                 changed = true;
                 if (group.enemy() == Wave.Enemy.BREACH_GOLEM) golem = new GolemCombat(enemy);
+                if (group.builder()) builder = new Builder(enemy);
                 if (first) open.accept(feet);
                 first = false;
                 if (--places == 0 || !canDeploy(battle)) return true;
@@ -947,6 +949,18 @@ public final class Siege {
             skip = 0;
         }
         return changed;
+    }
+
+    public Optional<Builder> builder() {
+        return Optional.ofNullable(builder);
+    }
+
+    public void restoreBuilder(Builder saved) {
+        if (builder == null && current != null && current.stage == Stage.BATTLE
+                && current.enemies().contains(saved.enemy()) && saved.supply() >= 0 && saved.supply() <= Builder.SUPPLY
+                && current.wave.groups().stream().anyMatch(Wave.Group::builder)) {
+            builder = saved;
+        }
     }
 
     public Optional<GolemCombat> golem() {
@@ -1010,7 +1024,32 @@ public final class Siege {
     }
 
     public boolean replaced(Cell part, Breach.World world) {
-        return breach.replaced(part, world);
+        boolean changed = breach.replaced(part, world);
+        if (current == null || !current.assets.builderWorks().containsKey(part)) return changed;
+        updateCore(current.health, current.assets.withWork(part, false), List.of());
+        return true;
+    }
+
+    public boolean build(long tick, Approach way, Route route, Builder.Ground ground) {
+        if (tick % CoreAttack.INTERVAL != 0 || !active(battleId, Stage.BATTLE) || current.defeatPending()
+                || builder == null || !current.center.equals(way.core())
+                || builder.plan(way, ground).filter(route::equals).isEmpty()) return false;
+        var id = builder.enemy();
+        var previous = current.lastCoreHits.get(id);
+        if (previous == null || previous != CoreAttack.NEVER_HIT && tick - previous < CoreAttack.INTERVAL) return false;
+        // Reserve the action before any synchronous block updates. Only spend blocks that entered the world.
+        var last = new HashMap<>(current.lastCoreHits);
+        last.put(id, tick);
+        current = current.combat(current.health, current.fallen, current.deployed, last);
+        long battle = battleId;
+        for (var part : route.construction()) {
+            if (!active(battle, Stage.BATTLE) || current.defeatPending() || builder == null
+                    || !ground.replaceable(part) || !ground.place(part)) return false;
+            if (current == null || battle != battleId) return false;
+            updateCore(current.health, current.assets.withWork(part, true), List.of());
+            if (builder != null) builder = new Builder(id, builder.supply() - 1);
+        }
+        return true;
     }
 
     public boolean breach(long tick, List<Breach.Blow> blows, Breach.World world) {
@@ -1074,6 +1113,7 @@ public final class Siege {
         var enemies = new HashMap<>(current.lastCoreHits);
         enemies.remove(id);
         if (golem != null && golem.boss().equals(id)) golem = null;
+        if (builder != null && builder.enemy().equals(id)) builder = null;
         current = current.combat(current.health, current.fallen, current.deployed, enemies);
         if (current.remaining() > 0) online.forEach(member -> member.send(current, false));
         return true;
@@ -1117,6 +1157,7 @@ public final class Siege {
         if (current.defeatPending()) {
             pauseAfterFall = false;
             golem = null;
+            builder = null;
             breach.clear();
             offlineDefenders.clear();
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,

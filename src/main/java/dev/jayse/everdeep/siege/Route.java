@@ -12,12 +12,17 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
-public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSeconds) {
+public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSeconds, List<Cell> construction) {
     private static final double TIME_TOLERANCE = 1e-9;
 
     public Route {
         steps = List.copyOf(steps);
         obstacles = List.copyOf(obstacles);
+        construction = List.copyOf(construction);
+    }
+
+    public Route(List<Cell> steps, List<Cell> obstacles, double walkingSeconds) {
+        this(steps, obstacles, walkingSeconds, List.of());
     }
 
     public Optional<Breach.Blow> blow(UUID enemy) {
@@ -112,8 +117,10 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
     private static Route fastest(UUID id, List<Estimate> alternatives, Map<Cell, Obstacle> obstacles) {
         Route detour = null;
         Route breach = null;
+        Route crossing = null;
         double walking = Double.POSITIVE_INFINITY;
         double breaking = Double.POSITIVE_INFINITY;
+        double building = Double.POSITIVE_INFINITY;
         for (var alternative : alternatives) {
             var route = alternative.route;
             double seconds = alternative.seconds;
@@ -122,7 +129,13 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
                 if (!part.equals(obstacle.base) && route.obstacles.contains(obstacle.base)) continue;
                 seconds += obstacle.seconds(id);
             }
-            if (route.obstacles.isEmpty()) {
+            if (!route.construction.isEmpty()) {
+                seconds += Builder.BUILD_SECONDS;
+                if (seconds < building) {
+                    building = seconds;
+                    crossing = route;
+                }
+            } else if (route.obstacles.isEmpty()) {
                 if (seconds < walking) {
                     walking = seconds;
                     detour = route;
@@ -132,6 +145,7 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
                 breach = route;
             }
         }
+        if (building + TIME_TOLERANCE < Math.min(walking, breaking)) return crossing;
         return walking <= breaking + TIME_TOLERANCE ? detour : breach;
     }
 }

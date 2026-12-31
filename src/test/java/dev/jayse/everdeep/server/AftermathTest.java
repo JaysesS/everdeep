@@ -90,14 +90,14 @@ class AftermathTest {
         assertEquals(Map.of(wall, stone, core, coreBlock), terrain);
         assertEquals(List.of("bread", "apple"), ground);
         assertEquals("bread", pickUp(siege, team.getFirst(), ground));
-        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), center -> fail()));
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), (center, assets) -> fail()));
         assertEquals(damaged, siege.remaining(wall, stone));
         assertEquals(1, leftStages.size());
         assertTrue(leftStages.getFirst() >= 0);
         assertEquals(leftStages, rightStages);
         for (var enemy : enemies) assertTrue(siege.enemyDied(enemy, team));
-        assertEquals(Siege.Outcome.VICTORY, data.finishBattle(battle, team, part -> fail(), center -> fail()));
-        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), center -> fail()));
+        assertEquals(Siege.Outcome.VICTORY, data.finishBattle(battle, team, part -> fail(), (center, assets) -> fail()));
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), (center, assets) -> fail()));
         assertFalse(siege.breach(tick + CoreAttack.INTERVAL, hits, walls));
         assertEquals(2, leftStages.size());
         assertEquals(-1, leftStages.getLast());

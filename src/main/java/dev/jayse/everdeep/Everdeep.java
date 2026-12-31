@@ -14,6 +14,7 @@ import dev.jayse.everdeep.waves.BreachGolem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -39,6 +40,9 @@ public final class Everdeep {
     private static final DeferredBlock<CoreBlock> BASE_CORE = BLOCKS.registerBlock("base_core", CoreBlock::new,
             BlockBehaviour.Properties.of().strength(-1, 3_600_000).noLootTable()
                     .pushReaction(PushReaction.BLOCK));
+
+    public static final DeferredBlock<Block> SIEGE_SUPPORT = BLOCKS.registerBlock("siege_support", Block::new,
+            BlockBehaviour.Properties.of().strength(1, 4).noLootTable().pushReaction(PushReaction.BLOCK));
 
     private static final DeferredBlock<MiningGate> MINING_GATE = BLOCKS.registerBlock("mining_gate",
             MiningGate::new, BlockBehaviour.Properties.of().strength(2.5f, 6).lightLevel(state -> 6));

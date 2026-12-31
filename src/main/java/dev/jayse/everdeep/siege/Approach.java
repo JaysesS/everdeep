@@ -65,12 +65,27 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
     }
 
     public Route.Options survey(Ground ground, Predicate<Cell> visible, Traps traps) {
+        return survey(ground, visible, traps, null);
+    }
+
+    public Route.Options survey(Ground ground, Predicate<Cell> visible, Traps traps, Route construction) {
+        if (first != null) return compare(ground, visible, traps, construction, true);
+        if (construction == null) return new Route.Options(mob, List.of(), Map.of(), visible);
+        // Compare a bridge with walking to the opposite bank, including a way down and back up.
+        var last = construction.construction().getLast().offset(0, 1, 0);
+        return new Approach(mob, core, start, last, speed).compare(ground, visible, traps, construction, false);
+    }
+
+    private Route.Options compare(Ground ground, Predicate<Cell> visible, Traps traps, Route construction, boolean wall) {
         var breaks = new ArrayList<Route>();
         var passages = new LinkedHashMap<Cell, Route>();
         var estimate = traps.from(start);
-        var direct = ground.barriers(start, first);
-        if (direct.isEmpty()) return new Route.Options(mob, List.of(), Map.of(), visible);
-        breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
+        if (wall) {
+            var direct = ground.barriers(start, first);
+            if (direct.isEmpty()) return new Route.Options(mob, List.of(), Map.of(), visible);
+            breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
+        }
+        if (construction != null) breaks.add(construction);
         if (core.x() == start.x() && core.z() == start.z()) return new Route.Options(mob, breaks, Map.of(), visible);
         var pending = new PriorityQueue<>(Comparator.comparingDouble(Step::walked)
                 .thenComparingInt(s -> s.position.cell.x()).thenComparingInt(s -> s.position.cell.z())
@@ -121,7 +136,7 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         // A wide body can touch an obstacle off to one side while advancing toward the core.
         int dx = core.x() - start.x();
         int dz = core.z() - start.z();
-        if (Math.abs(dx) != Math.abs(dz)) return Math.abs(dx) > Math.abs(dz);
+        if (first == null || Math.abs(dx) != Math.abs(dz)) return Math.abs(dx) > Math.abs(dz);
         return (first.x() - start.x()) * Integer.signum(dx) > (first.z() - start.z()) * Integer.signum(dz);
     }
 
@@ -130,7 +145,7 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         return (first.z() - from.z()) * Integer.signum(core.z() - start.z());
     }
 
-    private static double distance(Cell from, Cell to) {
+    static double distance(Cell from, Cell to) {
         return Math.hypot(Math.hypot(from.x() - to.x(), from.z() - to.z()), from.y() - to.y());
     }
 

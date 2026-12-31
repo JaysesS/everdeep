@@ -61,10 +61,17 @@ class WaveRosterTest {
         assertEquals(participants, wave.participants());
         assertEquals(points, wave.count());
         assertEquals(points, draws.get());
-        assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, (points + 3) / 4, Wave.From.NORTH),
-                new Wave.Group(Wave.Enemy.SKELETON, (points + 2) / 4, Wave.From.NORTH),
-                new Wave.Group(Wave.Enemy.SPIDER, (points + 1) / 4, Wave.From.NORTH),
-                new Wave.Group(Wave.Enemy.FIRE_ZOMBIE, points / 4, Wave.From.NORTH)), wave.groups());
+        var expected = new ArrayList<Wave.Group>();
+        int zombies = (points + 3) / 4;
+        if (number == 48) {
+            expected.add(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH, Wave.Rank.REGULAR, true));
+            zombies--;
+        }
+        expected.add(new Wave.Group(Wave.Enemy.ZOMBIE, zombies, Wave.From.NORTH));
+        expected.add(new Wave.Group(Wave.Enemy.SKELETON, (points + 2) / 4, Wave.From.NORTH));
+        expected.add(new Wave.Group(Wave.Enemy.SPIDER, (points + 1) / 4, Wave.From.NORTH));
+        expected.add(new Wave.Group(Wave.Enemy.FIRE_ZOMBIE, points / 4, Wave.From.NORTH));
+        assertEquals(expected, wave.groups());
     }
 
     private SiegeData announce(int number, List<Participant> present, IntUnaryOperator draw) {

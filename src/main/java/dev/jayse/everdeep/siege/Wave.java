@@ -38,7 +38,11 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
         }
     }
 
-    public record Group(Enemy enemy, int count, From direction, Rank rank) {
+    public record Group(Enemy enemy, int count, From direction, Rank rank, boolean builder) {
+        public Group(Enemy enemy, int count, From direction, Rank rank) {
+            this(enemy, count, direction, rank, false);
+        }
+
         public Group(Enemy enemy, int count, From direction) {
             this(enemy, count, direction, Rank.REGULAR);
         }
@@ -90,6 +94,13 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
         while (budget >= Rank.REGULAR.cost()) {
             counts.merge(planner.regular(portal.moat()), 1, Integer::sum);
             budget -= Rank.REGULAR.cost();
+        }
+        if (number >= 6) {
+            var candidate = counts.containsKey(Enemy.ZOMBIE) ? Enemy.ZOMBIE : Enemy.FIRE_ZOMBIE;
+            if (counts.containsKey(candidate)) {
+                groups.add(new Group(candidate, 1, portal.side(), Rank.REGULAR, true));
+                counts.computeIfPresent(candidate, (type, count) -> count == 1 ? null : count - 1);
+            }
         }
         counts.forEach((type, count) -> groups.add(new Group(type, count, portal.side())));
         return new Wave(number, participants, groups, portal.feet(), rush);

@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Breach;
+import dev.jayse.everdeep.siege.Builder;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Expeditions;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,7 +41,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final int FORMAT = 9;
+    private static final int FORMAT = 10;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -103,8 +105,11 @@ public final class SiegeData extends SavedData {
         return walls;
     }
 
-    Siege.Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
-        var outcome = siege.finishBattle(battle, online, removeCore, loseBase);
+    Siege.Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore,
+                               BiConsumer<Cell, BaseAssets> loseBase) {
+        // A builder may have placed the last span on the very tick the core fell.
+        var assets = siege.view().map(Siege.View::assets).orElse(BaseAssets.EMPTY);
+        var outcome = siege.finishBattle(battle, online, removeCore, center -> loseBase.accept(center, assets));
         if (outcome != Siege.Outcome.UNDECIDED) {
             if (walls != null) walls.clear();
             missing.clear();
@@ -180,6 +185,9 @@ public final class SiegeData extends SavedData {
                 data.siege.restoreBreach(cell(BlockPos.of(entry.getLong("pos"))),
                         new Breach.Damage(block, entry.getInt("remaining"), tick,
                                 tick <= worldTime ? readIds(entry, "attackers") : Set.of()));
+            }
+            if (tag.hasUUID("builder")) {
+                data.siege.restoreBuilder(new Builder(tag.getUUID("builder"), tag.getInt("supply")));
             }
             if (tag.hasUUID("golem")) {
                 // A siege checkpoint can be newer than the overworld clock in level.dat.
@@ -590,7 +598,7 @@ public final class SiegeData extends SavedData {
             var group = list.getCompound(i);
             var rank = group.contains("rank") ? Wave.Rank.valueOf(group.getString("rank")) : Wave.Rank.REGULAR;
             groups.add(new Wave.Group(Wave.Enemy.valueOf(group.getString("enemy")), group.getInt("count"),
-                    Wave.From.valueOf(group.getString("direction")), rank));
+                    Wave.From.valueOf(group.getString("direction")), rank, group.getBoolean("builder")));
         }
         Cell portal = tag.contains("invasionPortal", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("invasionPortal"))) : null;
         return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups, portal, tag.getInt("rushPercent"));
@@ -609,6 +617,7 @@ public final class SiegeData extends SavedData {
             var saved = new CompoundTag();
             saved.putString("enemy", group.enemy().name());
             saved.putString("rank", group.rank().name());
+            if (group.builder()) saved.putBoolean("builder", true);
             saved.putInt("count", group.count());
             saved.putString("direction", group.direction().name());
             groups.add(saved);
@@ -703,6 +712,10 @@ public final class SiegeData extends SavedData {
                 if (tick != CoreAttack.NEVER_HIT) hits.putLong(id.toString(), tick);
             });
             tag.put("hits", hits);
+            siege.builder().ifPresent(builder -> {
+                tag.putUUID("builder", builder.enemy());
+                tag.putInt("supply", builder.supply());
+            });
             siege.golem().ifPresent(golem -> {
                 tag.putUUID("golem", golem.boss());
                 tag.putLong("golemLastTick", golem.lastTick());

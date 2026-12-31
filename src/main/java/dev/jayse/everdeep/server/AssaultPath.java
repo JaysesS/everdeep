@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.siege.Approach;
 import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Breach;
+import dev.jayse.everdeep.siege.Builder;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Route;
 import dev.jayse.everdeep.siege.Traps;
@@ -23,6 +24,7 @@ import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 
@@ -68,12 +70,16 @@ final class AssaultPath {
         }
     }
 
-    Route.Options survey(Mob mob, Assault.Aim aim, Cell first, Breach.Trace trace, Predicate<Cell> visible, Traps traps) {
+    record Survey(Approach way, Route.Options choices) {}
+
+    Survey survey(Mob mob, Assault.Aim aim, Cell first, Breach.Trace trace, Predicate<Cell> visible, Traps traps,
+                  Builder builder, Builder.Ground terrain) {
         var region = prepare(mob, Assault.DETECTION_RADIUS);
         try {
             var start = position(walk.getStart());
             var approach = new Approach(aim.attacker(), aim.center(), start, first, speed(mob));
-            return approach.survey(new Approach.Ground() {
+            var construction = builder == null ? null : builder.plan(approach, terrain).orElse(null);
+            var choices = approach.survey(new Approach.Ground() {
                 public List<Cell> steps(Cell from) {
                     return AssaultPath.this.steps(from);
                 }
@@ -88,7 +94,8 @@ final class AssaultPath {
                     var collisions = new BlockCollisions<>(region, mob, area, false, (pos, shape) -> pos.immutable());
                     return parts(() -> collisions, base);
                 }
-            }, visible, traps);
+            }, visible, traps, construction);
+            return new Survey(approach, choices);
         } finally {
             walk.done();
         }
@@ -121,8 +128,39 @@ final class AssaultPath {
         else navigation.moveTo(path(route.steps()), 1);
     }
 
+    boolean cross(PathNavigation navigation, SiegeData data, long tick, Approach way, Route route, Builder.Ground ground) {
+        WaveAssault.stop(navigation);
+        boolean complete = data.siege().build(tick, way, route, ground);
+        data.setDirty();
+        if (!complete) return false;
+        // These nodes did not exist in the last walkable graph. Use them only after all supports are in place.
+        var nodes = new ArrayList<Node>();
+        for (var feet : route.steps()) {
+            var node = new Node(feet.x(), feet.y(), feet.z());
+            node.type = PathType.WALKABLE;
+            nodes.add(node);
+        }
+        navigation.moveTo(new CrossingPath(nodes, SiegeData.pos(route.steps().getLast())), 1);
+        return true;
+    }
+
+    static final class CrossingPath extends LocalPath {
+        private CrossingPath(List<Node> nodes, BlockPos end) {
+            super(nodes, end);
+        }
+
+        boolean usable(Builder.Ground ground) {
+            for (int i = getNextNodeIndex(); i < getNodeCount(); i++) {
+                var pos = getNodePos(i);
+                if (!ground.support(SiegeData.cell(pos.below())) || !ground.clear(SiegeData.cell(pos))
+                        || !ground.clear(SiegeData.cell(pos.above()))) return false;
+            }
+            return !isDone();
+        }
+    }
+
     // A turn or firing position can share the core's X and Z without being a path to the core.
-    static final class LocalPath extends Path {
+    static class LocalPath extends Path {
         private LocalPath(List<Node> nodes, BlockPos end) {
             super(nodes, end, true);
         }

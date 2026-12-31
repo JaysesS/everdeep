@@ -36,7 +36,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
+record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) {
     static void takeControl(Mob mob) {
         mob.targetSelector.removeAllGoals(goal -> true);
         mob.goalSelector.removeAllGoals(goal -> !(goal instanceof FloatGoal));
@@ -65,7 +65,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
             var players = level.players().stream().map(p -> new Assault.Defender(p.getUUID(), p.getX(), p.getY(), p.getZ(),
                     !p.isInvisible() && mob.hasLineOfSight(p), p.isAlive(), p.isSpectator(), p.isCreative())).toList();
             siege.aim(level.getGameTime(), enemy, players).ifPresent(aim ->
-                    new WaveAssault(level, mob, aim).act(orders, walls));
+                    new WaveAssault(level, mob, aim, data).act(orders, walls));
         }
         var routes = siege.routes(level.getGameTime(), orders.choices, walls);
         orders.walkers.forEach((id, follow) -> follow.accept(routes.get(id)));
@@ -109,16 +109,29 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
     }
 
     private boolean survey(Orders orders, SiegeWalls walls, Vec3 destination, Traps traps) {
+        var navigation = mob.getNavigation();
+        var builder = data.siege().builder().filter(b -> b.enemy().equals(mob.getUUID())).orElse(null);
+        var terrain = builder == null ? null : new BuilderTerrain(level);
+        if (navigation.getPath() instanceof AssaultPath.CrossingPath crossing) {
+            if (terrain != null && crossing.usable(terrain)) return true;
+            stop(navigation);
+        }
+        if (!mob.onGround() || builder != null && builder.supply() == 0) builder = null;
         var obstacle = aim.barrier(mob.getBbWidth(), mob.getBbHeight(), this::collisions);
-        if (obstacle.isEmpty() || walls.block(obstacle.get()) == null) return false;
+        if (obstacle.isEmpty() ? builder == null : walls.block(obstacle.get()) == null) return false;
         var path = new AssaultPath();
-        var choices = path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage, traps);
-        if (choices.isEmpty()) return false;
-        orders.choices.add(choices);
+        var survey = path.survey(mob, aim, obstacle.orElse(null), this::collisions, this::seesPassage, traps,
+                builder, terrain);
+        if (survey.choices().isEmpty()) return false;
+        orders.choices.add(survey.choices());
         orders.walkers.put(mob.getUUID(), route -> {
             if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
-            if (route == null) approachCore(mob.getNavigation(), destination);
-            else path.follow(mob.getNavigation(), mob.getUUID(), route, blow -> attackObstacle(orders.blows, blow));
+            if (route == null) approachCore(navigation, destination);
+            else if (!route.construction().isEmpty()) {
+                if (path.cross(navigation, data, level.getGameTime(), survey.way(), route, terrain)) {
+                    mob.swing(InteractionHand.MAIN_HAND);
+                }
+            } else path.follow(navigation, mob.getUUID(), route, blow -> attackObstacle(orders.blows, blow));
         });
         return true;
     }

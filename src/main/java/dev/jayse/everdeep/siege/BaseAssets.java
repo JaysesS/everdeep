@@ -25,6 +25,13 @@ public record BaseAssets(long coins, Set<String> shop, Map<Cell, String> builder
         return new BaseAssets(balance, shop, builderWorks, stock);
     }
 
+    BaseAssets withWork(Cell part, boolean present) {
+        var works = new HashMap<>(builderWorks);
+        if (present) works.put(part, Builder.BLOCK_ID);
+        else works.remove(part);
+        return new BaseAssets(coins, shop, works, stock);
+    }
+
     BaseAssets changeStock(String item, int delta) {
         var updated = new HashMap<>(stock);
         var total = updated.merge(item, BigInteger.valueOf(delta), BigInteger::add);

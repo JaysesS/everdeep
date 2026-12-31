@@ -130,7 +130,7 @@ public final class SiegeServer {
         var outcome = data.finishBattle(battle, online, part -> {
             var pos = SiegeData.pos(part);
             if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
-        }, center -> BaseConstruction.loseBase(level, center, view.assets()));
+        }, (center, assets) -> BaseConstruction.loseBase(level, center, assets));
         if (outcome == Siege.Outcome.UNDECIDED) return;
         // Include the single-player host in level.dat and the outcome before the first return.
         level.getServer().saveEverything(true, true, false);
