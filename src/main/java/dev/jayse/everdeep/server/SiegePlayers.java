@@ -68,11 +68,8 @@ public final class SiegePlayers {
         if (siege.watchOnly(id)) event.setCanPickup(TriState.FALSE);
     }
 
-    static void onModeChange(PlayerEvent.PlayerChangeGameModeEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
-        // A player can enter and leave survival between preparation ticks.
-        var data = SiegeData.get(player.server);
-        if (data.readable() && !data.siege().paused() && data.siege().admit(member(player))) data.setDirty();
+    public static void modeChanged(ServerPlayer player) {
+        SiegeData.get(player.server).onModeChanged(member(player));
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {

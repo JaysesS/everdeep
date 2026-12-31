@@ -254,6 +254,55 @@ class InventoryLossTest {
         assertTrue(finished.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
     }
 
+    @Test
+    void aPlayerWhoOnlyVisitsDuringAPauseDoesNotLoseItems() {
+        var data = new SiegeData();
+        var solo = List.of(builder);
+        place(data, solo);
+        assertTrue(data.onLogout(builder, List.of(), () -> {}));
+        data.onJoin(ally);
+        data.onLogout(ally, List.of(), () -> {});
+        data.onJoin(builder);
+        assertTrue(data.siege().resume(builder.id(), data.siege().battleId(), solo));
+        start(data, solo);
+        loseAlone(data, builder);
+        assertFalse(restart(data).applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+    }
+
+    @Test
+    void switchingBackAndForthAtZeroWhileWaitingForRespawnDoesNotGrantAdmission() {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var spectator = new Participant(ally.id(), ally.dimension(), true, true, n -> {});
+        var dead = new Participant(builder.id(), builder.dimension(), false, false, n -> {});
+        place(data, List.of(builder, spectator));
+        assertFalse(siege.defenderDied(dead));
+        assertFalse(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(dead, spectator)));
+        assertEquals(0, siege.view().orElseThrow().ticksLeft());
+        data.onModeChanged(ally);
+        data.onModeChanged(spectator);
+        data.onLogout(spectator, List.of(dead), () -> {});
+        assertTrue(siege.respawn(builder, List.of(builder)));
+        loseAlone(data, builder);
+        assertFalse(restart(data).applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+    }
+
+    @Test
+    void leavingSpectatorModeAndDyingBeforeTheNextTickStillCountsAsPreparation() {
+        var data = new SiegeData();
+        var solo = List.of(builder);
+        var spectator = new Participant(ally.id(), ally.dimension(), true, true, n -> {});
+        var dead = new Participant(ally.id(), ally.dimension(), false, false, n -> {});
+        place(data, List.of(builder, spectator));
+        data.onModeChanged(ally);
+        assertFalse(data.siege().defenderDied(dead));
+        data.onLogout(dead, solo, () -> {});
+        var next = restart(data);
+        start(next, solo);
+        loseAlone(next, builder);
+        assertTrue(next.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+    }
+
     private enum Preparation { TIME, STORAGE, RESUME, REPAIR, CHANGE_MODE }
 
     @ParameterizedTest
@@ -279,7 +328,8 @@ class InventoryLossTest {
         } else if (action == Preparation.REPAIR) {
             assertTrue(siege.offerRepair(ally, siege.view().orElseThrow().center(), new UUID(33, 99), false).isPresent());
         } else if (action == Preparation.CHANGE_MODE) {
-            assertTrue(siege.admit(ally));
+            data.onModeChanged(ally);
+            data.onModeChanged(spectator);
         } else {
             var token = new UUID(33, 99);
             assertTrue(siege.deliver("minecraft:diamond", 1, team));

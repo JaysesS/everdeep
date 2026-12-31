@@ -373,6 +373,10 @@ public final class SiegeData extends SavedData {
         if (siege.onJoin(member)) setDirty();
     }
 
+    void onModeChanged(Participant member) {
+        if (readable() && siege.admit(member)) setDirty();
+    }
+
     boolean onLogout(Participant member, List<Participant> remaining, Runnable checkpoint) {
         boolean paused = siege.disconnected(member, remaining);
         // PlayerList saves the departing player's inventory immediately after this event.

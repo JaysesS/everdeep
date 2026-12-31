@@ -722,6 +722,7 @@ public final class Siege {
     public boolean resume(UUID id, long battle, List<Participant> online) {
         if (battle != battleId || online.stream().noneMatch(member ->
                 member.id().equals(id) && canResume(member))) return false;
+        paused = false;
         if (current.stage == Stage.BATTLE) {
             offlineDefenders.addAll(current.defenders);
             online.forEach(member -> offlineDefenders.remove(member.id()));
@@ -730,7 +731,6 @@ public final class Siege {
         } else if (current.stage == Stage.PREPARATION) {
             online.forEach(this::admit);
         }
-        paused = false;
         notifyPlayers(online, true);
         return !paused;
     }
@@ -754,7 +754,7 @@ public final class Siege {
     }
 
     public boolean admit(Participant member) {
-        return current != null && current.stage == Stage.PREPARATION
+        return !paused && current != null && current.stage == Stage.PREPARATION && current.ticksLeft > 0
                 && canPrepare(member) && siegeMembers.add(member.id());
     }
 
