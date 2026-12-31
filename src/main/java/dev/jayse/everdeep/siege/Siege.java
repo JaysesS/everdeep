@@ -122,7 +122,7 @@ public final class Siege {
         }
 
         public boolean watchOnly(UUID id) {
-            return revivals.containsKey(id) || stage == Stage.BATTLE && !livingDefender(id);
+            return revivals.containsKey(id) || stage == Stage.BATTLE && (defeatPending() || !livingDefender(id));
         }
 
         public boolean livingDefender(UUID id) {
@@ -191,6 +191,7 @@ public final class Siege {
     private final Set<UUID> offlineDefenders = new HashSet<>();
     private final Set<UUID> siegeMembers = new HashSet<>();
     private final Map<UUID, Long> inventoryLosses = new HashMap<>();
+    private final Map<UUID, Long> receiptsOnPause = new HashMap<>();
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
@@ -316,16 +317,26 @@ public final class Siege {
         inventoryLosses.putAll(losses);
     }
 
-    public record InventoryLoss(long sequence, boolean discard, boolean changed) {}
+    public record InventoryLoss(long sequence, boolean discard, boolean worldChanged) {}
 
-    public InventoryLoss reconcileInventoryLoss(UUID id, long received) {
-        long due = inventoryLosses.getOrDefault(id, 0L);
-        if (received <= due) return new InventoryLoss(due, received < due, false);
-        // A pending defeat can be the very outcome already saved with the player.
-        // After rejoining a playable siege, the next defeat must have a fresh number.
-        if (current != null && current.defeatPending() && siegeMembers.contains(id)) received--;
-        if (received > due) inventoryLosses.put(id, received);
-        return new InventoryLoss(received, false, received > due);
+    public InventoryLoss reconcileInventoryLoss(UUID id, long received, long atFall, Observation player) {
+        long last = inventoryLosses.getOrDefault(id, 0L);
+        // A player file may be the only record that this defender joined before the loss.
+        boolean recovered = atFall >= last && player.lost(history);
+        if (recovered) {
+            last = atFall + 1;
+            inventoryLosses.put(id, last);
+        }
+        boolean member = siegeMembers.contains(id);
+        boolean pending = member && current.defeatPending();
+        long due = pending ? last + 1 : last;
+        if (received <= due) return new InventoryLoss(due, received < due, recovered);
+        // A second player's saved fall can still end a paused battle without a replay.
+        boolean pausedBattle = member && paused && current.stage == Stage.BATTLE;
+        if (pausedBattle) receiptsOnPause.put(id, received);
+        long prior = pending || pausedBattle ? received - 1 : received;
+        if (prior > last) inventoryLosses.put(id, prior);
+        return new InventoryLoss(received, false, recovered || prior > last);
     }
 
     public boolean watchOnly(UUID id) {
@@ -657,6 +668,7 @@ public final class Siege {
 
     public boolean disconnected(Participant leaving, List<Participant> remaining) {
         ready.remove(leaving.id());
+        admit(leaving);
         if (current != null && current.stage == Stage.BATTLE && current.livingDefender(leaving.id())) {
             offlineDefenders.add(leaving.id());
         }
@@ -702,6 +714,8 @@ public final class Siege {
         if (current.stage == Stage.BATTLE) {
             offlineDefenders.addAll(current.defenders);
             online.forEach(member -> offlineDefenders.remove(member.id()));
+            receiptsOnPause.forEach((player, received) -> inventoryLosses.merge(player, received, Long::max));
+            receiptsOnPause.clear();
         }
         paused = false;
         notifyPlayers(online, true);
@@ -726,12 +740,16 @@ public final class Siege {
         }
     }
 
+    private boolean admit(Participant member) {
+        return current != null && current.stage == Stage.PREPARATION
+                && canPrepare(member) && siegeMembers.add(member.id());
+    }
+
     /** Returns true on first admission to the current siege. */
     public boolean onJoin(Participant member) {
         offlineDefenders.remove(member.id());
         if (pauseAfterFall) return false;
-        boolean admitted = current != null && current.stage == Stage.PREPARATION
-                && canPrepare(member) && siegeMembers.add(member.id());
+        boolean admitted = admit(member);
         if (paused) member.paused(current);
         else if (current != null) notifyPlayers(List.of(member), true);
         else if (lastDefeat != null) member.send(lastDefeat, true);
@@ -761,6 +779,7 @@ public final class Siege {
                 || current.ticksLeft <= 0 || expeditions.changing()) return false;
         var living = livingPlayers(online);
         if (!living.contains(player)) return false;
+        siegeMembers.addAll(living);
         ready.retainAll(living);
         boolean changed = confirm ? ready.add(player) : ready.remove(player);
         if (!changed) return false;
@@ -784,6 +803,7 @@ public final class Siege {
             return false;
         }
         int remaining = Math.max(0, current.ticksLeft - ticks);
+        online.forEach(this::admit);
         var living = remaining == 0 || !ready.isEmpty() ? livingPlayers(online) : Set.<UUID>of();
         boolean changed = ready.retainAll(living);
         return countdown(remaining, living, online, changed || remaining % 20 == 0);
@@ -918,6 +938,7 @@ public final class Siege {
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
             siegeMembers.forEach(id -> inventoryLosses.merge(id, 1L, Long::sum));
             siegeMembers.clear();
+            receiptsOnPause.clear();
             storage.clear();
             lastDefeat = defeat;
             completedRevivals.clear();
@@ -968,9 +989,10 @@ public final class Siege {
     }
 
     public boolean reconcileRevival(UUID id, Observation player) {
-        if (current != null && current.defeatPending()) return false;
         boolean sameSiege = player.defeats == history.defeats;
-        boolean recorded = false;
+        boolean participated = player.fallen || !player.event.rollback && !player.event.equals(Revival.NONE);
+        boolean recorded = current != null && sameSiege && participated && siegeMembers.add(id);
+        if (current != null && current.defeatPending()) return recorded;
         if (sameSiege && !player.event.equals(Revival.NONE) && player.receipt.settled > lossSequence(id)) {
             recordPriorLosses(id, player.receipt.settled);
             recorded = true;

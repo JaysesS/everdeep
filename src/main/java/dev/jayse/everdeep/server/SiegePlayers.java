@@ -99,9 +99,8 @@ public final class SiegePlayers {
     }
 
     private static void restoreCondition(ServerPlayer player, SiegeData data) {
-        InventoryLoss.apply(player, data);
         data.restoreCondition(player.getUUID(), player.getPersistentData(), player::getHealth, player::setHealth,
-                () -> ObserverReturn.resetCondition(player));
+                () -> ObserverReturn.resetCondition(player), () -> InventoryLoss.discard(player));
     }
 
     public static void unsupported(ServerPlayer player) {

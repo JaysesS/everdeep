@@ -40,6 +40,7 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(CoreStorage::logout);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SiegePlayers::onDeath);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SiegePlayers::onPickup);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ObserverItems::onToss);
         NeoForge.EVENT_BUS.addListener(WaveAttack::trackAttack);
         NeoForge.EVENT_BUS.addListener(WaveAttack::keepWaveMobs);
         NeoForge.EVENT_BUS.addListener(true, WaveAttack::onDeath);

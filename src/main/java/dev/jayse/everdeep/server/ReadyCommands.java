@@ -35,9 +35,8 @@ final class ReadyCommands {
             source.sendFailure(Component.translatable("everdeep.ready.unchanged"));
             return 0;
         }
-        if (siege.view().orElseThrow().stage() == Siege.Stage.BATTLE) {
-            data.setDirty();
-        } else {
+        data.setDirty();
+        if (siege.view().orElseThrow().stage() != Siege.Stage.BATTLE) {
             var message = Component.translatable(confirm ? "everdeep.ready.confirmed" : "everdeep.ready.withdrawn",
                     player.getDisplayName(), siege.readyPlayers().size());
             for (var member : player.server.getPlayerList().getPlayers()) member.sendSystemMessage(message);

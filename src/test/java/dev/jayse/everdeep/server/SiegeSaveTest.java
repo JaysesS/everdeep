@@ -475,7 +475,8 @@ class SiegeSaveTest {
 
     private float login(SiegeData world, CompoundTag player, float health) {
         float[] actual = {health};
-        world.restoreCondition(DEFENDER, player, () -> actual[0], hp -> actual[0] = hp, () -> actual[0] = 20);
+        MiningWorlds.redirect(new CompoundTag(), world, DEFENDER, player, () -> {});
+        world.restoreCondition(DEFENDER, player, () -> actual[0], hp -> actual[0] = hp, () -> actual[0] = 20, () -> {});
         return actual[0];
     }
 

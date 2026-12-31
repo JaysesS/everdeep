@@ -6,16 +6,22 @@ import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -89,7 +95,7 @@ class InventoryLossTest {
         var login = restart(later);
         var inventory = new ArrayList<>(List.of("bag"));
         assertTrue(login.applyInventoryLoss(ally.id(), player, inventory::clear));
-        login.restoreCondition(ally.id(), player, () -> 1f, hp -> fail(), () -> {});
+        login.restoreCondition(ally.id(), player, () -> 1f, hp -> fail(), () -> {}, () -> fail("already applied"));
         assertFalse(login.siege().revive(ally.id(), new Cell(0, 64, 0), p -> fail(), p -> fail(), p -> fail()));
         assertTrue(login.siege().returnAfterDefeat(ally.id(), null, new Cell(0, 64, 0),
                 p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
@@ -147,17 +153,16 @@ class InventoryLossTest {
         assertTrue(inventory.isEmpty());
     }
 
+    private SiegeData legacy(String file) throws IOException {
+        try (var input = new DataInputStream(getClass().getResourceAsStream("format5/79fdda9/" + file + ".nbt"))) {
+            return SiegeData.load(NbtIo.read(input), null);
+        }
+    }
+
     @Test
-    void aLegacyBattleChargesKnownDefendersOnCoreLossButNotPastDefeatsOrSpectators() {
-        var data = new SiegeData();
+    void aLegacyBattleChargesKnownDefendersOnCoreLossButNotPastDefeatsOrSpectators() throws IOException {
         var spectator = new Participant(newcomer.id(), newcomer.dimension(), true, true, n -> {});
-        var present = List.of(builder, ally, spectator);
-        place(data, present);
-        start(data, present);
-        var legacy = data.save(new CompoundTag(), null);
-        legacy.remove("siegeMembers");
-        legacy.remove("inventoryLosses");
-        var battle = SiegeData.load(legacy, null);
+        var battle = legacy("battle");
         battle.onJoin(spectator);
         var siege = battle.siege();
         assertFalse(siege.disconnected(ally, List.of(builder, spectator)));
@@ -183,10 +188,7 @@ class InventoryLossTest {
         var lost = restart(battle);
         assertTrue(lost.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
         assertFalse(lost.applyInventoryLoss(spectator.id(), new CompoundTag(), () -> fail("spectator")));
-        var oldDefeat = lost.save(new CompoundTag(), null);
-        oldDefeat.remove("siegeMembers");
-        oldDefeat.remove("inventoryLosses");
-        var upgraded = SiegeData.load(oldDefeat, null);
+        var upgraded = legacy("defeat");
         assertFalse(upgraded.applyInventoryLoss(builder.id(), new CompoundTag(), () -> fail("retroactive loss")));
     }
 
@@ -225,35 +227,245 @@ class InventoryLossTest {
     }
 
     @Test
+    void aDestroyedCoreClearsTheInventoryBeforeTheFirstSyncEvenWhileChunksAreLoading() {
+        var data = new SiegeData();
+        place(data, team);
+        start(data, team);
+        var siege = data.siege();
+        var attacks = new ArrayList<CoreAttack>();
+        assertTrue(siege.deploy(group -> {
+            var id = new UUID(88, attacks.size());
+            attacks.add(new CoreAttack(id, 0, 65, 0, p -> true));
+            return id;
+        }));
+        for (int tick = 0; tick < 100000 && !siege.view().orElseThrow().defeatPending(); tick += CoreAttack.INTERVAL) {
+            siege.strikeCore(tick, attacks, team);
+        }
+        var loading = restart(data);
+        assertTrue(loading.siege().view().orElseThrow().defeatPending());
+        var player = new CompoundTag();
+        var inventory = new ArrayList<>(List.of("diamonds"));
+        MiningWorlds.redirect(new CompoundTag(), loading, builder.id(), player, inventory::clear);
+        assertTrue(inventory.isEmpty());
+        assertTrue(loading.siege().watchOnly(builder.id()));
+        assertFalse(loading.applyInventoryLoss(newcomer.id(), new CompoundTag(), () -> fail("no admission")));
+        var finished = restart(loading);
+        assertEquals(Siege.Outcome.DEFEAT, finished.siege().finishBattle(team));
+        assertFalse(finished.applyInventoryLoss(builder.id(), player.copy(), () -> fail("duplicate")));
+        assertTrue(finished.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+    }
+
+    @Test
+    void aSpectatorWhoReadiesInSurvivalIsAdmittedEvenIfTheyLeaveBeforeTheWave() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        data.onJoin(new Participant(ally.id(), ally.dimension(), true, true, n -> {}));
+        assertTrue(data.siege().ready(ally.id(), data.siege().battleId(), true, team));
+        assertFalse(data.siege().disconnected(ally, List.of(builder)));
+        var solo = restart(data);
+        start(solo, List.of(builder));
+        loseAlone(solo, builder);
+        assertTrue(solo.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+    }
+
+    @Test
+    void aFallSavedOnlyWithThePlayerAlsoCountsWhenTheLossWasAlreadyFinalized() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        var older = restart(data);
+        data.onJoin(ally);
+        start(data, team);
+        var player = new CompoundTag();
+        assertTrue(data.siege().defenderDied(ally));
+        data.recordObserver(ally.id(), player);
+        start(older, List.of(builder));
+        loseAlone(older, builder);
+        var later = restart(older);
+        var items = new ArrayList<>(List.of("old sword"));
+        MiningWorlds.redirect(new CompoundTag(), later, ally.id(), player, items::clear);
+        assertTrue(items.isEmpty());
+        later.restoreCondition(ally.id(), player, () -> 1f, hp -> {}, () -> {}, () -> fail("duplicate"));
+        items.add("new sword");
+        MiningWorlds.redirect(new CompoundTag(), restart(later), ally.id(), player.copy(), items::clear);
+        assertEquals(List.of("new sword"), items);
+    }
+
+    @Test
+    void anActualResumeAfterAnOlderCheckpointCanStillChargeForTheReplayedSiege() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        start(data, List.of(builder));
+        var replay = restart(data);
+        assertTrue(replay.siege().pauseIfNeeded(List.of()));
+        var player = new CompoundTag();
+        loseAlone(data, builder);
+        assertTrue(data.applyInventoryLoss(builder.id(), player, () -> {}));
+        MiningWorlds.redirect(new CompoundTag(), replay, builder.id(), player, () -> fail("paused"));
+        replay.onJoin(builder);
+        assertTrue(replay.siege().resume(builder.id(), replay.siege().battleId(), List.of(builder)));
+        var later = restart(replay);
+        loseAlone(later, builder);
+        var items = new ArrayList<>(List.of("sword"));
+        MiningWorlds.redirect(new CompoundTag(), later, builder.id(), player, items::clear);
+        assertTrue(items.isEmpty());
+    }
+
+    @Test
+    void aFallSavedOnlyWithThePlayerCountsAsParticipationWhenTheTeamStartsWithoutThem() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        var older = restart(data);
+        data.onJoin(ally);
+        start(data, team);
+        var player = new CompoundTag();
+        assertTrue(data.siege().defenderDied(ally));
+        data.recordObserver(ally.id(), player);
+        start(older, List.of(builder));
+        older.restoreCondition(ally.id(), player, () -> 1f, hp -> {}, () -> {}, () -> fail("no loss yet"));
+        var pending = older.siege().view().orElseThrow().revivals().get(ally.id());
+        assertNotNull(pending);
+        assertTrue(older.siege().revive(ally.id(), new Cell(0, 64, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), p -> fail(), p -> true));
+        older.recordRevival(ally.id(), pending, player);
+        var later = restart(older);
+        loseAlone(later, builder);
+        assertTrue(later.applyInventoryLoss(ally.id(), player, () -> {}));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void twoPlayerFilesCanFinishAPausedLossInEitherOrderWithoutWipingNewItems(boolean paidFirst) {
+        var data = new SiegeData();
+        place(data, team);
+        start(data, team);
+        var paid = new CompoundTag();
+        var unpaid = new CompoundTag();
+        assertTrue(data.siege().defenderDied(builder));
+        data.recordObserver(builder.id(), paid);
+        var replay = restart(data);
+        assertTrue(replay.siege().pauseIfNeeded(List.of()));
+        assertTrue(data.siege().defenderDied(ally));
+        data.recordObserver(ally.id(), unpaid);
+        assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team));
+        assertTrue(data.applyInventoryLoss(builder.id(), paid, () -> {}));
+        data.restoreCondition(builder.id(), paid, () -> 1f, hp -> {}, () -> {}, () -> fail("already applied"));
+        var inventory = new ArrayList<>(List.of("new sword"));
+        var otherInventory = new ArrayList<>(List.of("old sword"));
+        for (var member : paidFirst ? team : List.of(ally, builder)) {
+            var player = member == builder ? paid : unpaid;
+            var items = member == builder ? inventory : otherInventory;
+            MiningWorlds.redirect(new CompoundTag(), replay, member.id(), player, items::clear);
+            replay.restoreCondition(member.id(), player, () -> 1f, hp -> {}, () -> {}, items::clear);
+            replay.onJoin(member);
+        }
+        assertTrue(replay.siege().view().orElseThrow().defeatPending());
+        assertEquals(Siege.Outcome.DEFEAT, replay.siege().finishBattle(team));
+        replay.applyInventoryLoss(builder.id(), paid, inventory::clear);
+        assertEquals(List.of("new sword"), inventory);
+        assertTrue(otherInventory.isEmpty());
+        assertFalse(replay.applyInventoryLoss(ally.id(), unpaid, () -> fail("duplicate")));
+    }
+
+    @Test
+    void aLivingDefenderCanStillDropItems() {
+        var data = new SiegeData();
+        place(data, team);
+        start(data, team);
+        var drop = new ItemTossEvent(null, null);
+        ObserverItems.retainOverflow(drop, data.siege(), builder.id(), new CompoundTag(), () -> fail("ordinary drop"));
+        assertFalse(drop.isCanceled());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void closingCraftingWithFullInventoryCannotLeaveItemsOutsideTheBase(boolean victory) {
+        var data = new SiegeData();
+        var present = victory ? team : List.of(builder);
+        place(data, present);
+        start(data, present);
+        var siege = data.siege();
+        var player = new CompoundTag();
+        assertTrue(siege.defenderDied(builder));
+        data.recordObserver(builder.id(), player);
+        var cursor = MiningRecoveryTest.inventory("iron_axe", 1).getCompound(0);
+        var input = MiningRecoveryTest.inventory("diamond", 3).getCompound(0);
+        ObserverItems.hold(player.getCompound(Player.PERSISTED_NBT_TAG), cursor);
+        // When no inventory slot is free, closing the grid raises ItemTossEvent for the input.
+        var drop = new ItemTossEvent(null, null);
+        ObserverItems.retainOverflow(drop, siege, builder.id(), player, input::copy);
+        assertTrue(drop.isCanceled(), "crafting input would have been dropped on the ground");
+        var saved = player.copy();
+        if (victory) {
+            var enemies = new ArrayList<UUID>();
+            assertTrue(siege.deploy(group -> {
+                enemies.add(new UUID(44, enemies.size()));
+                return enemies.getLast();
+            }));
+            for (var enemy : enemies) assertTrue(siege.enemyDied(enemy, team));
+            assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+            var pending = siege.view().orElseThrow().revivals().get(builder.id());
+            assertTrue(siege.revive(builder.id(), new Cell(0, 64, 0), p -> new ReturnPoint.Landing(true, 0, true, false),
+                    p -> fail(), p -> true));
+            data.recordRevival(builder.id(), pending, saved);
+        } else {
+            assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(present));
+            assertTrue(restart(data).applyInventoryLoss(builder.id(), saved, () -> {}));
+        }
+        var delivered = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(saved.getCompound(Player.PERSISTED_NBT_TAG), item -> {
+            delivered.add(item);
+            return null;
+        });
+        assertEquals(victory ? List.of(cursor, input) : List.of(), delivered);
+        ObserverItems.deliver(saved.copy().getCompound(Player.PERSISTED_NBT_TAG), item -> fail("duplicate"));
+    }
+
+    @Test
     void theServerDiscardsCarriedAndReturnedItemsBeforeSendingTheInventory() {
         var data = new SiegeData();
         var inventory = mock(Inventory.class);
         var personal = mock(InventoryMenu.class);
         var open = mock(AbstractContainerMenu.class);
-        var close = mock(Runnable.class);
+        var carried = new ArrayList<>(List.of("sword", "shield", "helmet", "bag with iron"));
+        var crafting = new ArrayList<>(List.of("sticks"));
+        var cursor = new ArrayList<>(List.of("coal"));
+        var personalCursor = new ArrayList<>(List.of("dirt"));
+        var remote = new ArrayList<List<String>>();
+        doAnswer(call -> { carried.clear(); return null; }).when(inventory).clearContent();
+        doAnswer(call -> { crafting.clear(); return null; }).when(personal).clearCraftingContent();
+        doAnswer(call -> { cursor.clear(); return null; }).when(open).setCarried(null);
+        doAnswer(call -> { personalCursor.clear(); return null; }).when(personal).setCarried(null);
+        doAnswer(call -> { remote.add(List.copyOf(carried)); return null; }).when(personal).sendAllDataToRemote();
+        var drops = new ArrayList<String>();
+        var inputs = new ArrayList<>(List.of("workbench input"));
+        Runnable close = () -> {
+            if (carried.isEmpty()) carried.addAll(inputs);
+            else drops.addAll(inputs);
+            drops.addAll(cursor);
+            inputs.clear();
+        };
         var player = new CompoundTag();
         var online = new Participant(builder.id(), builder.dimension(), true, false, notice -> {
             if (!notice.announcement()) return;
             SiegePlayers.beforeAnnouncement(notice.view(), () -> {}, () -> {},
-                    () -> data.applyInventoryLoss(builder.id(), player,
+                    () -> data.restoreCondition(builder.id(), player, () -> 1f, hp -> {}, () -> {},
                             () -> InventoryLoss.discard(inventory, personal, open, close, null)));
         });
         place(data, List.of(online));
         start(data, List.of(online));
-        verifyNoInteractions(inventory, personal, open, close);
+        assertEquals(4, carried.size());
+        assertTrue(remote.isEmpty());
         loseAlone(data, online);
-        var order = inOrder(inventory, personal, open, close);
-        order.verify(open).setCarried(null);
-        order.verify(personal).setCarried(null);
-        order.verify(personal).clearCraftingContent();
-        order.verify(inventory).clearContent();
-        order.verify(close).run();
-        order.verify(inventory).clearContent();
-        order.verify(inventory).setChanged();
-        order.verify(personal).sendAllDataToRemote();
-        verifyNoMoreInteractions(open);
+        assertTrue(carried.isEmpty());
+        assertTrue(inputs.isEmpty());
+        assertTrue(crafting.isEmpty());
+        assertTrue(cursor.isEmpty());
+        assertTrue(personalCursor.isEmpty());
+        assertTrue(drops.isEmpty());
+        assertEquals(List.of(List.of()), remote);
+        carried.add("new sword");
         data.onJoin(online);
-        verify(personal, times(1)).sendAllDataToRemote();
+        assertEquals(List.of("new sword"), carried);
     }
 
     @Test

@@ -7,12 +7,10 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 
 final class InventoryLoss {
-    static void apply(ServerPlayer player, SiegeData data) {
-        data.applyInventoryLoss(player.getUUID(), player.getPersistentData(), () -> {
-            player.stopUsingItem();
-            discard(player.getInventory(), player.inventoryMenu, player.containerMenu,
-                    player::closeContainer, ItemStack.EMPTY);
-        });
+    static void discard(ServerPlayer player) {
+        player.stopUsingItem();
+        discard(player.getInventory(), player.inventoryMenu, player.containerMenu,
+                player::closeContainer, ItemStack.EMPTY);
     }
 
     static void discard(Inventory inventory, InventoryMenu personal, AbstractContainerMenu open,

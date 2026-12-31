@@ -48,6 +48,7 @@ public final class SiegeData extends SavedData {
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private static final String RETURN_PENDING = "everdeep_pending_after_defeat";
     private static final String INVENTORY_LOSS = "everdeep_inventory_loss";
+    private static final String INVENTORY_AT_FALL = "everdeep_inventory_at_fall";
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
@@ -218,6 +219,7 @@ public final class SiegeData extends SavedData {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
         siege.beginObservation(id, observation(saved));
         saveObservation(player, siege.nextRevival(id), true, siege.lossSequence(id));
+        player.getCompound(Player.PERSISTED_NBT_TAG).putLong(INVENTORY_AT_FALL, saved.getLong(INVENTORY_LOSS));
     }
 
     void recordRevival(UUID id, Siege.Revival revival, CompoundTag player) {
@@ -246,18 +248,22 @@ public final class SiegeData extends SavedData {
 
     boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS));
-        if (loss.changed()) setDirty();
+        var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS),
+                saved.contains(INVENTORY_AT_FALL) ? saved.getLong(INVENTORY_AT_FALL) : -1, observation(saved));
+        if (loss.worldChanged()) setDirty();
         if (!loss.discard()) return false;
         discardInventory.run();
         ObserverItems.discard(saved);
+        saved.remove(INVENTORY_AT_FALL);
         saved.putLong(INVENTORY_LOSS, loss.sequence());
         player.put(Player.PERSISTED_NBT_TAG, saved);
         return true;
     }
 
-    void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth, Runnable respawn) {
+    void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth,
+                          Runnable respawn, Runnable discardInventory) {
         // A replay can finish with the player still online, without another login.
+        applyInventoryLoss(id, player, discardInventory);
         reconcileReturn(id, player);
         settleObserverLoss(id, player, respawn);
         restoreObserver(id, player, health.get(), setHealth);
@@ -268,6 +274,7 @@ public final class SiegeData extends SavedData {
         var previous = observation(saved);
         var loss = siege.observerLoss(id, previous);
         if (loss == Siege.ObserverLoss.NONE) return;
+        saved.remove(INVENTORY_AT_FALL);
         if (loss == Siege.ObserverLoss.RECOVER_BEFORE_CORE) {
             saved.putBoolean(RETURN_PENDING, true);
             recordRevival(id, previous.event().afterRollback(), player);
@@ -363,7 +370,7 @@ public final class SiegeData extends SavedData {
     boolean onLogout(Participant member, List<Participant> remaining, Runnable checkpoint) {
         boolean paused = siege.disconnected(member, remaining);
         // PlayerList saves the departing player's inventory immediately after this event.
-        if (isDirty() && siege.siegeMembers().contains(member.id())) checkpoint.run();
+        if (siege.siegeMembers().contains(member.id())) checkpoint.run();
         return paused;
     }
 

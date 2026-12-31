@@ -1,5 +1,8 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Siege;
+import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -7,11 +10,26 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.wrapper.PlayerMainInvWrapper;
 
 final class ObserverItems {
     private static final String CURSOR = "everdeep_observer_cursor";
+
+    static void onToss(ItemTossEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable()) retainOverflow(event, data.siege(), player.getUUID(), player.getPersistentData(),
+                () -> event.getEntity().getItem().save(player.registryAccess()));
+    }
+
+    static void retainOverflow(ItemTossEvent event, Siege siege, UUID id, CompoundTag player, Supplier<Tag> dropped) {
+        // Closing the menu on death can drop crafting inputs when all normal slots are full.
+        if (siege.view().filter(view -> view.admission(id) == Siege.Admission.OBSERVER).isEmpty()) return;
+        hold(player.getCompound(Player.PERSISTED_NBT_TAG), dropped.get());
+        event.setCanceled(true);
+    }
 
     static void hold(CompoundTag saved, Tag cursor) {
         var held = items(saved);

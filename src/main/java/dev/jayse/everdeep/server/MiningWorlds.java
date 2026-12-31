@@ -82,16 +82,20 @@ public final class MiningWorlds {
     // PlayerList.load has already restored the inventory, but has not selected a level yet.
     public static CompoundTag redirect(ServerPlayer player, CompoundTag tag, Vec3 spawn) {
         var data = SiegeData.get(player.server);
-        if (data.readable()) {
-            // Before the first inventory sync, with no open menu or network connection yet.
-            data.applyInventoryLoss(player.getUUID(), player.getPersistentData(), player.getInventory()::clearContent);
-        }
-        var result = login(tag, data, player.getUUID(), player.getPersistentData());
+        var result = redirect(tag, data, player.getUUID(), player.getPersistentData(), player.getInventory()::clearContent);
         if (result == tag) return tag;
         player.moveTo(spawn, player.getYRot(), player.getXRot());
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
         return result;
+    }
+
+    static CompoundTag redirect(CompoundTag tag, SiegeData data, UUID id, CompoundTag player, Runnable discard) {
+        if (!data.readable()) return tag;
+        // A saved fall can settle the battle before the first inventory sync.
+        data.reconcileRevival(id, player);
+        data.applyInventoryLoss(id, player, discard);
+        return login(tag, data, id, player);
     }
 
     static void returned(ServerPlayer player) {
