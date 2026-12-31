@@ -925,12 +925,18 @@ public final class Siege {
     }
 
     public Optional<GolemCombat.Pulse> advanceGolem(UUID boss, long tick, Supplier<List<GolemCombat.Target>> nearby) {
-        if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()
+        if (!active(battleId, Stage.BATTLE) || pauseAfterFall || current.defeatPending()
                 || golem == null || !golem.boss().equals(boss) || !current.enemies().contains(boss)
                 || tick <= golem.lastTick()) return Optional.empty();
         golem = golem.advance(tick);
-        return golem.pulse(nearby, id -> current.livingDefender(id) && !offlineDefenders.contains(id)
+        var pulse = golem.pulse(nearby, id -> current.livingDefender(id) && !offlineDefenders.contains(id)
                 && !awaitingSafeReturn(id));
+        if (pulse.isPresent() && !pulse.get().impact()) golem = golem.warning(pulse.get().targets().keySet());
+        return pulse;
+    }
+
+    public boolean warnedByGolem(UUID player) {
+        return golem != null && !paused && current.livingDefender(player) && golem.warned().contains(player);
     }
 
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online) {

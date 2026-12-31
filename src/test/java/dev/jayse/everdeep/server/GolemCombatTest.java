@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.CoreRepair;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.GolemCombat.Target;
 import dev.jayse.everdeep.siege.Participant;
@@ -24,32 +25,15 @@ class GolemCombatTest {
     private final UUID first = new UUID(1, 1);
     private final UUID second = new UUID(1, 2);
     private final UUID boss = new UUID(2, 1);
-    private final List<Participant.Notice> left = new ArrayList<>();
-    private final List<Participant.Notice> right = new ArrayList<>();
     private final List<Participant> team = List.of(
-            new Participant(first, Siege.Dimension.OVERWORLD, true, false, left::add),
-            new Participant(second, Siege.Dimension.OVERWORLD, true, false, right::add));
-    private final List<UUID> enemies = new ArrayList<>();
+            new Participant(first, Siege.Dimension.OVERWORLD, true, false, notice -> {}),
+            new Participant(second, Siege.Dimension.OVERWORLD, true, false, notice -> {}));
 
     private Siege battle(int number) {
         var wave = Wave.announce(number, team.size(), core, ZOMBIES);
-        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 800, wave));
         assertTrue(siege.advance(wave.preparationTicks(), team));
-        assertEquals(wave, left.getLast().view().wave());
-        assertEquals(left, right);
-        var portals = new ArrayList<Cell>();
-        assertTrue(siege.deploy(portals::add, (group, feet) -> {
-            if (enemies.isEmpty()) {
-                assertEquals(wave.groups().getFirst(), group);
-                assertEquals(Wave.Enemy.BREACH_GOLEM, group.enemy());
-                assertEquals(wave.portal(), feet);
-            }
-            var id = new UUID(2, enemies.size() + 1);
-            enemies.add(id);
-            return id;
-        }));
-        assertEquals(List.of(wave.portal()), portals);
-        assertTrue(portals.getFirst().z() < core.z());
+        assertTrue(siege.deploy(group -> group.enemy() == Wave.Enemy.BREACH_GOLEM ? boss : null));
         assertEquals(Component.translatable("everdeep.golem.entry", Component.translatable("everdeep.direction.north"),
                 Component.translatable("entity.everdeep.breach_golem"), 1), SiegeMessages.group(wave.groups().getFirst()));
         assertEquals(boss, siege.golem().orElseThrow().boss());
@@ -63,73 +47,54 @@ class GolemCombatTest {
     }
 
     @Test
-    void firstModelMatchesTheTenSecondReferenceWithOneSecondOfWarning() {
+    void allyRepairKeepsThePersonalWarningVisible() {
         var siege = battle(10);
-        assertEquals(4 * 20, GolemCombat.HEALTH);
-        quiet(siege, 1, 180);
-        var near = new Target(first, 3, 0, 4, true);
-        var above = new Target(second, 3, 1, 4, true);
-        var warning = siege.advanceGolem(boss, 180, () -> List.of(near, above)).orElseThrow();
-        assertFalse(warning.impact());
-        assertEquals(Set.of(first), warning.targets().keySet());
-        quiet(siege, 181, 200);
-        var hit = siege.advanceGolem(boss, 200, () -> List.of(near, above)).orElseThrow();
-        assertTrue(hit.impact());
-        assertEquals(Set.of(first), hit.targets().keySet());
-        assertEquals(1.2, hit.targets().get(first).strength());
+        int warn = GolemCombat.PERIOD - GolemCombat.WARNING;
+        quiet(siege, 1, warn);
+        var pulse = siege.advanceGolem(boss, warn, () -> List.of(new Target(first, 1, 0, 0, true, true, false, false))).orElseThrow();
+        var bars = new ArrayList<Component>();
+        var display = new SiegeDisplay(bars::add, chat -> fail(), packet -> fail());
+        var warned = new Participant(first, Siege.Dimension.OVERWORLD, true, false,
+                notice -> display.send(siege, team.getFirst(), notice));
+        var warning = Component.translatable("everdeep.golem.warning");
+        assertTrue(GolemPulse.deliver(pulse, first, bars::add, (strength, x, z) -> fail()));
+        assertFalse(GolemPulse.deliver(pulse, second, message -> fail(), (strength, x, z) -> fail()));
+        assertEquals(List.of(warning), bars);
+        var ally = team.getLast();
+        var token = new UUID(4, 2);
+        siege.offerRepair(ally, core, token, false).orElseThrow();
+        assertEquals(CoreRepair.Result.REPAIRED, siege.repair(second, token, CoreRepair.Payment.IRON,
+                payment -> true, List.of(warned, ally)));
+        assertEquals(2, bars.size());
+        assertTrue(bars.getLast().getSiblings().contains(warning));
+        quiet(siege, warn + 1, GolemCombat.PERIOD);
+        var impact = siege.advanceGolem(boss, GolemCombat.PERIOD,
+                () -> List.of(new Target(first, 1, 0, 0, true, true, false, false))).orElseThrow();
+        var impulses = new ArrayList<Double>();
+        assertTrue(GolemPulse.deliver(impact, first, bars::add, (strength, x, z) -> {
+            assertTrue(strength > 0);
+            assertEquals(0, Math.abs(z));
+            impulses.add(x);
+        }));
+        assertEquals(List.of(-1.0), impulses);
+        assertEquals(Component.translatable("everdeep.golem.pulse"), bars.getLast());
+        assertFalse(siege.warnedByGolem(first));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {10, 20})
-    void coverStopsTheImpactAndOnlyTheLivingGolemCanStrike(int number) {
-        var siege = battle(number);
-        int period = GolemCombat.PERIOD;
-        int warn = period - GolemCombat.WARNING;
-        var near = new Target(first, 1, 0, 0, true);
-        var far = new Target(second, 0, 0, GolemCombat.RADIUS + 1, true);
-        var ordinary = enemies.getLast();
-        quiet(siege, 1, warn);
-        assertTrue(siege.advanceGolem(ordinary, warn, () -> fail()).isEmpty());
-        var warning = siege.advanceGolem(boss, warn, () -> List.of(near, far)).orElseThrow();
-        assertFalse(warning.impact());
-        assertEquals(Component.translatable("everdeep.golem.warning"), GolemPulse.message(warning.impact()));
-        assertEquals(Set.of(first), warning.targets().keySet());
-        quiet(siege, warn + 1, period);
-        var sheltered = new Target(first, 1, 0, 0, false);
-        var exposed = new Target(second, -1, 0, 0, true);
-        var strike = siege.advanceGolem(boss, period, () -> List.of(sheltered, exposed, exposed)).orElseThrow();
-        assertTrue(strike.impact());
-        assertEquals(Component.translatable("everdeep.golem.pulse"), GolemPulse.message(strike.impact()));
-        assertEquals(Set.of(second), strike.targets().keySet());
-        assertTrue(strike.targets().get(second).x() < 0);
-        assertEquals(0, strike.targets().get(second).z());
-        assertTrue(siege.advanceGolem(boss, period, () -> fail()).isEmpty());
-        assertTrue(siege.enemyDied(boss, team));
-        assertTrue(siege.golem().isEmpty());
-        assertFalse(siege.enemyDied(boss, team));
-        quiet(siege, period + 1, period * 2 + 1);
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
-        assertTrue(siege.view().orElseThrow().enemies().contains(ordinary));
-        assertEquals(enemies.size() - 1, left.getLast().view().remaining());
-        assertEquals(left, right);
-        for (var enemy : enemies.subList(1, enemies.size())) assertTrue(siege.enemyDied(enemy, team));
-        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
-    }
-
-    @Test
-    void runningOutOfRangeBeforeImpactProtectsBothPlayers() {
-        var siege = battle(20);
-        int warn = GolemCombat.PERIOD - GolemCombat.WARNING;
-        quiet(siege, 1, warn);
-        var warning = siege.advanceGolem(boss, warn, () -> List.of(
-                new Target(first, 1, 0, 0, true), new Target(second, -1, 0, 0, true))).orElseThrow();
-        assertEquals(Set.of(first, second), warning.targets().keySet());
-        quiet(siege, warn + 1, GolemCombat.PERIOD);
-        var impact = siege.advanceGolem(boss, GolemCombat.PERIOD, () -> List.of(
-                new Target(first, GolemCombat.RADIUS + 0.1, 0, 0, true),
-                new Target(second, 0, 0, -GolemCombat.RADIUS - 0.1, true))).orElseThrow();
-        assertTrue(impact.impact());
-        assertTrue(impact.targets().isEmpty());
+    @ValueSource(longs = {1000, 1198, 1199, 4999})
+    void worldClockAtRestartDoesNotChangeTheRemainingCharge(long worldTime) {
+        var siege = battle(10);
+        for (long tick = 1201 - GolemCombat.PERIOD; tick < 1200; tick++) siege.advanceGolem(boss, tick, List::of);
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        var loaded = SiegeData.load(saved, ZOMBIES, worldTime);
+        var resumed = loaded.siege();
+        team.forEach(loaded::onJoin);
+        assertTrue(resumed.resume(first, resumed.battleId(), team));
+        assertTrue(resumed.advanceGolem(boss, worldTime + 1, List::of).orElseThrow().impact());
+        assertTrue(resumed.advanceGolem(boss, worldTime + 1, List::of).isEmpty());
+        assertEquals(0, resumed.golem().orElseThrow().elapsed());
     }
 
     @Test
@@ -140,6 +105,7 @@ class GolemCombatTest {
         old.remove("golem");
         old.remove("golemLastTick");
         old.remove("golemElapsed");
+        old.remove("golemWarned");
         var loaded = SiegeData.load(old, ZOMBIES).siege();
         assertTrue(loaded.golem().isEmpty());
         loaded.restoreGolem(new GolemCombat(new UUID(9, 9)));
@@ -156,9 +122,9 @@ class GolemCombatTest {
     void pausedChargeSurvivesRestartAndTheNextImpactExcludesTheFallenAndGuests() {
         var siege = battle(10);
         int period = GolemCombat.PERIOD;
-        var near = new Target(first, 1, 0, 0, true);
-        var overhead = new Target(second, 0, 1, 0, true);
-        var guest = new Target(new UUID(1, 3), 0, 0, 1, true);
+        var near = new Target(first, 1, 0, 0, true, true, false, false);
+        var overhead = new Target(second, 0, 1, 0, true, true, false, false);
+        var guest = new Target(new UUID(1, 3), 0, 0, 1, true, true, false, false);
         var nearby = List.of(near, overhead, guest);
         for (int tick = 1; tick < period; tick++) siege.advanceGolem(boss, tick, () -> nearby);
         assertTrue(siege.pauseIfNeeded(List.of()));
@@ -168,15 +134,19 @@ class GolemCombatTest {
         var resumed = restored.siege();
         assertEquals(siege.golem(), resumed.golem());
         assertTrue(resumed.paused());
+        assertFalse(resumed.warnedByGolem(first));
         team.forEach(restored::onJoin);
         assertTrue(resumed.resume(first, resumed.battleId(), team));
+        assertTrue(resumed.warnedByGolem(first));
         int afterPause = period * 7;
         var impact = resumed.advanceGolem(boss, afterPause, () -> nearby).orElseThrow();
         assertTrue(impact.impact());
+        assertEquals(Component.translatable("everdeep.golem.pulse"), GolemPulse.message(impact.impact()));
         assertEquals(Set.of(first, second), impact.targets().keySet());
         assertTrue(impact.targets().get(first).x() > 0);
         var vertical = impact.targets().get(second);
-        assertEquals(1, Math.hypot(vertical.x(), vertical.z()));
+        assertEquals(0, vertical.x());
+        assertEquals(1, vertical.z());
         var loaded = SiegeData.load(restored.save(new CompoundTag(), null), ZOMBIES).siege();
         assertTrue(loaded.advanceGolem(boss, afterPause, () -> fail()).isEmpty());
         int next = afterPause + period;

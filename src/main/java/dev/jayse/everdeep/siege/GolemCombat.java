@@ -4,20 +4,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-public record GolemCombat(UUID boss, long lastTick, int elapsed) {
+public record GolemCombat(UUID boss, long lastTick, int elapsed, Set<UUID> warned) {
     public static final int HEALTH = 80;
     public static final int PERIOD = 10 * 20;
     public static final int WARNING = 20;
     public static final double RADIUS = 5;
     private static final double STRENGTH = 1.2;
 
-    public record Target(UUID player, double dx, double dy, double dz, boolean visible) {
+    public record Target(UUID player, double dx, double dy, double dz, boolean visible,
+                         boolean alive, boolean spectator, boolean creative) {
         private boolean inRange() {
-            return visible && dx * dx + dy * dy + dz * dz <= RADIUS * RADIUS;
+            return alive && !spectator && !creative && visible && dx * dx + dy * dy + dz * dz <= RADIUS * RADIUS;
         }
 
         private Push outward() {
@@ -34,12 +36,21 @@ public record GolemCombat(UUID boss, long lastTick, int elapsed) {
         }
     }
 
+    public GolemCombat {
+        warned = Set.copyOf(warned);
+    }
+
     public GolemCombat(UUID boss) {
-        this(boss, -1, 0);
+        this(boss, -1, 0, Set.of());
+    }
+
+    GolemCombat warning(Set<UUID> targets) {
+        return new GolemCombat(boss, lastTick, elapsed, targets);
     }
 
     GolemCombat advance(long tick) {
-        return new GolemCombat(boss, tick, (elapsed + 1) % PERIOD);
+        int next = (elapsed + 1) % PERIOD;
+        return new GolemCombat(boss, tick, next, next == 0 ? Set.of() : warned);
     }
 
     Optional<Pulse> pulse(Supplier<List<Target>> nearby, Predicate<UUID> eligible) {

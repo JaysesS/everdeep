@@ -47,7 +47,9 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {
             chat.accept(ReadyCommands.controls(siege.battleId()));
         }
-        actionBar.accept(SiegeMessages.banner(view, phase, result));
+        if (siege.warnedByGolem(member.id())) {
+            actionBar.accept(Component.empty().append(GolemPulse.message(false)).append(" · ♥ " + view.health()));
+        } else actionBar.accept(SiegeMessages.banner(view, phase, result));
         if (result || view.stage() == Siege.Stage.REWARD && notice.event() != Participant.Event.ACCESS
                 && !siege.awaitingSafeReturn(member.id())) {
             RewardPackets.update(member.id(), view, notice.announcement(), reward);

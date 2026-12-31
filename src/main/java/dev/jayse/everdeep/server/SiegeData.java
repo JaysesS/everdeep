@@ -76,7 +76,8 @@ public final class SiegeData extends SavedData {
         var level = server.overworld();
         var planner = new Wave.Planner(level.random::nextInt, column -> WaveAttack.surface(level, column),
                 (x, z) -> WaveAttack.loaded(level, x, z));
-        var factory = new Factory<>(() -> new SiegeData(planner), (tag, registries) -> load(tag, planner));
+        var factory = new Factory<>(() -> new SiegeData(planner),
+                (tag, registries) -> load(tag, planner, level.getGameTime()));
         return level.getDataStorage().computeIfAbsent(factory, "everdeep_siege");
     }
 
@@ -104,6 +105,10 @@ public final class SiegeData extends SavedData {
     }
 
     static SiegeData load(CompoundTag tag, Wave.Planner planner) {
+        return load(tag, planner, Long.MAX_VALUE);
+    }
+
+    static SiegeData load(CompoundTag tag, Wave.Planner planner, long worldTime) {
         int format = tag.getInt("format");
         if (format < 1 || format > FORMAT) {
             var data = new SiegeData(planner);
@@ -135,8 +140,10 @@ public final class SiegeData extends SavedData {
                     readRevivals(tag, "revivals"));
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
             if (tag.hasUUID("golem")) {
+                // A siege checkpoint can be newer than the overworld clock in level.dat.
                 data.siege.restoreGolem(new GolemCombat(tag.getUUID("golem"),
-                        tag.getLong("golemLastTick"), tag.getInt("golemElapsed")));
+                        Math.min(worldTime, tag.getLong("golemLastTick")), tag.getInt("golemElapsed"),
+                        readIds(tag, "golemWarned")));
             }
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
         } else {
@@ -639,6 +646,7 @@ public final class SiegeData extends SavedData {
                 tag.putUUID("golem", golem.boss());
                 tag.putLong("golemLastTick", golem.lastTick());
                 tag.putInt("golemElapsed", golem.elapsed());
+                tag.put("golemWarned", writeIds(golem.warned()));
             });
             writeRewards(tag, view.rewards());
             writeAssets(tag, view.assets());
