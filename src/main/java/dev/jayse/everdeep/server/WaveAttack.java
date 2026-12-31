@@ -195,7 +195,7 @@ final class WaveAttack {
         if (!data.readable()) return;
         boolean accepted = event.loadedFromDisk() && entity instanceof Mob
                 ? data.battleEntities.joinSavedEnemy(entity, id, entity.getUUID(), level.dimension().location().toString(),
-                        entity.getPersistentData().getLong(MissingEnemies.REVISION), data)
+                        entity.getPersistentData(), data)
                 : data.battleEntities.join(entity, id, data.siege());
         if (!accepted) event.setCanceled(true);
         else if (entity instanceof BreachGolem && id == data.siege().battleId() && data.siege().golem().isEmpty()) {

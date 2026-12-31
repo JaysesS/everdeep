@@ -23,9 +23,10 @@ final class MissingEnemies {
     }
 
     private record Snapshot(long battle, CompoundTag state, boolean removed) {
-        boolean matches(String dimension, long revision) {
+        boolean matches(String dimension, CompoundTag persistent) {
+            var saved = state.getCompound("NeoForgeData");
             return !removed && dimension.equals(state.getString("Dimension"))
-                    && revision == state.getCompound("NeoForgeData").getLong(REVISION);
+                    && saved.hasUUID(REVISION) && saved.get(REVISION).equals(persistent.get(REVISION));
         }
     }
 
@@ -34,9 +35,9 @@ final class MissingEnemies {
     private final Set<UUID> pending = new HashSet<>();
     private boolean recovering;
 
-    boolean accepts(long battle, UUID enemy, String dimension, long revision) {
+    boolean accepts(long battle, UUID enemy, String dimension, CompoundTag persistent) {
         var saved = snapshots.get(enemy);
-        return saved == null || saved.battle() != battle || saved.matches(dimension, revision);
+        return saved == null || saved.battle() != battle || saved.matches(dimension, persistent);
     }
 
     boolean removed(Siege siege, long battle, UUID enemy, RemovalReason reason, Supplier<CompoundTag> snapshot) {
@@ -54,8 +55,8 @@ final class MissingEnemies {
         if (prior != null && prior.battle() == battle && prior.removed()) return false;
         var state = snapshot.get().copy();
         if (prior != null && prior.battle() == battle && prior.state().equals(state)) return false;
-        // Siege and chunk saves share a revision until the living enemy changes.
-        persistent.putLong(REVISION, persistent.getLong(REVISION) + 1);
+        // A counter can repeat when only one of the two files rolls back.
+        persistent.putUUID(REVISION, UUID.randomUUID());
         state.put("NeoForgeData", persistent.copy());
         snapshots.put(enemy, new Snapshot(battle, state, false));
         pending.remove(enemy);
@@ -100,7 +101,7 @@ final class MissingEnemies {
         if (!siege.canRecoverEnemy(saved.battle(), enemy) || snapshots.get(enemy) != saved) return false;
         var replacement = state.copy();
         var data = replacement.getCompound("NeoForgeData");
-        data.putLong(REVISION, data.getLong(REVISION) + 1);
+        data.putUUID(REVISION, UUID.randomUUID());
         replacement.put("NeoForgeData", data);
         if (!world.restore(enemy, replacement.copy())) return false;
         if (snapshots.replace(enemy, saved, new Snapshot(saved.battle(), replacement, false))) pending.remove(enemy);

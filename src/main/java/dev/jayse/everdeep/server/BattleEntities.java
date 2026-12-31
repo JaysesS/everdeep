@@ -29,10 +29,10 @@ final class BattleEntities<T> {
         return true;
     }
 
-    boolean joinSavedEnemy(T entity, long battle, UUID enemy, String dimension, long revision, SiegeData data) {
+    boolean joinSavedEnemy(T entity, long battle, UUID enemy, String dimension, CompoundTag persistent, SiegeData data) {
         // A logout checkpoint may contain deaths newer than the chunk on disk.
         if (!data.awaitingEnemies() && (!data.siege().tracksEnemy(battle, enemy)
-                || !data.missing.accepts(battle, enemy, dimension, revision))) {
+                || !data.missing.accepts(battle, enemy, dimension, persistent))) {
             discard.accept(entity);
             return false;
         }
