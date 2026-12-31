@@ -52,12 +52,13 @@ public final class MiningWorlds {
     public static void terrainChanged(LevelChunk chunk, BlockPos pos) {
         if (!(chunk.getLevel() instanceof ServerLevel mine) || mine.dimension() != WORLD) return;
         var server = mine.getServer();
-        if (!server.isSameThread() || server.overworld() == null || server.getLevel(WORLD) != mine
-                || !mine.players().isEmpty()) return;
+        if (!server.isSameThread() || server.overworld() == null || server.getLevel(WORLD) != mine) return;
         // LevelChunk updates the heightmap before it returns the replaced state.
-        if (pos.getY() < chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ())) return;
+        int floor = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
+        if (pos.getY() < floor) return;
         var data = SiegeData.get(server);
-        if (data.readable()) data.siege().miningColumnChanged(pos.getX(), pos.getZ());
+        if (data.readable()) data.siege().miningColumnChanged(pos.getX(), pos.getZ(),
+                () -> new DrillSite(mine, data).surface(chunk, pos.atY(floor + 1)));
     }
 
     static long folderOnLoad(Siege siege) {

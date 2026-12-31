@@ -60,6 +60,14 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
         inspected++;
         if (loading) return DrillRelocation.Unavailable.LOADING;
         sampledColumns.add(new Cell(x, 0, z));
+        return currentSurface(x, z);
+    }
+
+    void terrainChanged(int x, int z) {
+        siege.miningColumnChanged(x, z, () -> currentSurface(x, z));
+    }
+
+    private DrillRelocation.Surface currentSurface(int x, int z) {
         if (!supported.test(x, z)) return DrillRelocation.Unavailable.BLOCKED;
         var top = new Cell(x, x < 0 ? 72 : 80, z);
         if (placed.contains(top)) top = new Cell(x, top.y() + 1, z);
@@ -94,7 +102,7 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
             for (var column : sampledColumns) {
                 int x = column.x();
                 int z = column.z();
-                if (lastTerrain.test(x, z) != supported.test(x, z)) siege.miningColumnChanged(x, z);
+                if (lastTerrain.test(x, z) != supported.test(x, z)) terrainChanged(x, z);
             }
             lastTerrain = supported;
         }

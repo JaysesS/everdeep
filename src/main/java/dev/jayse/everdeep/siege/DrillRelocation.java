@@ -5,11 +5,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public final class DrillRelocation {
     public interface Site {
@@ -39,8 +39,12 @@ public final class DrillRelocation {
 
     boolean planned() { return planned; }
 
-    void changed(int x, int z) {
-        if (search != null) search.changed(x, z);
+    void interrupted() {
+        search = null;
+    }
+
+    void changed(int x, int z, Supplier<Surface> current) {
+        if (search != null) search.changed(x, z, current);
     }
 
     boolean transfer(Map<Cell, AutoDrill> machines, MiningPortals.Platform platform) {
@@ -71,10 +75,10 @@ public final class DrillRelocation {
     private boolean plan(Map<Cell, AutoDrill> machines, MiningPortals.Platform platform, Set<Cell> retry) {
         var site = platform.drills();
         var bounds = site.bounds();
-        if (search == null || !search.bounds.equals(bounds) || !search.retry.equals(retry)) {
+        if (search == null || search.stale || !search.bounds.equals(bounds) || !search.retry.equals(retry)) {
             search = new Search(machines, platform.exit(), bounds, retry);
         }
-        if (!search.find(site) || !search.changed.isEmpty()) return false;
+        if (!search.find(site) || search.stale) return false;
         var relocated = new LinkedHashMap<Cell, AutoDrill>();
         machines.forEach((from, drill) -> relocated.put(search.places.get(from), drill.relocated()));
         for (var pos : search.installed) {
@@ -101,7 +105,7 @@ public final class DrillRelocation {
         private final Set<Cell> installed = new HashSet<>();
         private record Position(int x, int z) {}
         private final Map<Position, Surface> observed = new HashMap<>();
-        private final LinkedHashSet<Position> changed = new LinkedHashSet<>();
+        private boolean stale;
         private final Map<Cell, Cell> places = new LinkedHashMap<>();
         private final ArrayDeque<Cell> originals = new ArrayDeque<>();
         private final ArrayDeque<Cell> displaced = new ArrayDeque<>();
@@ -127,7 +131,6 @@ public final class DrillRelocation {
 
         private void restart() {
             observed.clear();
-            changed.clear();
             places.clear();
             originals.clear();
             displaced.clear();
@@ -140,21 +143,16 @@ public final class DrillRelocation {
             }
         }
 
-        void changed(int x, int z) {
-            var column = new Position(x, z);
-            if (observed.containsKey(column)) changed.add(column);
+        void changed(int x, int z, Supplier<Surface> current) {
+            if (stale) return;
+            var before = observed.get(new Position(x, z));
+            if (before != null && !before.equals(current.get())) stale = true;
         }
 
         boolean find(Site site) {
             // Reserve usable original columns before looking for replacements.
             for (int count = 0; count < COLUMNS_PER_TICK; count++) {
-                if (!changed.isEmpty()) {
-                    var column = changed.getFirst();
-                    var actual = site.surface(column.x, column.z);
-                    if (actual == Unavailable.LOADING) return false;
-                    if (!actual.equals(observed.get(column))) restart();
-                    else changed.remove(column);
-                } else if (!originals.isEmpty()) {
+                if (!originals.isEmpty()) {
                     var from = originals.getFirst();
                     var surface = inspect(site, from, from.x(), from.z());
                     if (surface == Unavailable.LOADING) return false;
@@ -188,11 +186,9 @@ public final class DrillRelocation {
 
         private boolean confirm(Site site, int remaining) {
             // Check each batch together, including positions chosen before a chunk finished loading.
-            if (pending == null) {
-                pending = places.values().stream().filter(pos -> !installed.contains(pos)).toList();
-                if (remaining < Math.min(pending.size(), COLUMNS_PER_TICK)) return false;
-            }
-            int batch = Math.min(pending.size(), remaining);
+            if (pending == null) pending = places.values().stream().filter(pos -> !installed.contains(pos)).toList();
+            int batch = Math.min(pending.size(), COLUMNS_PER_TICK);
+            if (remaining < batch) return false;
             boolean waiting = false;
             for (var target : pending.subList(0, batch)) {
                 var surface = site.surface(target.x(), target.z());

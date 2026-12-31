@@ -364,13 +364,18 @@ public final class Siege {
         return true;
     }
 
-    public void miningColumnChanged(int x, int z) {
-        expeditions.drills.changed(x, z);
+    public void miningColumnChanged(int x, int z, Supplier<DrillRelocation.Surface> current) {
+        expeditions.drills.changed(x, z, current);
     }
 
     public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
                              LongFunction<MiningPortals.Platform> prepare) {
-        if (paused || !expeditions.changing() || !present.isEmpty()) return false;
+        if (!expeditions.changing()) return false;
+        if (!present.isEmpty()) {
+            expeditions.drills.interrupted();
+            return false;
+        }
+        if (paused) return false;
         for (var player : online) {
             if (player.dimension() != Dimension.MINING) continue;
             if (!player.dead() || !player.removed()) return false;

@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -11,13 +12,33 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
     @Test
-    void changingAnUndergroundBlockCannotStarveAFullBatchOfUnchangedSurfaces() {
+    void returnFromAnOccupiedMineMustNotReuseTheTerrainFromBeforeTheInterruption() {
+        install(first, GearRarity.COMMON);
+        var usable = new HashSet<>(Set.of(45));
+        supported = (x, z) -> usable.contains(x) && z == -8;
+        win();
+        assertFalse(renew());
+        assertFalse(siege.renewMine(Set.of(team.getFirst().id()), List.of(), next -> fail()));
+        usable.add(25);
+        assertTrue(placed.isEmpty());
+        finishTransfer(12);
+        assertEquals(Set.of(new Cell(25, 80, -8)), placed);
+        assertEquals(1, writes);
+    }
+
+    private void startLargeTransfer() {
         bounds = new DrillRelocation.Bounds(-100, 1000, -100, 100);
         for (int i = 0; i < 257; i++) install(new Cell(2 * i, 30, -10), GearRarity.COMMON);
         win();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 256})
+    void repeatedNotificationsOfUnchangedSurfacesCannotStarveAFullBatch(int notices) {
+        startLargeTransfer();
         for (int i = 0; i < 10 && siege.expeditions().changing(); i++) {
             int before = inspected;
-            siege.miningColumnChanged(0, -10);
+            for (int n = 0; n < notices; n++) terrainChanged(2 * n, -10);
             renew();
             assertTrue(inspected - before <= 256);
         }
@@ -95,9 +116,7 @@ class AutoDrillLandingTest extends TestDrillSite {
 
     @Test
     void aLargePlanChecksAtMost256ColumnsPerTick() {
-        bounds = new DrillRelocation.Bounds(-100, 1000, -100, 100);
-        for (int i = 0; i < 257; i++) install(new Cell(2 * i, 30, -10), GearRarity.COMMON);
-        win();
+        startLargeTransfer();
         finishTransfer(6);
         assertEquals(257, placed.size());
         assertEquals(1, plans);

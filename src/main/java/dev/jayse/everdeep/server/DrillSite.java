@@ -11,6 +11,7 @@ import dev.jayse.everdeep.siege.DrillRelocation.Unavailable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -26,21 +27,25 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
         var column = new Cell(x, 0, z);
         if (!AutoDrillBlock.holdChunks(level, column, column)) return Unavailable.LOADING;
         var pos = SafeTravel.top(level, SiegeData.pos(column), Heightmap.Types.MOTION_BLOCKING);
-        if (!canPlace(pos)) return Unavailable.BLOCKED;
+        return surface(level, pos);
+    }
+
+    Surface surface(BlockGetter blocks, BlockPos pos) {
+        if (!canPlace(blocks, pos)) return Unavailable.BLOCKED;
         return new Place(SiegeData.cell(pos));
     }
 
-    private boolean supported(BlockPos pos) {
+    private boolean supported(BlockGetter blocks, BlockPos pos) {
         var below = pos.below();
         if (!level.isInWorldBounds(pos) || !level.isInWorldBounds(below)
                 || !level.getWorldBorder().isWithinBounds(pos)) return false;
-        var floor = level.getBlockState(below);
+        var floor = blocks.getBlockState(below);
         return floor.getFluidState().isEmpty() && floor.isFaceSturdy(level, below, Direction.UP);
     }
 
-    private boolean canPlace(BlockPos pos) {
-        if (!supported(pos)) return false;
-        var space = level.getBlockState(pos);
+    private boolean canPlace(BlockGetter blocks, BlockPos pos) {
+        if (!supported(blocks, pos)) return false;
+        var space = blocks.getBlockState(pos);
         return space.getFluidState().isEmpty() && !space.hasBlockEntity() && space.canBeReplaced();
     }
 
@@ -55,10 +60,10 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
         var pos = SiegeData.pos(target);
         var block = Everdeep.AUTO_DRILL.get();
         if (level.getBlockState(pos).is(block)) {
-            if (supported(pos)) return Installation.INSTALLED;
+            if (supported(level, pos)) return Installation.INSTALLED;
             return clearDrill(target) ? Installation.UNSUITABLE : Installation.WAITING;
         }
-        if (!canPlace(pos)) return Installation.UNSUITABLE;
+        if (!canPlace(level, pos)) return Installation.UNSUITABLE;
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         return level.getBlockState(pos).is(block) ? Installation.INSTALLED : Installation.WAITING;
     }
