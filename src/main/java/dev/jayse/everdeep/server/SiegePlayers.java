@@ -69,7 +69,7 @@ public final class SiegePlayers {
     }
 
     public static void modeChanged(ServerPlayer player) {
-        WaitingMode.changed(SiegeData.get(player.server), member(player),
+        SiegeData.get(player.server).waitingMode.changed(member(player),
                 player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
     }
 
@@ -98,7 +98,7 @@ public final class SiegePlayers {
             }
         }
         restoreCondition(player, data);
-        WaitingMode.login(player, data.siege());
+        data.waitingMode.login(player);
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player));
     }
@@ -116,7 +116,7 @@ public final class SiegePlayers {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
-        WaitingMode.apply(player, data.siege());
+        data.waitingMode.apply(player);
         data.siege().respawn(member(player), online(player.server));
         if (data.siege().view().isPresent()) data.setDirty();
     }
@@ -130,7 +130,7 @@ public final class SiegePlayers {
                 notice -> {
                     var data = SiegeData.get(player.server);
                     display.deliver(data, notice, () -> member(player),
-                            () -> WaitingMode.apply(player, data.siege()),
+                            () -> data.waitingMode.apply(player),
                             () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
                     if (data.awaitingEnemies() && !notice.paused()) return;
                     if (!notice.paused()) CoreRepairs.refresh(player, notice.view());

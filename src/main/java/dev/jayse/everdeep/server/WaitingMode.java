@@ -1,7 +1,9 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Participant;
-import dev.jayse.everdeep.siege.Siege;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,25 +13,42 @@ import net.minecraft.world.level.GameType;
 final class WaitingMode {
     private static final String ORIGINAL = "everdeep_before_waiting";
 
-    static void changed(SiegeData data, Participant member, CompoundTag persisted) {
-        // Entering and leaving enforced spectator mode already send the current status.
-        if (!data.readable() || data.siege().watchOnly(member.id()) || persisted.contains(ORIGINAL)) return;
+    private final SiegeData data;
+    private final Set<UUID> changing = new HashSet<>();
+
+    WaitingMode(SiegeData data) {
+        this.data = data;
+    }
+
+    void changed(Participant member, CompoundTag persisted) {
+        if (changing.contains(member.id()) || !data.readable() || data.siege().watchOnly(member.id())) return;
+        // A successful external change supersedes any cancelled attempt to restore the previous mode.
+        persisted.remove(ORIGINAL);
         data.preparationAccessChanged(member);
     }
 
-    static void login(ServerPlayer player, Siege siege) {
+    void login(ServerPlayer player) {
         if (player.server.getForcedGameType() == GameType.SPECTATOR) {
             player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).remove(ORIGINAL);
         }
-        apply(player, siege);
+        apply(player);
     }
 
-    static void apply(ServerPlayer player, Siege siege) {
+    void apply(ServerPlayer player) {
         var saved = player.getPersistentData();
         var persisted = saved.getCompound(Player.PERSISTED_NBT_TAG);
-        boolean waiting = siege.watchOnly(player.getUUID());
-        sync(persisted, player.gameMode.getGameModeForPlayer(), waiting, player::setGameMode);
+        apply(player.getUUID(), persisted, player.gameMode.getGameModeForPlayer(), player::setGameMode);
         if (persisted.contains(ORIGINAL)) saved.put(Player.PERSISTED_NBT_TAG, persisted);
+    }
+
+    void apply(UUID id, CompoundTag persisted, GameType current, Predicate<GameType> change) {
+        // setGameMode synchronously reports successful changes before returning.
+        if (!changing.add(id)) return;
+        try {
+            sync(persisted, current, data.siege().watchOnly(id), change);
+        } finally {
+            changing.remove(id);
+        }
     }
 
     static void sync(CompoundTag persisted, GameType current, boolean waiting, Predicate<GameType> change) {

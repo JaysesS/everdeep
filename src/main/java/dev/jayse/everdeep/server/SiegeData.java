@@ -57,6 +57,7 @@ public final class SiegeData extends SavedData {
         if (!entity.isRemoved()) entity.discard();
     });
     final SiegePause pause = new SiegePause();
+    final WaitingMode waitingMode = new WaitingMode(this);
     final CoreStorage storage = new CoreStorage();
     final CoreRepairs repairs = new CoreRepairs();
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();

@@ -23,7 +23,7 @@ final class DefeatReturn {
                 MiningWorlds.returned(player);
                 player.clearFire();
                 data.recordReturn(id, player.getPersistentData());
-                arrived(data, () -> WaitingMode.apply(player, siege), () -> SiegePlayers.member(player));
+                arrived(data, () -> data.waitingMode.apply(player), () -> SiegePlayers.member(player));
                 ObserverItems.deliver(player, data);
             }
         }

@@ -19,7 +19,7 @@ final class ObserverReturn {
             player.containerMenu.setCarried(ItemStack.EMPTY);
         }
         player.closeContainer();
-        WaitingMode.apply(player, data.siege());
+        data.waitingMode.apply(player);
     }
 
     static void pending(MinecraftServer server, SiegeData data) {
@@ -45,7 +45,7 @@ final class ObserverReturn {
         data.restoreObserver(id, player.getPersistentData(), player.getHealth(), player::setHealth);
         var pending = siege.view().orElseThrow().revivals().get(id);
         if (pending == null) {
-            WaitingMode.apply(player, siege);
+            data.waitingMode.apply(player);
             return true;
         }
         var world = player.server.overworld();
@@ -53,7 +53,7 @@ final class ObserverReturn {
                 origin -> SafeTravel.surface(player, world, world.getWorldBorder().clampToBounds(SiegeData.pos(origin))),
                 point -> SafeTravel.move(player, point))) return false;
         MiningWorlds.returned(player);
-        WaitingMode.apply(player, siege);
+        data.waitingMode.apply(player);
         SiegePlayers.applyHearts(player, player, before);
         resetCondition(player);
         data.recordRevival(id, pending, player.getPersistentData());
