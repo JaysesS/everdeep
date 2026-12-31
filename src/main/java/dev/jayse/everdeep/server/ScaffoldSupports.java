@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.ScaffoldingBlock;
 record ScaffoldSupports(WallBlocks blocks) {
     // Removing even the last block of a span schedules an update in the next span.
     // Find the connected scaffolding, independently of any one support's overhang.
-    Set<BlockPos> supportedAround(BlockPos removed) {
+    Set<BlockPos> connectedAround(BlockPos removed, Set<BlockPos> known) {
         var connected = new HashSet<BlockPos>();
         var pending = new ArrayDeque<BlockPos>();
         pending.add(removed);
@@ -21,18 +21,16 @@ record ScaffoldSupports(WallBlocks blocks) {
             var pos = pending.remove();
             for (var side : Direction.values()) {
                 var next = pos.relative(side);
-                if (connected.contains(next)) continue;
-                var state = blocks.support(next);
-                if (state != null && state.scaffold()) {
+                // Checking a neighboring torch's survival could load the chunk behind it.
+                if (!known.contains(next) && !connected.contains(next) && blocks.isScaffold(next)) {
                     connected.add(next);
                     pending.add(next);
                 }
             }
         }
-        return distances(connected).keySet();
+        return connected;
     }
 
-    // Only scaffolds with a real support before the breach can lose it because of the breach.
     Map<BlockPos, Integer> distances(Set<BlockPos> candidates) {
         var scaffolds = new HashSet<BlockPos>();
         var distance = new HashMap<BlockPos, Integer>();

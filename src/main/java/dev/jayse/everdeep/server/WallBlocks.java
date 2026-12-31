@@ -26,6 +26,7 @@ interface WallBlocks {
     }
 
     Breach.Block material(BlockPos pos);
+    boolean isScaffold(BlockPos pos);
     Support support(BlockPos pos);
     void fall(BlockPos pos);
     void setDistance(BlockPos pos, int distance);
@@ -36,6 +37,10 @@ interface WallBlocks {
             if (state.isAir() || state.getBlock() instanceof CoreBlock) return null;
             return Breach.Block.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
                     state.getDestroySpeed(level, pos));
+        }
+
+        public boolean isScaffold(BlockPos pos) {
+            return level.isLoaded(pos) && level.getBlockState(pos).getBlock() instanceof ScaffoldingBlock;
         }
 
         public Support support(BlockPos pos) {

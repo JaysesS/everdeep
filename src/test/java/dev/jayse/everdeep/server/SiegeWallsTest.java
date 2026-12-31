@@ -81,6 +81,7 @@ class SiegeWallsTest {
     private BlockPos placeSupport() {
         var bottom = SiegeData.pos(left);
         standing.put(bottom, () -> ordinary(true));
+        when(blocks.isScaffold(any())).thenAnswer(call -> distances.containsKey((BlockPos) call.getArgument(0)));
         when(blocks.support(any())).thenAnswer(call -> {
             var state = standing.get((BlockPos) call.getArgument(0));
             return state == null ? null : state.get();
@@ -261,23 +262,80 @@ class SiegeWallsTest {
     @ValueSource(ints = {5, 6})
     void aNewSupportInTheSameTickKeepsTheWholeTopOfTheWalkwayStable(int length) {
         var target = placeSupport();
-        int right = length + 2;
-        standing.put(target.east(right + 5), () -> ordinary(true));
+        int rightEnd = length + 2;
+        standing.put(target.east(rightEnd + 5), () -> ordinary(true));
         for (int i = 0; i <= length; i++) scaffold(target.above().east(i), i);
-        for (int i = 0; i <= 5; i++) scaffold(target.above().east(right + i), 5 - i);
+        for (int i = 0; i <= 5; i++) scaffold(target.above().east(rightEnd + i), 5 - i);
         var top = target.above(2).east(length);
         scaffold(top, length);
         scaffold(top.east(), 6);
         scaffold(top.east(2), 5);
-        standing.put(target.east(right), () -> ordinary(true));
+        standing.put(target.east(rightEnd), () -> ordinary(true));
         assertTrue(walls.removeWithoutDrops(left));
         assertFalse(standing.containsKey(top.below()));
         assertTrue(standing.containsKey(top));
-        assertTrue(distances.get(top.east()) + 1 < 7, "the next vanilla tick would break the left end");
         assertEquals(2, distances.get(top));
-        assertEquals(1, distances.get(top.east()));
+        assertEquals(1, distances.get(top.east()), "the next vanilla tick uses the eastern neighbor");
         assertEquals(0, distances.get(top.east(2)));
         assertEquals(0, distances.get(top.east(2).below()));
+    }
+
+    @Test
+    void aTrapdoorClosingDuringTheBreachRestoresSupportThroughAnUnstableScaffold() {
+        var target = placeSupport();
+        var top = target.above();
+        var lower = target.east();
+        scaffold(top, 0);
+        scaffold(lower.above(), 0);
+        scaffold(lower, 0);
+        // A powered top trapdoor has just opened below the lower scaffold.
+        // Losing the redstone block closes it before the scheduled scaffold tick.
+        doAnswer(call -> {
+            standing.remove(target);
+            standing.put(lower.below(), () -> ordinary(true));
+            return true;
+        }).when(level).destroyBlock(target, false);
+        assertTrue(walls.removeWithoutDrops(left));
+        assertEquals(1, distances.get(top));
+        assertEquals(0, distances.get(lower.above()));
+        assertEquals(0, distances.get(lower));
+    }
+
+    @Test
+    void aColumnOfFallingSandNeedsOnlyOneSurveyOfTheSameScaffolding() {
+        var target = placeSupport();
+        standing.put(target.east(), () -> ordinary(true));
+        for (int i = 1; i <= 8; i++) {
+            var sand = target.above(i);
+            standing.put(sand, () -> new WallBlocks.Support(FallingBlock.class, true,
+                    !standing.containsKey(sand.below()), null, 0, false));
+            scaffold(sand.east(), 0);
+        }
+        doAnswer(call -> {
+            standing.remove((BlockPos) call.getArgument(0));
+            return null;
+        }).when(blocks).fall(any());
+        assertTrue(walls.removeWithoutDrops(left));
+        assertEquals(9, standing.size());
+        assertEquals(0, distances.get(target.above(8).east()));
+        verify(blocks, times(1)).isScaffold(target.above(8).east());
+    }
+
+    @Test
+    void followingAScaffoldDoesNotQueryAWallTorchMountInAnUnloadedChunk() {
+        var target = placeSupport();
+        var row = target.above();
+        // The last loaded chunk ends at x=15. The torch there faces west.
+        int length = 14 - row.getX();
+        for (int i = 0; i <= length; i++) {
+            standing.put(target.east(i), () -> ordinary(true));
+            scaffold(row.east(i), 0);
+        }
+        var torch = row.east(length + 1);
+        standing.put(torch, () -> fail("checking the torch support would load x=16"));
+        assertTrue(walls.removeWithoutDrops(left));
+        assertEquals(1, distances.get(row));
+        assertTrue(standing.containsKey(torch));
     }
 
     @Test
@@ -293,7 +351,6 @@ class SiegeWallsTest {
         assertTrue(walls.removeWithoutDrops(left));
         for (int i = 0; i <= 6; i++) assertFalse(standing.containsKey(row.east(i)));
         assertTrue(standing.containsKey(row.east(7)));
-        assertTrue(distances.get(row.east(8)) + 1 < 7, "the next vanilla tick would break the new edge");
         for (int i = 7; i <= 13; i++) assertEquals(13 - i, distances.get(row.east(i)));
     }
 

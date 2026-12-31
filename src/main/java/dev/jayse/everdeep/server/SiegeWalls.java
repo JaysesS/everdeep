@@ -29,6 +29,7 @@ final class SiegeWalls implements Breach.World {
     private final Map<Cell, Integer> cracks = new HashMap<>();
     private int nextId = -1;
     private final ScaffoldSupports scaffolds;
+    private final Set<BlockPos> connected = new HashSet<>();
     private final Set<BlockPos> supportedBefore = new HashSet<>();
     private ArrayDeque<BlockPos> pending;
 
@@ -92,19 +93,22 @@ final class SiegeWalls implements Breach.World {
             var target = SiegeData.pos(part);
             checkNeighbors(target);
             if (!level.destroyBlock(target, false)) return false;
-            while (!pending.isEmpty() || !supportedBefore.isEmpty()) {
+            while (!pending.isEmpty() || !connected.isEmpty()) {
                 while (!pending.isEmpty()) settle(pending.remove());
-                if (!supportedBefore.isEmpty()) settleScaffolds();
+                if (!connected.isEmpty()) settleScaffolds();
             }
             return true;
         } finally {
             pending = null;
+            connected.clear();
             supportedBefore.clear();
         }
     }
 
     private void checkNeighbors(BlockPos pos) {
-        supportedBefore.addAll(scaffolds.supportedAround(pos));
+        var nearby = scaffolds.connectedAround(pos, connected);
+        connected.addAll(nearby);
+        supportedBefore.addAll(scaffolds.distances(nearby).keySet());
         checkAttachments(pos);
     }
 
@@ -134,7 +138,9 @@ final class SiegeWalls implements Breach.World {
     private void settleScaffolds() {
         var before = Set.copyOf(supportedBefore);
         supportedBefore.clear();
-        var remaining = scaffolds.distances(before);
+        // A trapdoor can close during removal and support a previously unstable scaffold.
+        var remaining = scaffolds.distances(connected);
+        connected.clear();
         remaining.forEach((pos, distance) -> {
             var state = blocks.support(pos);
             if (state != null && state.scaffold() && distance != state.distance()) {
