@@ -77,6 +77,8 @@ public final class Expeditions {
     }
 
     void forgetEntrance(UUID id) {
+        // A return can finish before the server observes the mine's occupants for this tick.
+        drills.interrupted();
         entrances.remove(id);
     }
 
@@ -115,7 +117,7 @@ public final class Expeditions {
         if (!landing.loaded()) return Result.LOADING;
         if (!travel.move(target)) return Result.BLOCKED;
         if (entering) entrances.put(id, gate);
-        else entrances.remove(id);
+        else forgetEntrance(id);
         return entering ? Result.ENTERED : Result.RETURNED;
     }
 }

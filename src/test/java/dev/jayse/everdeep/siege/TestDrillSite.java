@@ -32,10 +32,15 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
     }
 
     protected void win() {
+        win(() -> {});
+    }
+
+    void win(Runnable duringBattle) {
         long battle = siege.battleId();
         assertTrue(siege.advance(wave.preparationTicks(), team));
         var enemy = new UUID(49, 3);
         assertTrue(siege.deploy(group -> enemy));
+        duringBattle.run();
         assertTrue(siege.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(battle, team, part -> fail(), center -> fail()));

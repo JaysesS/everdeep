@@ -3,6 +3,7 @@ package dev.jayse.everdeep.siege;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -12,15 +13,21 @@ import static dev.jayse.everdeep.siege.Siege.Dimension.MINING;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
-    private enum Visit { IN_WORLD, CONNECTED, RETURNED }
+    private enum Visit { IN_WORLD, CONNECTED, RETURNED, OBSERVER, PRIOR_DEFEAT }
 
     @ParameterizedTest
     @EnumSource(Visit.class)
     void returnFromAnOccupiedMineMustNotReuseTheTerrainFromBeforeTheInterruption(Visit visit) {
+        var guest = new UUID(49, 20);
+        if (visit == Visit.PRIOR_DEFEAT) {
+            siege = new Siege(TestWaves.ZOMBIES, siege.view().orElseThrow(), 2, new Siege.History(1, 0), Set.of(guest));
+        }
         install(first, GearRarity.COMMON);
         var usable = new HashSet<>(Set.of(45));
         supported = (x, z) -> usable.contains(x) && z == -8;
-        win();
+        win(() -> {
+            if (visit == Visit.OBSERVER) assertTrue(siege.defenderDied(team.getFirst()));
+        });
         assertFalse(renew());
         var connection = new Expeditions.Connection() {
             public Siege.Dimension dimension() { return MINING; }
@@ -35,6 +42,10 @@ class AutoDrillLandingTest extends TestDrillSite {
             case CONNECTED -> assertFalse(siege.renewMine(Set.of(), List.of(connection), next -> fail()));
             case RETURNED -> assertTrue(siege.leaveMine(id, core, p -> new ReturnPoint.Landing(true, 0, true, false),
                     gate -> fail(), p -> true));
+            case OBSERVER -> assertTrue(siege.revive(id, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                    gate -> fail(), p -> true));
+            case PRIOR_DEFEAT -> assertTrue(siege.returnAfterDefeat(guest, null, core,
+                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
         }
         assertTrue(placed.isEmpty());
         finishTransfer(12);
@@ -308,16 +319,43 @@ class AutoDrillLandingTest extends TestDrillSite {
         assertEquals(GearRarity.RARE, siege.drillAt(new Cell(25, 80, -8)).orElseThrow().rarity());
     }
 
-    @Test
-    void equalColumnsAtDifferentDepthsDoNotMergeFuelOrDevices() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void equalColumnsAtDifferentDepthsDoNotMergeFuelOrDevices(boolean refused) {
         var lower = new Cell(first.x(), 0, first.z());
         install(first, GearRarity.COMMON);
         assertTrue(siege.installDrill(MINING, lower, GearRarity.LEGENDARY, () -> true));
+        if (refused) assertTrue(siege.dismantleDrill(first, () -> false).isEmpty());
         win();
         assertTrue(renew());
         assertEquals(Set.of(new Cell(25, 80, -8), new Cell(19, 80, -8)), placed);
+        assertEquals(GearRarity.COMMON, siege.drillAt(new Cell(25, 80, -8)).orElseThrow().rarity());
+        assertEquals(GearRarity.LEGENDARY, siege.drillAt(new Cell(19, 80, -8)).orElseThrow().rarity());
         assertEquals(2L * AutoDrill.BLOCKS_PER_COAL, siege.drillAt(new Cell(25, 80, -8)).orElseThrow().fuel());
         assertEquals(0, siege.drillAt(new Cell(19, 80, -8)).orElseThrow().fuel());
+    }
+
+    @Test
+    void removalCallbacksCannotChangeTheReservationUntilDismantlingSucceeds() {
+        install(first, GearRarity.COMMON);
+        install(second, GearRarity.RARE);
+        var before = siege.drillAt(first);
+        assertThrows(IllegalStateException.class, () -> siege.dismantleDrill(first, () -> {
+            assertFalse(siege.removeDrill(first));
+            assertTrue(siege.dismantleDrill(first, () -> fail()).isEmpty());
+            assertEquals(0, siege.fuelDrill(first, 1));
+            assertFalse(siege.runDrill(first, null, team));
+            throw new IllegalStateException("interrupted");
+        }));
+        assertEquals(List.of(first, second), siege.installedDrills());
+        assertEquals(before, siege.drillAt(first));
+        var packed = siege.dismantleDrill(first, () -> {
+            assertFalse(siege.removeDrill(first));
+            return true;
+        }).orElseThrow();
+        assertEquals(before.orElseThrow().fuel(), packed.fuel());
+        assertEquals(List.of(second), siege.installedDrills());
+        assertFalse(siege.removeDrill(first));
     }
 
     @Test

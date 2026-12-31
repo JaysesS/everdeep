@@ -235,6 +235,7 @@ public final class Siege {
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
+    private final Set<Cell> dismantling = new HashSet<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
@@ -360,8 +361,6 @@ public final class Siege {
                 () -> travelStillValid(id, generation, phase));
         if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
                 || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
-        // A return can finish before the server observes the mine's occupants for this tick.
-        generation.drills.interrupted();
         generation.forgetEntrance(id);
         return true;
     }
@@ -373,17 +372,19 @@ public final class Siege {
     public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
                              LongFunction<MiningPortals.Platform> prepare) {
         if (!expeditions.changing()) return false;
-        if (!present.isEmpty() || online.stream().anyMatch(player -> player.dimension() == Dimension.MINING)) {
+        if (!present.isEmpty()) {
             expeditions.drills.interrupted();
+            return false;
         }
-        if (paused || !present.isEmpty()) return false;
         for (var player : online) {
             if (player.dimension() != Dimension.MINING) continue;
-            if (!player.dead() || !player.removed()) return false;
+            expeditions.drills.interrupted();
+            if (paused || !player.dead() || !player.removed()) return false;
             // The connection still ticks until the player requests vanilla respawn.
             player.bind(Dimension.OVERWORLD);
             if (player.dimension() != Dimension.OVERWORLD) return false;
         }
+        if (paused) return false;
         long next = expeditions.next();
         var platform = prepare.apply(next);
         if (platform == null || !MiningPortals.repair(platform.exit(), platform.site())) return false;
@@ -734,27 +735,31 @@ public final class Siege {
     }
 
     public boolean removeDrill(Cell pos) {
-        return !expeditions.changing() && machines.remove(pos) != null;
+        return !expeditions.changing() && !dismantling.contains(pos) && machines.remove(pos) != null;
     }
 
     public Optional<AutoDrill.Dismantled> dismantleDrill(Cell pos, BooleanSupplier remove) {
         var machine = machines.get(pos);
-        if (machine == null || machine.running() || paused || !canStayInMine(expeditions.generation())) {
+        if (machine == null || machine.running() || paused || !canStayInMine(expeditions.generation())
+                || !dismantling.add(pos)) {
             return Optional.empty();
         }
-        machines.remove(pos);
-        if (remove.getAsBoolean()) return Optional.of(machine.pack());
-        machines.putIfAbsent(pos, machine);
-        return Optional.empty();
+        try {
+            // Keep the original reservation order until the world confirms removal.
+            if (!remove.getAsBoolean() || !machines.remove(pos, machine)) return Optional.empty();
+            return Optional.of(machine.pack());
+        } finally {
+            dismantling.remove(pos);
+        }
     }
 
     public int fuelDrill(Cell pos, int coal) {
         var machine = machines.get(pos);
-        return machine == null || paused || expeditions.changing() ? 0 : machine.fuel(coal);
+        return machine == null || paused || expeditions.changing() || dismantling.contains(pos) ? 0 : machine.fuel(coal);
     }
 
     public boolean runDrill(Cell pos, AutoDrill.Ground ground, List<Participant> online) {
-        if (current == null || paused || current.defeatPending() || expeditions.changing()) return false;
+        if (current == null || paused || current.defeatPending() || expeditions.changing() || dismantling.contains(pos)) return false;
         var machine = machines.get(pos);
         return machine != null && machine.advance(pos, ground, (item, count) -> deliver(item, count, online));
     }
