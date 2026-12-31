@@ -129,10 +129,19 @@ public final class AutoDrillBlock extends Block {
     }
 
     private record Ground(ServerLevel mine, BlockPos machine) implements AutoDrill.Ground {
+        @Override public boolean loaded(Cell first, Cell last) {
+            for (int x = first.x() >> 4; x <= last.x() >> 4; x++) {
+                for (int z = first.z() >> 4; z <= last.z() >> 4; z++) {
+                    if (mine.getChunkSource().getChunkNow(x, z) == null) return false;
+                }
+            }
+            return true;
+        }
+
         @Override public AutoDrill.Target target(Cell part) {
             var pos = SiegeData.pos(part);
             if (!mine.isInWorldBounds(pos) || !mine.getWorldBorder().isWithinBounds(pos)) return AutoDrill.Surface.BARRIER;
-            if (!loaded(mine, pos) || !(mine.getBlockState(machine).getBlock() instanceof AutoDrillBlock)) {
+            if (!AutoDrillBlock.loaded(mine, pos) || !(mine.getBlockState(machine).getBlock() instanceof AutoDrillBlock)) {
                 return AutoDrill.Surface.UNLOADED;
             }
             var state = mine.getBlockState(pos);

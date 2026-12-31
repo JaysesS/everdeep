@@ -120,6 +120,72 @@ class AutoDrillMixedTest implements AutoDrill.Ground {
     }
 
     @Test
+    void unloadingTheNeighbourMidLayerDoesNotCountAsDrillingTime() {
+        var initial = start(GearRarity.COMMON);
+        int ticks = initial.seconds() * 20;
+        run(1);
+        var started = siege.drillAt(machine).orElseThrow();
+        assertEquals(1, started.progress());
+        for (int z = -1; z <= 1; z++) terrain.put(machine.offset(1, -1, z), UNLOADED);
+        run(ticks - 1);
+        assertEquals(started, siege.drillAt(machine).orElseThrow());
+        terrain.clear();
+        run(1);
+        var resumed = siege.drillAt(machine).orElseThrow();
+        assertEquals(2, resumed.progress());
+        assertEquals(initial.fuel(), resumed.fuel());
+        assertTrue(removed.isEmpty());
+        run(ticks - 3);
+        assertTrue(removed.isEmpty());
+        run(1);
+        assertEquals(9, removed.size());
+        assertEquals(initial.fuel() - 9, siege.drillAt(machine).orElseThrow().fuel());
+    }
+
+    @Test
+    void drainingLavaAfterTheInitialMeasurementDoesNotReopenItsColumn() {
+        terrain.put(lava, BARRIER);
+        var initial = start(GearRarity.COMMON);
+        run(1);
+        terrain.put(lava, AIR);
+        run(initial.seconds() * 40 - 1);
+        assertEquals(16, removed.size());
+        assertFalse(removed.contains(lava.offset(0, -1, 0)));
+        assertEquals(initial.fuel() - 16, siege.drillAt(machine).orElseThrow().fuel());
+    }
+
+    @Test
+    void aFullGlassLayerTakesExactlyOneFifthOfTheStoneTime() {
+        var initial = start(GearRarity.COMMON);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) terrain.put(machine.offset(x, -1, z), glass);
+        }
+        run(initial.seconds() * 20 / 5 - 1);
+        assertTrue(removed.isEmpty());
+        run(1);
+        assertEquals(9, removed.size());
+        assertTrue(siege.view().orElseThrow().assets().stock().isEmpty());
+        assertEquals(initial.fuel() - 9, siege.drillAt(machine).orElseThrow().fuel());
+    }
+
+    @Test
+    void aRareDrillRoundsFractionalHardnessUpOnlyForAFractionalTick() {
+        start(GearRarity.RARE);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                terrain.put(machine.offset(x, -1, z), new AutoDrill.Rock(1.1f, IRON));
+                terrain.put(machine.offset(x, -2, z), new AutoDrill.Rock(1.1001f, IRON));
+            }
+        }
+        run(660);
+        assertEquals(49, removed.size());
+        run(660);
+        assertEquals(49, removed.size());
+        run(1);
+        assertEquals(98, removed.size());
+    }
+
+    @Test
     void aHeavierBlockAppearingDuringDrillingMustWaitForItsOwnDuration() {
         var initial = start(GearRarity.COMMON);
         int ticks = initial.seconds() * 20;

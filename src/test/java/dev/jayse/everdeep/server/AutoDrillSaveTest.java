@@ -31,6 +31,11 @@ class AutoDrillSaveTest implements AutoDrill.Ground {
     private final Cell machine = new Cell(-17, 0, 38);
     private final Set<Cell> removed = new HashSet<>();
     private Cell barrier;
+    private boolean neighbourLoaded = true;
+
+    @Override public boolean loaded(Cell first, Cell last) {
+        return neighbourLoaded || last.x() < -16;
+    }
 
     public AutoDrill.Target target(Cell part) {
         assertFalse(removed.contains(part), "repeated cell " + part);
@@ -70,6 +75,12 @@ class AutoDrillSaveTest implements AutoDrill.Ground {
         assertEquals(resumed.drillAt(machine), saved.drillAt(machine));
         assertEquals(BigInteger.valueOf(first), saved.view().orElseThrow().assets().stock().get(STOCK));
         assertEquals(area, saved.fuelDrill(machine, area));
+        neighbourLoaded = false;
+        var partial = saved.drillAt(machine).orElseThrow();
+        assertFalse(saved.runDrill(machine, this, List.of()));
+        assertEquals(partial, saved.drillAt(machine).orElseThrow());
+        assertEquals(first, removed.size());
+        neighbourLoaded = true;
         saved.runDrill(machine, this, List.of());
         assertEquals(area, removed.size());
         var complete = saved.drillAt(machine).orElseThrow();

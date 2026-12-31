@@ -1,5 +1,7 @@
 package dev.jayse.everdeep.siege;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -12,6 +14,7 @@ import java.util.function.Predicate;
 public final class AutoDrill {
     // First model: a stack covers 15 minutes on stone even at legendary speed.
     public static final int BLOCKS_PER_COAL = 64;
+    private static final BigDecimal STONE_HARDNESS = BigDecimal.valueOf(1.5);
 
     public record State(GearRarity rarity, long fuel, int depth, int progress, int next, int duration,
                         Set<Integer> stopped) {
@@ -48,6 +51,15 @@ public final class AutoDrill {
     public record Rock(float hardness, HandDrill.Level required) implements Target {}
 
     public interface Ground {
+        default boolean loaded(Cell first, Cell last) {
+            for (int x = first.x(); x <= last.x(); x++) {
+                for (int z = first.z(); z <= last.z(); z++) {
+                    if (target(new Cell(x, first.y(), z)) == Surface.UNLOADED) return false;
+                }
+            }
+            return true;
+        }
+
         Target target(Cell part);
         Optional<Map<String, Integer>> mine(Cell part, HandDrill.Level tool);
     }
@@ -96,21 +108,27 @@ public final class AutoDrill {
         if (fuel <= 0 || running || stopped.size() == side * side) return false;
         running = true;
         try {
-            if (duration == 0) duration = measure(machine, ground);
-            if (duration == 0) return false;
-            boolean waiting = progress < duration;
-            if (waiting) progress++;
-            if (progress < duration) return true;
-            int required = measure(machine, ground);
-            if (required == 0) return waiting;
-            if (required > duration) {
-                duration = required;
-                return true;
-            }
-            return mineLayer(machine, ground, deliver) || waiting;
+            if (!ground.loaded(cell(machine, 0), cell(machine, side * side - 1))) return false;
+            int blocked = stopped.size();
+            return advanceLayer(machine, ground, deliver) || stopped.size() != blocked;
         } finally {
             running = false;
         }
+    }
+
+    private boolean advanceLayer(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
+        if (duration == 0) duration = measure(machine, ground);
+        if (duration == 0) return false;
+        boolean waiting = progress < duration;
+        if (waiting) progress++;
+        if (progress < duration) return true;
+        int required = measure(machine, ground);
+        if (required == 0) return waiting;
+        if (required > duration) {
+            duration = required;
+            return true;
+        }
+        return mineLayer(machine, ground, deliver) || waiting;
     }
 
     private Cell cell(Cell machine, int column) {
@@ -126,19 +144,24 @@ public final class AutoDrill {
         return target;
     }
 
-    private int ticks(Rock rock) {
-        return Math.max(1, (int) Math.ceil(stoneTicks * (double) rock.hardness / 1.5));
+    private int ticks(float hardness) {
+        if (hardness == 1.5f) return stoneTicks;
+        // Widening 0.3f to double would charge an extra tick for glass.
+        var time = new BigDecimal(Float.toString(hardness)).multiply(BigDecimal.valueOf(stoneTicks))
+                .divide(STONE_HARDNESS, 0, RoundingMode.CEILING);
+        return Math.max(1, time.min(BigDecimal.valueOf(Integer.MAX_VALUE)).intValue());
     }
 
     private int measure(Cell machine, Ground ground) {
-        int ticks = 1;
+        float hardest = 0;
         for (int i = next; i < side * side; i++) {
             if (stopped.contains(i)) continue;
             var target = target(cell(machine, i), ground);
             if (target == Surface.UNLOADED) return 0;
-            if (target instanceof Rock rock) ticks = Math.max(ticks, ticks(rock));
+            if (target == Surface.BARRIER) stopped.add(i);
+            if (target instanceof Rock rock) hardest = Math.max(hardest, rock.hardness);
         }
-        return ticks;
+        return ticks(hardest);
     }
 
     private boolean mineLayer(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
@@ -151,7 +174,7 @@ public final class AutoDrill {
             if (target == Surface.UNLOADED) break;
             if (target == Surface.BARRIER) stopped.add(next);
             if (!(target instanceof Rock rock)) continue;
-            if (fuel == 0 || ticks(rock) > progress) break;
+            if (fuel == 0 || ticks(rock.hardness) > progress) break;
             var drops = ground.mine(cell, level);
             if (drops.isEmpty()) break;
             drops.get().forEach((id, count) -> items.merge(id, count, Integer::sum));
