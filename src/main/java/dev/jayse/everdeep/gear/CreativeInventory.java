@@ -14,12 +14,21 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class CreativeInventory {
     public interface Connection {
         boolean everdeep$canDrop();
         CreativeTransfer everdeep$transfers();
+    }
+
+    // The normal cursor update is ignored if the client has already reopened creative.
+    public static void closed(PlayerContainerEvent.Close event) {
+        if (event.getEntity() instanceof ServerPlayer player && player.isCreative() && !player.hasDisconnected()
+                && event.getContainer() == player.inventoryMenu) {
+            PacketDistributor.sendToPlayer(player, CreativePickup.cursor(player.inventoryMenu.getCarried().copy()));
+        }
     }
 
     public static void apply(ServerPlayer player, CreativeMove<ItemStack> request) {
@@ -76,10 +85,6 @@ public final class CreativeInventory {
             if (referencesBlock(stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY))) return false;
             if (!stack.isItemEnabled(features) || !stack.isEmpty() && stack.getCount() > stack.getMaxStackSize()) return false;
         }
-        if (move.action() != Action.DROP) return true;
-        if (move.changes().size() != 1 || !((Connection) player.connection).everdeep$canDrop()) return false;
-        var change = move.changes().getFirst();
-        return change.after().getCount() < change.before().getCount()
-                && (change.after().isEmpty() || ItemStack.isSameItemSameComponents(change.before(), change.after()));
+        return move.action() != Action.DROP || ((Connection) player.connection).everdeep$canDrop();
     }
 }

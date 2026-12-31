@@ -30,7 +30,7 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         if (stack.equals("chest with bag")) return List.of(BAG);
         return stack.contains("feather") ? List.of("feather", "coal") : List.of("stone");
     }
-    @Override public int count(String stack) { return 1; }
+    @Override public int count(String stack) { return stack.isEmpty() ? 0 : 1; }
     @Override public Artifacts.Kind artifact(String stack) {
         return stack.equals("feather") ? Artifacts.Kind.FEATHER : null;
     }
@@ -210,6 +210,30 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
     }
 
     @Test
+    void closingThenImmediatelyReopeningCreativeClearsAPreviousCursorReply() {
+        server.set(0, BAG);
+        var client = new ArrayList<>(server);
+        var lastSlots = new ArrayList<>(server);
+        var moved = new ArrayList<>(client);
+        Collections.swap(moved, 0, CURSOR);
+        var request = action(moved);
+        assertTrue(apply(request));
+        var replies = new ArrayList<CreativePickup<String>>();
+        request.reply(this, i -> i, replies::add);
+        // Vanilla returns the cursor and synchronizes the personal slot. A reopened
+        // creative screen ignores its separate cursor-clear packet.
+        Collections.swap(server, 0, CURSOR);
+        replies.add(new CreativePickup<>(0, server.get(0)));
+        replies.add(CreativePickup.cursor(server.get(CURSOR)));
+        for (var reply : replies) {
+            reply.apply(client::set, lastSlots, item -> item, item -> client.set(CURSOR, item));
+        }
+        assertEquals("", client.get(CURSOR));
+        assertEquals(BAG, client.get(0));
+        assertEquals(server, client);
+    }
+
+    @Test
     void shiftDeleteWithAStaleBagLeavesAllPersonalItemsAndTheCursorUntouched() {
         server.set(0, "stone");
         server.set(9, "bag with feather");
@@ -236,6 +260,27 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
         assertEquals(STALE, transfer(action(new ArrayList<>(server), DROP), false));
         assertTrue(drops.isEmpty());
         assertEquals(BAG, server.get(0));
+    }
+
+    @Test
+    void aDropWithAnUnchangedBagOrAReplacementCannotReleaseAnotherCopy() {
+        server.set(0, BAG);
+        for (String after : List.of(BAG, "stone")) {
+            var change = new CreativeTransfer.Change<>(0, BAG, after);
+            assertEquals(STALE, transfer(new CreativeMove<>(++sequence, DROP, List.of(change)), false));
+            assertEquals(BAG, server.get(0));
+            assertTrue(drops.isEmpty());
+        }
+    }
+
+    @Test
+    void anOrdinaryEmptyFurnaceIsReplaceableByPickBlockOnAFullHotbar() {
+        Collections.fill(server.subList(0, 36), "stone");
+        server.set(0, "empty furnace");
+        var client = new ArrayList<>(server);
+        client.set(0, "planks");
+        assertTrue(apply(action(client, PICK)));
+        assertEquals(client, server);
     }
 
     @Test

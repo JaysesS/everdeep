@@ -5,7 +5,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.BiPredicate;
 import java.util.function.ToIntFunction;
 
 public final class Artifacts {
@@ -26,15 +25,17 @@ public final class Artifacts {
         T item(int slot);
         boolean isBag(T stack);
         default boolean otherStorage(T stack) { return false; }
+        default boolean canPack(T item) { return !isBag(item) && !otherStorage(item); }
         Iterable<T> contents(T stack);
         int count(T stack);
+        default boolean sameItem(T left, T right) { return left.equals(right); }
         Kind artifact(T stack);
         GearRarity rarity(T stack);
     }
 
     public enum Return { MOVED, NO_SPACE, CONFLICT }
 
-    public record Space<T>(List<T> held, int empty, ToIntFunction<T> capacity, BiPredicate<T, T> same) {
+    public record Space<T>(List<T> held, int empty, ToIntFunction<T> capacity) {
         boolean fits(Inventory<T> inventory, List<T> inputs) {
             int free = empty;
             var stacks = new ArrayList<>(held);
@@ -46,7 +47,7 @@ public final class Artifacts {
             for (var item : inputs) {
                 int need = inventory.count(item);
                 for (int i = 0; i < stacks.size() && need > 0; i++) {
-                    if (room[i] <= 0 || !same.test(item, stacks.get(i))) continue;
+                    if (room[i] <= 0 || !inventory.sameItem(item, stacks.get(i))) continue;
                     int merged = Math.min(need, room[i]);
                     need -= merged;
                     room[i] -= merged;
@@ -90,6 +91,10 @@ public final class Artifacts {
 
     // Creative pick-block can copy container contents without asking the item if it fits.
     private static <T> boolean hiddenCargo(Inventory<T> player, T stack) {
+        if (player.isBag(stack)) {
+            for (var item : player.contents(stack)) if (!player.canPack(item)) return true;
+            return false;
+        }
         if (!player.otherStorage(stack)) return false;
         for (var item : player.contents(stack)) {
             if (player.isBag(item) || player.artifact(item) != null || hiddenCargo(player, item)) return true;
@@ -100,10 +105,7 @@ public final class Artifacts {
     private <T> boolean include(Inventory<T> player, T stack) {
         if (!player.isBag(stack)) return add(player, stack);
         boolean valid = player.count(stack) == 1;
-        for (var item : player.contents(stack)) {
-            if (player.isBag(item) || player.otherStorage(item)) return false;
-            valid &= add(player, item);
-        }
+        for (var item : player.contents(stack)) valid &= add(player, item);
         return valid;
     }
 

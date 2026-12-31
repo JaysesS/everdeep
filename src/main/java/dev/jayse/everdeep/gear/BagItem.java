@@ -40,16 +40,16 @@ public final class BagItem extends Item implements GearItem {
     }
 
     static Bag.Cargo cargo(ItemStack stack) {
-        boolean storage = stack.getItem() instanceof BagItem
-                || stack.has(DataComponents.BUNDLE_CONTENTS)
-                || contents(stack).getSlots() > 0 || stack.getCapability(Capabilities.ItemHandler.ITEM) != null;
-        return cargo(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.canFitInsideContainerItems(), storage,
+        boolean storage = stack.getItem() instanceof BagItem || stack.has(DataComponents.BUNDLE_CONTENTS)
+                || stack.getCapability(Capabilities.ItemHandler.ITEM) != null;
+        return cargo(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.canFitInsideContainerItems(),
+                contents(stack).getSlots(), storage,
                 tag -> stack.is(TagKey.create(Registries.ITEM, ResourceLocation.parse(tag))));
     }
 
-    static Bag.Cargo cargo(String id, boolean fits, boolean storage, Predicate<String> tagged) {
+    static Bag.Cargo cargo(String id, boolean fits, int occupiedSlots, boolean storage, Predicate<String> tagged) {
         // Artifacts opt out of vanilla portable storage. Both Everdeep bags still accept them.
-        return Bag.Cargo.of(id, storage || !fits && !tagged.test("everdeep:artifacts"), tagged);
+        return Bag.Cargo.of(id, occupiedSlots > 0 || storage || !fits && !tagged.test("everdeep:artifacts"), tagged);
     }
 
     @Override

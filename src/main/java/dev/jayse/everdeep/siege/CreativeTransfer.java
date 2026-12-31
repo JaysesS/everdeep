@@ -21,7 +21,13 @@ public final class CreativeTransfer {
         if (number <= last) return Result.REPEATED;
         last = number;
         if (locked) return Result.LOCKED;
-        if (action == Action.DROP && changes.size() != 1) return Result.STALE;
+        if (action == Action.DROP) {
+            if (changes.size() != 1) return Result.STALE;
+            var change = changes.getFirst();
+            int remaining = inventory.count(change.after());
+            if (remaining >= inventory.count(change.before())
+                    || remaining > 0 && !inventory.sameItem(change.before(), change.after())) return Result.STALE;
+        }
         var updates = new HashMap<Integer, T>();
         for (var change : changes) {
             int index = change.slot();

@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.siege.Artifacts;
+import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.core.component.DataComponents;
@@ -18,9 +19,21 @@ public record CarriedArtifacts(Inventory inventory) implements Artifacts.Invento
     }
 
     @Override public boolean isBag(ItemStack stack) { return stack.getItem() instanceof BagItem; }
-    @Override public boolean otherStorage(ItemStack stack) { return !isBag(stack) && stack.has(DataComponents.CONTAINER); }
-    @Override public Iterable<ItemStack> contents(ItemStack stack) { return BagItem.contents(stack).nonEmptyItems(); }
+    @Override public boolean canPack(ItemStack item) { return BagItem.cargo(item) != Bag.Cargo.STORAGE; }
+    @Override public boolean otherStorage(ItemStack stack) {
+        return !isBag(stack) && (BagItem.contents(stack).getSlots() > 0 || stack.has(DataComponents.BUNDLE_CONTENTS));
+    }
+
+    @Override public Iterable<ItemStack> contents(ItemStack stack) {
+        var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        var contents = BagItem.contents(stack);
+        if (bundle == null) return contents.nonEmptyItems();
+        return java.util.stream.Stream.concat(contents.nonEmptyStream(), bundle.itemCopyStream()).toList();
+    }
     @Override public int count(ItemStack stack) { return stack.getCount(); }
+    @Override public boolean sameItem(ItemStack left, ItemStack right) {
+        return ItemStack.isSameItemSameComponents(left, right);
+    }
     @Override public Artifacts.Kind artifact(ItemStack stack) {
         return stack.getItem() instanceof ArtifactItem item ? item.kind() : null;
     }

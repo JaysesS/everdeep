@@ -1,6 +1,8 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.siege.Artifacts;
+import dev.jayse.everdeep.siege.Bag;
+import dev.jayse.everdeep.siege.CreativeTransfer;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.ArrayList;
@@ -25,10 +27,20 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
     private final Item feather = new Item(Artifacts.Kind.FEATHER, GearRarity.LEGENDARY, null);
     private final Item spare = new Item(Artifacts.Kind.FEATHER, GearRarity.COMMON, null);
     private final Item ore = new Item(null, null, null);
+    private final Item chest = new Item(null, null, null);
+    private final Item bundle = new Item(null, null, null);
+
+    @Override public boolean canPack(Item stack) {
+        return BagItem.cargo(stack == chest ? "minecraft:chest" : "test:item", !isBag(stack), 0,
+                stack == bundle, tag -> false) != Bag.Cargo.STORAGE;
+    }
 
     @Override public int slots() { return 42; }
     @Override public Item item(int slot) { return inventory.getOrDefault(slot, ore); }
     @Override public int count(Item stack) { return stack.count; }
+    @Override public boolean sameItem(Item left, Item right) {
+        return left.kind == right.kind && left.rarity == right.rarity && java.util.Objects.equals(left.bag, right.bag);
+    }
     @Override public boolean isBag(Item stack) { return stack.bag != null; }
     @Override public List<Item> contents(Item stack) { return stack.bag; }
     @Override public Artifacts.Kind artifact(Item stack) { return stack.kind; }
@@ -95,7 +107,7 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
     void selectingATradeOrSmeltingRecipeChecksAllReturnsBeforeClearingAnyInput() {
         var bag = new Item(null, null, List.of(ore, spare));
         var inputs = new ArrayList<>(List.of(ore, bag));
-        var space = new Artifacts.Space<Item>(List.of(), 2, item -> 1, Item::equals);
+        var space = new Artifacts.Space<Item>(List.of(), 2, item -> 1);
         inventory.put(40, feather);
         assertEquals(CONFLICT, Siege.returnInputs(this, inputs, space, inputs::clear));
         assertEquals(List.of(ore, bag), inputs);
@@ -127,8 +139,8 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
     void tradeWithTwoNonStackablePaymentsCannotClearJustTheFirst() {
         var bag = new Item(null, null, List.of(ore, spare));
         var payment = new ArrayList<>(List.of(ore, bag));
-        var one = new Artifacts.Space<Item>(List.of(), 1, item -> 1, Item::equals);
-        var two = new Artifacts.Space<Item>(List.of(), 2, item -> 1, Item::equals);
+        var one = new Artifacts.Space<Item>(List.of(), 1, item -> 1);
+        var two = new Artifacts.Space<Item>(List.of(), 2, item -> 1);
         assertEquals(NO_SPACE, Siege.returnInputs(this, payment, one, payment::clear));
         assertEquals(List.of(ore, bag), payment);
         assertEquals(MOVED, Siege.returnInputs(this, payment, two, payment::clear));
@@ -140,9 +152,8 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         var partial = new Item(null, null, null, 63);
         var bag = new Item(null, null, List.of(spare));
         var pair = new Item(null, null, null, 2);
-        var one = new Artifacts.Space<Item>(List.of(partial), 1, item -> isBag(item) ? 1 : 64,
-                (left, right) -> !isBag(left) && !isBag(right));
-        var two = new Artifacts.Space<>(one.held(), 2, one.capacity(), one.same());
+        var one = new Artifacts.Space<Item>(List.of(partial), 1, item -> isBag(item) ? 1 : 64);
+        var two = new Artifacts.Space<>(one.held(), 2, one.capacity());
         for (var inputs : List.of(List.of(pair, bag), List.of(ore, ore, bag), List.of(ore, bag, ore))) {
             var grid = new ArrayList<>(inputs);
             assertEquals(NO_SPACE, Siege.returnInputs(this, grid, one, grid::clear));
@@ -153,6 +164,37 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         var grid = new ArrayList<>(List.of(ore, bag));
         assertEquals(MOVED, Siege.returnInputs(this, grid, one, grid::clear));
         assertTrue(grid.isEmpty());
+    }
+
+    @Test
+    void partialDropCannotReplaceTheRemainingStackWithAnArtifact() {
+        var pair = new Item(null, null, null, 2);
+        inventory.put(0, pair);
+        var session = Siege.creativeTransfers();
+        var released = new ArrayList<Integer>();
+        var replace = List.of(new CreativeTransfer.Change<>(0, pair, spare));
+        assertEquals(CreativeTransfer.Result.STALE, session.apply(this, 1, CreativeTransfer.Action.DROP, replace,
+                false, Item::equals, inventory::put, change -> fail()));
+        assertEquals(pair, inventory.get(0));
+        var partial = List.of(new CreativeTransfer.Change<>(0, pair, ore));
+        assertEquals(CreativeTransfer.Result.APPLIED, session.apply(this, 2, CreativeTransfer.Action.DROP, partial,
+                false, Item::equals, inventory::put, c -> released.add(count(c.before()) - count(c.after()))));
+        assertEquals(ore, inventory.get(0));
+        assertEquals(List.of(1), released);
+    }
+
+    @Test
+    void anEmptyChestInABackpackCannotHideAFeatherOrPreventTransferInEitherOrder() {
+        for (var slots : List.of(List.of(chest, feather), List.of(feather, chest))) {
+            var bag = new Item(null, null, slots);
+            assertTrue(Siege.canCarry(this, bag, -1));
+            inventory.put(0, bag);
+            assertEquals(0, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 100));
+            assertFalse(Siege.canCarry(this, spare, -1));
+            inventory.clear();
+        }
+        assertTrue(Siege.canCarry(this, new Item(null, null, List.of(chest)), -1));
+        assertFalse(Siege.canCarry(this, new Item(null, null, List.of(bundle, feather)), -1));
     }
 
     @Test

@@ -23,7 +23,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class ArtifactTransfers {
     public static boolean relevant(ItemStack stack) {
         return stack.getItem() instanceof ArtifactItem || stack.getItem() instanceof BagItem
-                || stack.has(DataComponents.CONTAINER);
+                || stack.has(DataComponents.CONTAINER) || stack.has(DataComponents.BUNDLE_CONTENTS);
     }
 
     private static boolean owned(Inventory inventory, AbstractContainerMenu menu, Slot slot) {
@@ -67,7 +67,7 @@ public final class ArtifactTransfers {
         // Recipe-book returns may merge into an occupied off hand. Trade payments cannot.
         var offhand = inventory.getItem(Inventory.SLOT_OFFHAND);
         if (inventory.player.containerMenu instanceof RecipeBookMenu<?, ?> && !offhand.isEmpty()) held.add(offhand);
-        var space = new Artifacts.Space<>(held, empty, inventory::getMaxStackSize, ItemStack::isSameItemSameComponents);
+        var space = new Artifacts.Space<>(held, empty, inventory::getMaxStackSize);
         var result = Siege.returnInputs(new CarriedArtifacts(inventory), inputs, space, transfer);
         if (result == Artifacts.Return.MOVED || !(inventory.player instanceof ServerPlayer player)) return;
         if (result == Artifacts.Return.CONFLICT) explain(player);
