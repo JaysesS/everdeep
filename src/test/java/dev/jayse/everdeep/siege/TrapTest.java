@@ -63,6 +63,25 @@ class TrapTest {
     }
 
     @Test
+    void aTripwireAboveTheLandingIsStillAtHeadHeightBeforeTheDrop() {
+        var aim = siege.aim(20, walker, List.of()).orElseThrow();
+        var landing = new Cell(1, 69, 7);
+        var wire = new Cell(1, 71, 7);
+        var side = new Cell(-1, 70, 7);
+        var end = new Cell(-2, 70, 7);
+        var down = new Route(List.of(landing), List.of(), 8);
+        var safe = new Route(List.of(side, end), List.of(), 11);
+        var graph = Map.of(start, List.of(landing, side), side, List.of(end));
+        var traps = Traps.forEnemy(Wave.Enemy.SKELETON, feet -> wire.equals(feet)
+                || wire.equals(new Cell(feet.x(), feet.y() + 1, feet.z())));
+        var options = new Route.Options(walker, List.of(down, safe), Map.of(), cell -> true, traps.from(start));
+        assertAll(
+                () -> assertEquals(safe, siege.routes(20, List.of(options), null).get(walker.enemy())),
+                () -> assertEquals(List.of(start, side, end), aim.firingPath(start, 16, graph::get, Cell::y,
+                        cell -> cell.equals(landing) || cell.equals(end), traps, 5)));
+    }
+
+    @Test
     void aDiagonalStepWouldClipTheCornerOfAVisiblePlate() {
         var aim = siege.aim(20, walker, List.of()).orElseThrow();
         var danger = new Cell(0, 70, 6);

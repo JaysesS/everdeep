@@ -31,8 +31,6 @@ import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.BasePressurePlateBlock;
-import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -132,29 +130,10 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
     private Traps traps() {
         for (var enemy : Wave.Enemy.values()) {
             if (WaveAttack.type(enemy) != mob.getType()) continue;
-            var seen = new HashMap<Cell, Boolean>();
-            return Traps.forEnemy(enemy, feet -> seen.computeIfAbsent(feet, cell -> {
-                var pos = SiegeData.pos(cell);
-                return seesTrigger(pos) || seesTrigger(pos.above());
-            }));
+            var sight = new TrapSight(pos -> TrapSight.Block.read(level, pos), this::ray);
+            return sight.observe(enemy, mob.getEyePosition());
         }
         return Traps.NONE;
-    }
-
-    private boolean seesTrigger(BlockPos pos) {
-        var state = level.getBlockState(pos);
-        var block = state.getBlock();
-        boolean wire = block instanceof TripWireBlock;
-        return trigger(block.getClass(), wire && state.getValue(TripWireBlock.ATTACHED),
-                wire && state.getValue(TripWireBlock.DISARMED), () -> {
-                    var target = state.getShape(level, pos).bounds().move(pos).getCenter();
-                    return ray(mob.getEyePosition(), target).getType() == HitResult.Type.MISS;
-                });
-    }
-
-    static boolean trigger(Class<?> block, boolean attached, boolean disarmed, BooleanSupplier visible) {
-        return (BasePressurePlateBlock.class.isAssignableFrom(block)
-                || TripWireBlock.class.isAssignableFrom(block) && attached && !disarmed) && visible.getAsBoolean();
     }
 
     private void attackObstacle(List<Breach.Blow> blows, Breach.Blow blow) {

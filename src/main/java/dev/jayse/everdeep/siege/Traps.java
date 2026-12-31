@@ -14,6 +14,10 @@ public record Traps(Predicate<Cell> visible, double seconds) {
     boolean crosses(Cell from, Cell to) {
         if (seconds == 0) return false;
         if (visible.test(to)) return true;
+        // Navigation gives the landing cell. The skeleton enters the column before it falls.
+        for (int y = from.y(); y > to.y(); y--) {
+            if (visible.test(new Cell(to.x(), y, to.z()))) return true;
+        }
         // A skeleton's body also enters both adjacent cells on a diagonal step.
         return Math.abs(to.x() - from.x()) == 1 && Math.abs(to.z() - from.z()) == 1
                 && (visible.test(new Cell(from.x(), from.y(), to.z()))
