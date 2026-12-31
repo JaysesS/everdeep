@@ -5,21 +5,37 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.MINING;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
-    @Test
-    void returnFromAnOccupiedMineMustNotReuseTheTerrainFromBeforeTheInterruption() {
+    private enum Visit { IN_WORLD, CONNECTED, RETURNED }
+
+    @ParameterizedTest
+    @EnumSource(Visit.class)
+    void returnFromAnOccupiedMineMustNotReuseTheTerrainFromBeforeTheInterruption(Visit visit) {
         install(first, GearRarity.COMMON);
         var usable = new HashSet<>(Set.of(45));
         supported = (x, z) -> usable.contains(x) && z == -8;
         win();
         assertFalse(renew());
-        assertFalse(siege.renewMine(Set.of(team.getFirst().id()), List.of(), next -> fail()));
+        var connection = new Expeditions.Connection() {
+            public Siege.Dimension dimension() { return MINING; }
+            public boolean dead() { return false; }
+            public boolean removed() { return false; }
+            public void bind(Siege.Dimension target) { fail(); }
+        };
         usable.add(25);
+        var id = team.getFirst().id();
+        switch (visit) {
+            case IN_WORLD -> assertFalse(siege.renewMine(Set.of(id), List.of(), next -> fail()));
+            case CONNECTED -> assertFalse(siege.renewMine(Set.of(), List.of(connection), next -> fail()));
+            case RETURNED -> assertTrue(siege.leaveMine(id, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                    gate -> fail(), p -> true));
+        }
         assertTrue(placed.isEmpty());
         finishTransfer(12);
         assertEquals(Set.of(new Cell(25, 80, -8)), placed);

@@ -360,6 +360,8 @@ public final class Siege {
                 () -> travelStillValid(id, generation, phase));
         if (target == null || target.dimension() != Dimension.OVERWORLD || !inspect.apply(target).ready()
                 || !travelStillValid(id, generation, phase) || !teleport.test(target)) return false;
+        // A return can finish before the server observes the mine's occupants for this tick.
+        generation.drills.interrupted();
         generation.forgetEntrance(id);
         return true;
     }
@@ -371,11 +373,10 @@ public final class Siege {
     public boolean renewMine(Set<UUID> present, List<? extends Expeditions.Connection> online,
                              LongFunction<MiningPortals.Platform> prepare) {
         if (!expeditions.changing()) return false;
-        if (!present.isEmpty()) {
+        if (!present.isEmpty() || online.stream().anyMatch(player -> player.dimension() == Dimension.MINING)) {
             expeditions.drills.interrupted();
-            return false;
         }
-        if (paused) return false;
+        if (paused || !present.isEmpty()) return false;
         for (var player : online) {
             if (player.dimension() != Dimension.MINING) continue;
             if (!player.dead() || !player.removed()) return false;
