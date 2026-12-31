@@ -43,6 +43,13 @@ class BuilderWaveTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"5,24", "6,27", "10,39", "15,54"})
+    void firstModelKeepsTheBudgetForTwoPlayers(int number, int points) {
+        var wave = Wave.announce(number, 2, new Cell(0, 70, 0), onFlatGround(bound -> 0));
+        assertEquals(points, wave.groups().stream().mapToInt(g -> g.count() * g.rank().cost()).sum());
+    }
+
+    @ParameterizedTest
     @CsvSource({"5,0,0", "6,0,1", "6,1,0", "6,2,0", "6,3,1", "10,0,1", "15,0,1"})
     void theAnnouncedBuilderIsOnePaidRegularAndKeepsTheRoleOnReload(int number, int draw, int count) {
         var core = new Cell(0, 70, 0);
@@ -58,7 +65,6 @@ class BuilderWaveTest {
         team.forEach(siege::onJoin);
         assertEquals(wave, home.getLast().view().wave());
         assertEquals(home.getLast(), away.getLast());
-        assertEquals((number + 3) * 3, wave.groups().stream().mapToInt(g -> g.count() * g.rank().cost()).sum());
         var builders = wave.groups().stream().filter(Wave.Group::builder).toList();
         assertEquals(count, builders.size());
         for (var group : builders) {

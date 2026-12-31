@@ -140,20 +140,27 @@ final class AssaultPath {
             node.type = PathType.WALKABLE;
             nodes.add(node);
         }
-        navigation.moveTo(new CrossingPath(nodes, SiegeData.pos(route.steps().getLast())), 1);
+        var path = new CrossingPath(way.start(), nodes, SiegeData.pos(route.steps().getLast()));
+        if (!path.usable(ground)) return false;
+        navigation.moveTo(path, 1);
         return true;
     }
 
     static final class CrossingPath extends LocalPath {
-        private CrossingPath(List<Node> nodes, BlockPos end) {
+        private final Cell start;
+
+        private CrossingPath(Cell start, List<Node> nodes, BlockPos end) {
             super(nodes, end);
+            this.start = start;
         }
 
         boolean usable(Builder.Ground ground) {
             for (int i = getNextNodeIndex(); i < getNodeCount(); i++) {
                 var pos = getNodePos(i);
-                if (!ground.support(SiegeData.cell(pos.below())) || !ground.clear(SiegeData.cell(pos))
-                        || !ground.clear(SiegeData.cell(pos.above()))) return false;
+                var from = i == 0 ? start : SiegeData.cell(getNodePos(i - 1));
+                if (!ground.support(SiegeData.cell(pos.below())) || !Builder.room(ground, from, SiegeData.cell(pos))) {
+                    return false;
+                }
             }
             return !isDone();
         }

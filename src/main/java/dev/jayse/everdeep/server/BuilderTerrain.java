@@ -32,8 +32,12 @@ record BuilderTerrain(ServerLevel level) implements Builder.Ground {
         var pos = SiegeData.pos(part);
         if (!available(pos)) return false;
         var state = level.getBlockState(pos);
-        return (state.isAir() || state.getBlock() instanceof LiquidBlock)
+        return canReplace(state.isAir(), state.getBlock().getClass())
                 && level.isUnobstructed(null, Shapes.create(new AABB(pos)));
+    }
+
+    static boolean canReplace(boolean air, Class<?> block) {
+        return air || LiquidBlock.class.isAssignableFrom(block);
     }
 
     @Override

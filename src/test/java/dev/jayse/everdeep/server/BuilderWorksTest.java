@@ -20,6 +20,8 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,10 +51,17 @@ class BuilderWorksTest {
     private final WallBlocks materials = mock(WallBlocks.class);
     private final SiegeWalls walls = new SiegeWalls(mock(Level.class), materials, List::of);
     private final Builder.Ground terrain = new Builder.Ground() {
-        public boolean support(Cell part) { return blocks.containsKey(part); }
-        public boolean clear(Cell part) { return !support(part); }
-        public boolean replaceable(Cell part) { return clear(part); }
-        public boolean place(Cell part) { return blocks.putIfAbsent(part, Builder.BLOCK_ID) == null; }
+        public boolean support(Cell part) { return blocks.containsKey(part) && !"minecraft:lava".equals(blocks.get(part)); }
+        public boolean clear(Cell part) { return !blocks.containsKey(part); }
+        public boolean replaceable(Cell part) {
+            return BuilderTerrain.canReplace(clear(part),
+                    "minecraft:lava".equals(blocks.get(part)) ? LiquidBlock.class : Block.class);
+        }
+        public boolean place(Cell part) {
+            if (!replaceable(part)) return false;
+            blocks.put(part, Builder.BLOCK_ID);
+            return true;
+        }
     };
     private final Approach.Ground walking = new Approach.Ground() {
         public List<Cell> steps(Cell from) { return List.of(); }
@@ -80,7 +89,7 @@ class BuilderWorksTest {
         }));
     }
 
-    private void cross(Cell from, Cell obstacle, Cell target, long tick) {
+    private AssaultPath.CrossingPath cross(Cell from, Cell obstacle, Cell target, long tick) {
         var siege = data.siege();
         var way = new Approach(new Assault(id, from.x() + 0.5, from.y(), from.z() + 0.5), core, from, obstacle, 4);
         var proposed = siege.builder().orElseThrow().plan(way, terrain).orElseThrow();
@@ -91,8 +100,8 @@ class BuilderWorksTest {
         assertTrue(new AssaultPath().cross(navigation, data, tick, way, choice, terrain));
         var paths = ArgumentCaptor.forClass(Path.class);
         verify(navigation).moveTo(paths.capture(), eq(1.0));
-        var path = paths.getValue();
-        assertTrue(assertInstanceOf(AssaultPath.CrossingPath.class, path).usable(terrain));
+        var path = assertInstanceOf(AssaultPath.CrossingPath.class, paths.getValue());
+        assertTrue(path.usable(terrain));
         assertEquals(SiegeData.pos(target), path.getTarget());
         assertEquals(choice.steps().size(), path.getNodeCount());
         for (int i = 0; i < path.getNodeCount(); i++) {
@@ -101,6 +110,25 @@ class BuilderWorksTest {
             assertTrue(blocks.containsKey(SiegeData.cell(path.getNodePos(i).below())));
         }
         assertTrue(data.isDirty());
+        return path;
+    }
+
+    @Test
+    void loweringTheCeilingCancelsOnlyJumpsStillAhead() {
+        var path = cross(bank, wall, new Cell(0, 72, 34), CoreAttack.INTERVAL);
+        var firstJump = new Cell(0, 72, 36);
+        var secondJump = new Cell(0, 73, 35);
+        blocks.put(secondJump, "test:ceiling");
+        assertFalse(path.usable(terrain));
+        blocks.remove(secondJump);
+        blocks.put(firstJump, "test:ceiling");
+        assertFalse(path.usable(terrain));
+        path.advance();
+        assertTrue(path.usable(terrain));
+        blocks.put(secondJump, "test:ceiling");
+        assertFalse(path.usable(terrain));
+        blocks.remove(secondJump);
+        assertTrue(path.usable(terrain));
     }
 
     private void lose() {
@@ -137,9 +165,14 @@ class BuilderWorksTest {
 
     @Test
     void bothCrossingsSurviveVictoryThenOnlyTheBridgeSurvivesDismantlingUntilDefeat() {
+        bridge.forEach(cell -> blocks.put(cell, "minecraft:lava"));
+        var adjacent = new Cell(1, 69, 37);
+        blocks.put(adjacent, "minecraft:lava");
         int initial = data.siege().builder().orElseThrow().supply();
         long tick = CoreAttack.INTERVAL;
         cross(brink, null, bank, tick);
+        assertEquals("minecraft:lava", blocks.get(adjacent));
+        bridge.forEach(cell -> assertEquals(Builder.BLOCK_ID, blocks.get(cell)));
         var siege = data.siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
         data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);

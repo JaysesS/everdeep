@@ -41,7 +41,7 @@ public record Builder(UUID enemy, int supply) {
         var feet = way.start();
         for (int i = 0; i <= Math.min(supply, MAX_SPAN); i++) {
             feet = feet.offset(x, 0, z);
-            if (!room(ground, feet)) break;
+            if (!room(ground, way.start(), feet)) break;
             steps.add(feet);
             var floor = feet.offset(0, -1, 0);
             if (ground.support(floor)) {
@@ -68,7 +68,7 @@ public record Builder(UUID enemy, int supply) {
         if (!adjacent && height == 2) {
             return climb(way, ground, start, x, z, height, wall);
         }
-        if (!adjacent && (!ground.support(ahead.offset(0, -1, 0)) || !room(ground, ahead))) return Optional.empty();
+        if (!adjacent && (!ground.support(ahead.offset(0, -1, 0)) || !room(ground, start, ahead))) return Optional.empty();
         var base = adjacent ? start : ahead;
         Route best = null;
         for (int side : new int[]{-1, 1}) {
@@ -81,7 +81,6 @@ public record Builder(UUID enemy, int supply) {
     }
 
     private static Optional<Route> climb(Approach way, Ground ground, Cell base, int dx, int dz, int height, Cell wall) {
-        if (!ground.clear(base.offset(0, 2, 0))) return Optional.empty();
         var blocks = new ArrayList<Cell>();
         var steps = new ArrayList<Cell>();
         if (!base.equals(way.start())) steps.add(base);
@@ -89,18 +88,19 @@ public record Builder(UUID enemy, int supply) {
             var block = base.offset(i * dx, i - 1, i * dz);
             var feet = block.offset(0, 1, 0);
             if (block.isPartOfCore(way.core()) || !ground.replaceable(block)
-                    || !room(ground, feet) || !ground.clear(feet.offset(0, 2, 0))) return Optional.empty();
+                    || !room(ground, steps.isEmpty() ? base : steps.getLast(), feet)) return Optional.empty();
             blocks.add(block);
             steps.add(feet);
         }
         var top = wall.offset(0, height, 0);
-        if (!ground.support(top.offset(0, -1, 0)) || !room(ground, top)) return Optional.empty();
+        if (!ground.support(top.offset(0, -1, 0)) || !room(ground, steps.getLast(), top)) return Optional.empty();
         steps.add(top);
         return Optional.of(route(way, steps, blocks));
     }
 
-    private static boolean room(Ground ground, Cell feet) {
-        return ground.clear(feet) && ground.clear(feet.offset(0, 1, 0));
+    public static boolean room(Ground ground, Cell from, Cell feet) {
+        return ground.clear(feet) && ground.clear(feet.offset(0, 1, 0))
+                && (feet.y() <= from.y() || ground.clear(from.offset(0, 2, 0)));
     }
 
     private static Route route(Approach way, List<Cell> steps, List<Cell> blocks) {

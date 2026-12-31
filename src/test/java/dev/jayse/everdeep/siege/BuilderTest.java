@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -187,15 +189,20 @@ class BuilderTest {
         assertEquals(route, siege.routes(CoreAttack.INTERVAL, List.of(options), world).get(id));
     }
 
-    @Test
-    void aWeakGateNextToTheDitchIsFasterToBreakThanBuilding() {
-        var gate = new Cell(1, 70, 9);
+    @ParameterizedTest
+    @CsvSource({"1,9", "2,9", "3,9", "3,8", "3,7"})
+    void aWeakGateNextToAnyRowOfTheDitchIsFasterToBreakThanBuilding(int width, int gateZ) {
+        var gate = new Cell(1, 70, gateZ);
         terrain.put(gate, new Breach.Block("test:leaves", 1));
         terrain.put(new Cell(0, 69, 10), stone);
-        terrain.put(bridge.get(1), stone);
+        terrain.put(new Cell(0, 69, 9 - width), stone);
+        for (int z = 10; z >= 9 - width; z--) terrain.put(new Cell(1, 69, z), stone);
         var side = new Cell(1, 70, 10);
         var options = moat.survey(new Approach.Ground() {
-            public List<Cell> steps(Cell from) { return from.equals(start) ? List.of(side) : List.of(); }
+            public List<Cell> steps(Cell from) {
+                if (from.equals(start)) return List.of(side);
+                return from.z() > gateZ + 1 ? List.of(new Cell(1, 70, from.z() - 1)) : List.of();
+            }
             public List<Cell> barriers(Cell from, Cell ahead) {
                 return gate.equals(ahead) ? List.of(gate) : List.of();
             }

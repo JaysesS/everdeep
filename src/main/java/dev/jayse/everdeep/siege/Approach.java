@@ -77,16 +77,17 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
     }
 
     private Route.Options compare(Ground ground, Predicate<Cell> visible, Traps traps, Route construction, boolean wall) {
-        var breaks = new ArrayList<Route>();
+        var alternatives = new ArrayList<Route>();
+        int rows = wall ? 1 : construction.construction().size();
         var passages = new LinkedHashMap<Cell, Route>();
         var estimate = traps.from(start);
         if (wall) {
             var direct = ground.barriers(start, first);
             if (direct.isEmpty()) return new Route.Options(mob, List.of(), Map.of(), visible);
-            breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
+            alternatives.add(new Route(List.of(), direct, distance(start, core) / speed));
         }
-        if (construction != null) breaks.add(construction);
-        if (core.x() == start.x() && core.z() == start.z()) return new Route.Options(mob, breaks, Map.of(), visible);
+        if (construction != null) alternatives.add(construction);
+        if (core.x() == start.x() && core.z() == start.z()) return new Route.Options(mob, alternatives, Map.of(), visible);
         var pending = new PriorityQueue<>(Comparator.comparingDouble(Step::walked)
                 .thenComparingInt(s -> s.position.cell.x()).thenComparingInt(s -> s.position.cell.z())
                 .thenComparingInt(s -> s.position.cell.y()));
@@ -99,13 +100,16 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
             var earlier = reached.computeIfAbsent(step.position, ignored -> new ArrayList<>());
             if (earlier.stream().anyMatch(path -> path.covers(step))) continue;
             earlier.add(step);
-            if (earlier.size() == 1 && toBarrier(here) == 1) {
-                var ahead = alongX() ? new Cell(first.x(), here.y(), here.z()) : new Cell(here.x(), here.y(), first.z());
-                if (ahead.x() != first.x() || ahead.z() != first.z()) {
+            // A side gate can be at the near edge of a wide ditch. Walks still have to reach the far bank.
+            int remaining = toBarrier(here);
+            if (earlier.size() == 1 && remaining > 0 && remaining <= rows) {
+                if (alongX() ? here.z() != first.z() : here.x() != first.x()) {
+                    var ahead = alongX() ? here.offset(Integer.signum(core.x() - start.x()), 0, 0)
+                            : here.offset(0, 0, Integer.signum(core.z() - start.z()));
                     var blocks = ground.barriers(here, ahead).stream().filter(part -> !part.isPartOfCore(core)).toList();
                     if (!blocks.isEmpty()) {
                         double walking = step.walked + 1 + distance(ahead, core);
-                        breaks.add(new Route(step.path(), blocks, walking / speed));
+                        alternatives.add(new Route(step.path(), blocks, walking / speed));
                     }
                 }
             }
@@ -129,7 +133,7 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
                 pending.add(new Step(position, walked, step));
             }
         }
-        return new Route.Options(mob, breaks, passages, visible, estimate);
+        return new Route.Options(mob, alternatives, passages, visible, estimate);
     }
 
     public boolean alongX() {
