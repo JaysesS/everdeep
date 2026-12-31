@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,6 +10,135 @@ import static dev.jayse.everdeep.siege.Siege.Dimension.MINING;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
+    private boolean refuseRemoval;
+
+    @Override public boolean clearDrill(Cell target) {
+        return !refuseRemoval && super.clearDrill(target);
+    }
+
+    @Test
+    void afterAFailedRemovalCheckTheNewSupportAgainBeforeMovingEitherDrill() {
+        install(new Cell(-16, 30, 2), GearRarity.RARE);
+        install(new Cell(-16, 18, 8), GearRarity.COMMON);
+        bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
+        win();
+        interrupted = new Cell(-16, 72, 8);
+        assertFalse(renew());
+        interrupted = null;
+        supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
+        refuseRemoval = true;
+        for (int tick = 0; tick < 12; tick++) assertFalse(renew());
+        assertEquals(1, plans);
+        assertEquals(Set.of(new Cell(-16, 72, 2)), placed);
+        refuseRemoval = false;
+        supported = (x, z) -> x == -16 && (z == 2 || z == 6);
+        finishTransfer(16);
+        assertPair(new Cell(-16, 72, 2), new Cell(-16, 72, 6));
+        assertEquals(2, plans);
+        assertEquals(2, writes);
+    }
+
+    @Test
+    void aLargePlanChecksAtMost256ColumnsPerTick() {
+        bounds = new DrillRelocation.Bounds(-100, 1000, -100, 100);
+        for (int i = 0; i < 257; i++) install(new Cell(2 * i, 30, -10), GearRarity.COMMON);
+        win();
+        finishTransfer(6);
+        assertEquals(257, placed.size());
+        assertEquals(1, plans);
+        assertEquals(257, writes);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aCentralPositionIsUnsuitableIfItWouldLockTheOnlyTwoCompatibleColumns(boolean afterSave) {
+        install(new Cell(-16, 30, 2), GearRarity.RARE);
+        install(new Cell(-16, 18, 8), GearRarity.COMMON);
+        bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
+        win();
+        if (afterSave) {
+            interrupted = new Cell(-16, 72, 8);
+            assertFalse(renew());
+            assertEquals(Set.of(new Cell(-16, 72, 2)), placed);
+            interrupted = null;
+        }
+        supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
+        finishTransfer(32);
+        assertPair(new Cell(-16, 72, 0), new Cell(-16, 72, 4));
+        assertEquals(afterSave ? 2 : 1, plans);
+        assertEquals(afterSave ? 3 : 2, writes);
+    }
+
+    private boolean northernChunkOnly;
+
+    @Override public DrillRelocation.Surface surface(int x, int z) {
+        if (northernChunkOnly && z >= 0) return DrillRelocation.Unavailable.LOADING;
+        return super.surface(x, z);
+    }
+
+    @Test
+    void backtrackingMustNotCommitAnOriginalThatLostSupportDuringTheSearch() {
+        install(new Cell(-17, 30, -4), GearRarity.RARE);
+        install(new Cell(-17, 18, 2), GearRarity.COMMON);
+        install(new Cell(-16, 40, 4), GearRarity.LEGENDARY);
+        bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
+        supported = (x, z) -> x == -16 && Set.of(-8, -5, -2, 2, 4).contains(z);
+        win();
+        assertFalse(renew());
+        assertEquals(0, plans);
+        supported = (x, z) -> x == -16 && Set.of(-8, -2, 2).contains(z);
+        finishTransfer(30);
+        assertEquals(List.of(new Cell(-16, 72, -2), new Cell(-16, 72, 2), new Cell(-16, 72, -8)),
+                siege.installedDrills());
+        assertEquals(1, plans);
+        assertEquals(3, writes);
+    }
+
+    @Test
+    void noPlanIsRecordedWithAStaleOriginalAfterTheOtherChunkLoads() {
+        install(new Cell(-16, 30, -10), GearRarity.RARE);
+        install(new Cell(-15, 18, 2), GearRarity.COMMON);
+        bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
+        supported = (x, z) -> x == -16 && (z == -10 || z == 0 || z == 2 || z == 4);
+        win();
+        northernChunkOnly = true;
+        assertFalse(renew());
+        assertEquals(0, plans);
+        northernChunkOnly = false;
+        supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
+        finishTransfer(12);
+        assertPair(new Cell(-16, 72, 0), new Cell(-16, 72, 4));
+        assertEquals(1, plans);
+        assertEquals(2, writes);
+    }
+
+    @Test
+    void aRecoveredSupportInvalidatesTheSearchEvenWhenAnotherDrillIsWaiting() {
+        install(first, GearRarity.RARE);
+        install(second, GearRarity.COMMON);
+        var low = new Cell(-22, 72, 19);
+        win();
+        interrupted = low;
+        assertFalse(renew());
+        interrupted = null;
+        supported = (x, z) -> x == 45 && z == -8 || x == -22 && z == 19;
+        assertFalse(renew());
+        interrupted = low;
+        supported = (x, z) -> true;
+        assertFalse(renew());
+        interrupted = null;
+        supported = (x, z) -> (x == 24 || x == 45) && z == -8 || x == -22 && z == 19;
+        finishTransfer(12);
+        assertPair(new Cell(24, 80, -8), low);
+        assertEquals(2, plans);
+    }
+
+    private void assertPair(Cell rare, Cell common) {
+        assertEquals(Set.of(rare, common), placed);
+        assertEquals(GearRarity.RARE, siege.drillAt(rare).orElseThrow().rarity());
+        assertEquals(GearRarity.COMMON, siege.drillAt(common).orElseThrow().rarity());
+    }
+
     @Test
     void whenTheClosestReplacementBlocksBothEndsChooseTheClosestCompatiblePair() {
         install(new Cell(-17, 30, 2), GearRarity.RARE);
@@ -17,11 +147,7 @@ class AutoDrillLandingTest extends TestDrillSite {
         supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
         win();
         finishTransfer(12);
-        var north = new Cell(-16, 72, 0);
-        var south = new Cell(-16, 72, 4);
-        assertEquals(Set.of(north, south), placed);
-        assertEquals(GearRarity.RARE, siege.drillAt(north).orElseThrow().rarity());
-        assertEquals(GearRarity.COMMON, siege.drillAt(south).orElseThrow().rarity());
+        assertPair(new Cell(-16, 72, 0), new Cell(-16, 72, 4));
         assertEquals(1, plans);
         assertEquals(2, writes);
     }
@@ -76,13 +202,9 @@ class AutoDrillLandingTest extends TestDrillSite {
         assertFalse(renew());
         interrupted = null;
         finishTransfer(20);
-        var nearFirst = new Cell(-21, 72, 16);
-        var nearSecond = new Cell(-21, 72, 20);
-        assertEquals(Set.of(nearFirst, nearSecond), placed);
+        assertPair(new Cell(-21, 72, 16), new Cell(-21, 72, 20));
         assertEquals(2, plans);
         assertEquals(3, writes);
-        assertEquals(GearRarity.RARE, siege.drillAt(nearFirst).orElseThrow().rarity());
-        assertEquals(GearRarity.COMMON, siege.drillAt(nearSecond).orElseThrow().rarity());
     }
 
     @Test

@@ -73,11 +73,16 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
         assertTrue(plans > 0);
         if (target.equals(interrupted)) return Installation.WAITING;
         if (!bounds.contains(target.x(), target.z()) || !supported.test(target.x(), target.z())) {
-            placed.remove(target);
+            if (placed.contains(target) && !clearDrill(target)) return Installation.WAITING;
             return Installation.UNSUITABLE;
         }
         if (placed.add(target)) writes++;
         return Installation.INSTALLED;
+    }
+
+    @Override public boolean clearDrill(Cell target) {
+        placed.remove(target);
+        return true;
     }
 
     protected boolean renew() {

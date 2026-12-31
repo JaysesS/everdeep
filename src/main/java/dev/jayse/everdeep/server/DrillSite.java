@@ -56,12 +56,19 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
         var block = Everdeep.AUTO_DRILL.get();
         if (level.getBlockState(pos).is(block)) {
             if (supported(pos)) return Installation.INSTALLED;
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(),
-                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
-            return level.getBlockState(pos).is(block) ? Installation.WAITING : Installation.UNSUITABLE;
+            return clearDrill(target) ? Installation.UNSUITABLE : Installation.WAITING;
         }
         if (!canPlace(pos)) return Installation.UNSUITABLE;
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         return level.getBlockState(pos).is(block) ? Installation.INSTALLED : Installation.WAITING;
+    }
+
+    @Override public boolean clearDrill(Cell target) {
+        var pos = SiegeData.pos(target);
+        var block = Everdeep.AUTO_DRILL.get();
+        if (!level.getBlockState(pos).is(block)) return true;
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(),
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+        return !level.getBlockState(pos).is(block);
     }
 }
