@@ -727,6 +727,8 @@ public final class Siege {
             online.forEach(member -> offlineDefenders.remove(member.id()));
             receiptsOnPause.forEach((player, received) -> inventoryLosses.merge(player, received, Long::max));
             receiptsOnPause.clear();
+        } else if (current.stage == Stage.PREPARATION) {
+            online.forEach(this::admit);
         }
         paused = false;
         notifyPlayers(online, true);
@@ -751,7 +753,7 @@ public final class Siege {
         }
     }
 
-    private boolean admit(Participant member) {
+    public boolean admit(Participant member) {
         return current != null && current.stage == Stage.PREPARATION
                 && canPrepare(member) && siegeMembers.add(member.id());
     }

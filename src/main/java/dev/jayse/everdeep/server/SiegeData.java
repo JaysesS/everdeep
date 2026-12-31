@@ -50,6 +50,7 @@ public final class SiegeData extends SavedData {
     private static final String INVENTORY_LOSS = "everdeep_inventory_loss";
     private static final String INVENTORY_AT_FALL = "everdeep_inventory_at_fall";
     private boolean awaitingEnemies;
+    private final Set<UUID> discardingInventory = new HashSet<>();
     private Siege siege = new Siege();
     private CompoundTag unsupported;
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
@@ -242,18 +243,27 @@ public final class SiegeData extends SavedData {
                 : Math.max(saved.getInt(OBSERVED_DEFEATS), saved.getInt(RETURNED));
     }
 
+    boolean losingInventory(UUID id) {
+        return discardingInventory.contains(id) || siege.losingInventory(id);
+    }
+
     boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
         var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS),
                 saved.contains(INVENTORY_AT_FALL) ? saved.getLong(INVENTORY_AT_FALL) : -1, observation(saved));
         if (loss.worldChanged()) setDirty();
-        if (!loss.discard()) return false;
-        discardInventory.run();
-        ObserverItems.discard(saved);
-        saved.remove(INVENTORY_AT_FALL);
-        saved.putLong(INVENTORY_LOSS, loss.sequence());
-        player.put(Player.PERSISTED_NBT_TAG, saved);
-        return true;
+        if (!loss.discard() || !discardingInventory.add(id)) return false;
+        try {
+            // Menus such as beacons can drop a payment synchronously during close.
+            discardInventory.run();
+            ObserverItems.discard(saved);
+            saved.remove(INVENTORY_AT_FALL);
+            saved.putLong(INVENTORY_LOSS, loss.sequence());
+            player.put(Player.PERSISTED_NBT_TAG, saved);
+            return true;
+        } finally {
+            discardingInventory.remove(id);
+        }
     }
 
     void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth,

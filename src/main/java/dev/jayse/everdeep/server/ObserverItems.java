@@ -20,13 +20,14 @@ final class ObserverItems {
     static void onToss(ItemTossEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
-        if (data.readable()) retainOverflow(event, data.siege(), player.getUUID(), player.getPersistentData(),
+        if (data.readable()) retainOverflow(event, data, player.getUUID(), player.getPersistentData(),
                 () -> event.getEntity().getItem().save(player.registryAccess()));
     }
 
-    static void retainOverflow(ItemTossEvent event, Siege siege, UUID id, CompoundTag player, Supplier<Tag> dropped) {
+    static void retainOverflow(ItemTossEvent event, SiegeData data, UUID id, CompoundTag player, Supplier<Tag> dropped) {
+        var siege = data.siege();
         // Closing the menu on death can drop crafting inputs when all normal slots are full.
-        if (siege.losingInventory(id)) {
+        if (data.losingInventory(id)) {
             event.setCanceled(true);
             return;
         }
