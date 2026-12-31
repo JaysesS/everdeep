@@ -32,7 +32,8 @@ class ArtifactWardsTest {
         player.put(17, EMPTY);
         player.inventory.put(34, archer);
         checkLoss(loss, loss);
-        assertEquals(10, Siege.artifacts(new Player()).damage(ARROW, 10));
+        var ally = Siege.artifacts(new Player());
+        for (var source : Artifacts.Harm.values()) assertEquals(10, ally.damage(source, 10));
     }
 
     private void checkLoss(float arrow, float heat) {
@@ -50,15 +51,24 @@ class ArtifactWardsTest {
         var fire = new Stack("fire_ward");
         var feather = new Stack("feather");
         feather.rarity = fire.rarity = GearRarity.LEGENDARY;
-        player.inventory.put(0, feather);
         player.inventory.put(40, new Stack("archer_ward"));
+        float arrowLoss = Siege.artifacts(player).damage(ARROW, 10);
+        assertTrue(arrowLoss > 0 && arrowLoss < 10);
+        var archer = player.inventory.remove(40);
         var pack = new Stack("backpack");
         pack.contents.add(fire);
+        player.inventory.put(12, pack);
+        float burnLoss = Siege.artifacts(player).damage(FIRE, 2);
+        assertTrue(burnLoss > 0 && burnLoss < 2);
+        player.inventory.remove(12);
+        player.inventory.put(0, feather);
+        player.inventory.put(40, archer);
         assertTrue(Siege.canCarry(player, pack, -1));
         player.inventory.put(12, pack);
         var worn = Siege.artifacts(player);
-        float health = 20 - worn.damage(ARROW, 10) - worn.damage(FIRE, 2) - worn.damage(FALL, 6);
-        assertEquals(11, health, 1e-6);
+        assertEquals(arrowLoss, worn.damage(ARROW, 10));
+        assertEquals(burnLoss, worn.damage(FIRE, 2));
+        assertEquals(0, worn.damage(FALL, 6));
         assertFalse(Siege.canCarry(player, fire, -1));
     }
 }

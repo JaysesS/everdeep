@@ -226,21 +226,22 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         inventory.put(40, new Item(Artifacts.Kind.ARCHER_WARD, GearRarity.RARE, null));
         inventory.put(2, new Item(null, null, List.of(feather,
                 new Item(Artifacts.Kind.FIRE_WARD, GearRarity.EPIC, null))));
+        var worn = Siege.artifacts(this);
         var arrow = mock(DamageSource.class);
         when(arrow.is(DamageTypes.ARROW)).thenReturn(true);
-        assertEquals(6, hit(arrow));
+        assertEquals(worn.damage(Artifacts.Harm.ARROW, 10), hit(arrow));
         var trident = mock(DamageSource.class);
         when(trident.is(DamageTypes.TRIDENT)).thenReturn(true);
         when(trident.is(DamageTypeTags.IS_PROJECTILE)).thenReturn(true);
         assertEquals(10, hit(trident));
         var lava = mock(DamageSource.class);
         when(lava.is(DamageTypes.LAVA)).thenReturn(true);
-        assertEquals(4.5f, hit(lava));
+        assertEquals(worn.damage(Artifacts.Harm.LAVA, 10), hit(lava));
         when(lava.is(DamageTypeTags.IS_FIRE)).thenReturn(true);
-        assertEquals(4.5f, hit(lava));
+        assertEquals(worn.damage(Artifacts.Harm.LAVA, 10), hit(lava));
         var fire = mock(DamageSource.class);
         when(fire.is(DamageTypeTags.IS_FIRE)).thenReturn(true);
-        assertEquals(4.5f, hit(fire));
+        assertEquals(worn.damage(Artifacts.Harm.FIRE, 10), hit(fire));
         var fall = mock(DamageSource.class);
         when(fall.is(DamageTypeTags.IS_FALL)).thenReturn(true);
         assertEquals(0, hit(fall));

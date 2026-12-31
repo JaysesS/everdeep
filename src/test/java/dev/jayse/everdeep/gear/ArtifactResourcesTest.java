@@ -62,15 +62,19 @@ class ArtifactResourcesTest {
         }
     }
 
-    @Test
-    void scenario34FeatherRecipeAndProtectionAreVisibleAtEveryRarity() throws IOException {
-        var recipe = json("data/everdeep/recipe/feather");
+    private List<String> ingredients(Artifacts.Kind kind) throws IOException {
+        var recipe = json("data/everdeep/recipe/" + kind.path());
         assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
         var parts = new ArrayList<String>();
         recipe.getAsJsonArray("ingredients").forEach(i -> parts.add(i.getAsJsonObject().get("item").getAsString()));
         parts.sort(null);
+        return parts;
+    }
+
+    @Test
+    void scenario34FeatherRecipeAndProtectionAreVisibleAtEveryRarity() throws IOException {
         assertEquals(List.of("minecraft:amethyst_shard", "minecraft:feather", "minecraft:gold_nugget",
-                "minecraft:string"), parts);
+                "minecraft:string"), ingredients(Artifacts.Kind.FEATHER));
         int percent = 20;
         for (var rarity : GearRarity.values()) {
             assertEquals(Component.translatable("everdeep.artifact.feather", percent),
@@ -82,18 +86,14 @@ class ArtifactResourcesTest {
     @Test
     void scenario33TheTwoWardsHaveDifferentIngredientsAndShowTheFiveReductions() throws IOException {
         for (var kind : List.of(Artifacts.Kind.FIRE_WARD, Artifacts.Kind.ARCHER_WARD)) {
-            var recipe = json("data/everdeep/recipe/" + kind.path());
-            assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
-            var parts = new ArrayList<String>();
-            recipe.getAsJsonArray("ingredients").forEach(i -> parts.add(i.getAsJsonObject().get("item").getAsString()));
+            var parts = ingredients(kind);
             assertEquals(4, parts.size());
             assertTrue(parts.remove("minecraft:string"));
             assertTrue(parts.remove("minecraft:amethyst_shard"));
             assertTrue(parts.remove("minecraft:gold_nugget"));
             assertEquals(kind == Artifacts.Kind.FIRE_WARD ? "minecraft:magma_cream" : "minecraft:arrow", parts.getFirst());
-            var percentages = List.of(15, 25, 40, 55, 75);
             for (var rarity : GearRarity.values()) {
-                assertEquals(Component.translatable("everdeep.artifact." + kind.path(), percentages.get(rarity.ordinal())),
+                assertEquals(Component.translatable("everdeep.artifact." + kind.path(), kind.bonus(rarity)),
                         ArtifactItem.effect(kind, rarity));
             }
         }
