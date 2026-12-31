@@ -8,8 +8,8 @@ import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
 public record Wave(int number, int participants, List<Group> groups, Cell portal) {
-    public enum Enemy { ZOMBIE, SKELETON, SPIDER, BREACH_GOLEM }
-    private static final List<Enemy> REGULARS = List.of(Enemy.ZOMBIE, Enemy.SKELETON, Enemy.SPIDER);
+    public enum Enemy { ZOMBIE, SKELETON, SPIDER, FIRE_ZOMBIE, BREACH_GOLEM }
+    private static final List<Enemy> REGULARS = List.of(Enemy.ZOMBIE, Enemy.SKELETON, Enemy.SPIDER, Enemy.FIRE_ZOMBIE);
 
     public enum Rank {
         REGULAR(1), MINI_BOSS(4), BOSS(8);
@@ -45,11 +45,19 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
         public int healthMultiplier() {
             return rank == Rank.MINI_BOSS ? 2 : 1;
         }
+
+        public boolean fireResistant() {
+            return enemy == Enemy.FIRE_ZOMBIE;
+        }
     }
 
-    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded) {
-        private Enemy regular() {
-            return REGULARS.get(draw.applyAsInt(REGULARS.size()));
+    public record Lava(int y, boolean source) {}
+
+    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded,
+                          Function<Cell, Lava> lavaSurface) {
+        private Enemy regular(boolean moat) {
+            int choice = draw.applyAsInt(REGULARS.size() + (moat ? 1 : 0));
+            return choice == REGULARS.size() ? Enemy.FIRE_ZOMBIE : REGULARS.get(choice);
         }
     }
 
@@ -66,7 +74,7 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
         return portal == null ? null : announce(number, participants, portal, planner);
     }
 
-    static Wave announce(int number, int participants, InvasionPortal portal, Planner planner) {
+    static Wave announce(int number, int participants, InvasionPortal.Plan portal, Planner planner) {
         int budget = (number + 3) * (participants + 1);
         var groups = new ArrayList<Group>();
         if (number % 10 == 0) {
@@ -74,11 +82,11 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
             groups.add(new Group(Enemy.BREACH_GOLEM, 1, portal.side(), Rank.BOSS));
         } else if (number % 10 == 5) {
             budget -= Rank.MINI_BOSS.cost();
-            groups.add(new Group(planner.regular(), 1, portal.side(), Rank.MINI_BOSS));
+            groups.add(new Group(planner.regular(portal.moat()), 1, portal.side(), Rank.MINI_BOSS));
         }
         var counts = new EnumMap<Enemy, Integer>(Enemy.class);
         while (budget >= Rank.REGULAR.cost()) {
-            counts.merge(planner.regular(), 1, Integer::sum);
+            counts.merge(planner.regular(portal.moat()), 1, Integer::sum);
             budget -= Rank.REGULAR.cost();
         }
         counts.forEach((type, count) -> groups.add(new Group(type, count, portal.side())));

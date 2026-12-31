@@ -35,6 +35,7 @@
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.siege.enemy": "%s · Wave %s",
   "everdeep.siege.mini_boss": "Mini-boss · %s",
+  "everdeep.siege.fire_zombie": "Fire-resistant Zombie",
   "entity.everdeep.breach_golem": "Boss · Breach Golem",
   "everdeep.golem.entry": "%s · %s × %s · From the portal in a shower of sparks",
   "everdeep.golem.warning": "Golem charging! Back away or take cover",

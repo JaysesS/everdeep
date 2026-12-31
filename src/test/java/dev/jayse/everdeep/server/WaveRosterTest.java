@@ -53,7 +53,7 @@ class WaveRosterTest {
         var draws = new AtomicInteger();
         var present = team(number, participants);
         announce(number, present, bound -> {
-            assertEquals(3, bound);
+            assertEquals(4, bound);
             return draws.getAndIncrement() % bound;
         });
         var wave = announced.get(present.getFirst().id()).getFirst();
@@ -61,9 +61,10 @@ class WaveRosterTest {
         assertEquals(participants, wave.participants());
         assertEquals(points, wave.count());
         assertEquals(points, draws.get());
-        assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, (points + 2) / 3, Wave.From.NORTH),
-                new Wave.Group(Wave.Enemy.SKELETON, (points + 1) / 3, Wave.From.NORTH),
-                new Wave.Group(Wave.Enemy.SPIDER, points / 3, Wave.From.NORTH)), wave.groups());
+        assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, (points + 3) / 4, Wave.From.NORTH),
+                new Wave.Group(Wave.Enemy.SKELETON, (points + 2) / 4, Wave.From.NORTH),
+                new Wave.Group(Wave.Enemy.SPIDER, (points + 1) / 4, Wave.From.NORTH),
+                new Wave.Group(Wave.Enemy.FIRE_ZOMBIE, points / 4, Wave.From.NORTH)), wave.groups());
     }
 
     private SiegeData announce(int number, List<Participant> present, IntUnaryOperator draw) {

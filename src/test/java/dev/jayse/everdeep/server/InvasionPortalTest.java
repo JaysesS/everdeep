@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.dryGround;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -55,7 +56,7 @@ class InvasionPortalTest {
     }
 
     private SiegeData place(Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded) {
-        var data = new SiegeData(new Wave.Planner(bound -> 0, surface, loaded));
+        var data = new SiegeData(dryGround(bound -> 0, surface, loaded));
         var target = new Siege.Target(core, new Cell(-12, 71, 0));
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(target, Siege.Dimension.OVERWORLD, true, target,
                 new Siege.Site() {
@@ -119,7 +120,7 @@ class InvasionPortalTest {
         assertEquals(ledge, notices.getFirst().portal());
         var floor = new ArrayList<>(List.of(ledge));
         var loading = new ArrayList<Cell>();
-        var planner = new Wave.Planner(n -> fail("no redraw"), point -> floor.contains(point) ? point : null,
+        var planner = dryGround(n -> fail("no redraw"), point -> floor.contains(point) ? point : null,
                 (x, z) -> loading.stream().noneMatch(p -> x == (p.x() >> 4) && z == (p.z() >> 4)));
         var active = SiegeData.load(data.save(new CompoundTag(), null), planner);
         var siege = active.siege();
@@ -156,7 +157,7 @@ class InvasionPortalTest {
         assertEquals(south, announced.portal());
         assertEquals(Wave.From.SOUTH, announced.groups().getFirst().direction());
         var restored = SiegeData.load(data.save(new CompoundTag(), null),
-                new Wave.Planner(n -> fail(), point -> point.equals(south) ? point : null, LOADED));
+                dryGround(n -> fail(), point -> point.equals(south) ? point : null, LOADED));
         assertTrue(restored.siege().advance(announced.preparationTicks(), team));
         assertTrue(deploy(restored.siege()));
         assertEquals(List.of(south), arrivals);
@@ -169,7 +170,7 @@ class InvasionPortalTest {
         var site = mock(Siege.Site.class);
         when(site.freeAndSupported(any())).thenReturn(true);
         when(site.install(any())).thenReturn(true);
-        var siege = new Siege(new Wave.Planner(n -> {
+        var siege = new Siege(dryGround(n -> {
             assertTrue(ready.get());
             return 0;
         }, column -> column.equals(north) ? column : null, (x, z) -> ready.get() || z != (north.z() >> 4) - 1));
@@ -195,7 +196,7 @@ class InvasionPortalTest {
         underground.clear();
         var choice = new Siege.View(core, 1000, previous, 20, Siege.Stage.REWARD, Set.of(voter),
                 Set.of(), previous.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
-        var waiting = new Wave.Planner(n -> fail("no wave draw until ground is confirmed"),
+        var waiting = dryGround(n -> fail("no wave draw until ground is confirmed"),
                 point -> point, (x, z) -> false);
         var siege = new Siege(waiting, choice, 2);
         if (timedOut) {
@@ -216,7 +217,7 @@ class InvasionPortalTest {
         assertTrue(underground.isEmpty());
         var east = new Cell(core.x() + 40, core.y(), core.z());
         var restored = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null),
-                new Wave.Planner(n -> 0, point -> point.equals(east) ? point : null, LOADED)).siege();
+                dryGround(n -> 0, point -> point.equals(east) ? point : null, LOADED)).siege();
         restored.advanceVote(1, team, n -> fail());
         restored.advanceVote(1, team, n -> fail());
         var preparation = restored.view().orElseThrow();
@@ -236,7 +237,7 @@ class InvasionPortalTest {
         assertNull(wave.portal());
         assertEquals(Wave.From.NORTH, wave.groups().getFirst().direction());
         var restored = SiegeData.load(data.save(new CompoundTag(), null),
-                new Wave.Planner(n -> fail(), point -> point.equals(north) ? point : null, LOADED));
+                dryGround(n -> fail(), point -> point.equals(north) ? point : null, LOADED));
         assertTrue(restored.siege().advance(wave.preparationTicks(), team));
         assertTrue(deploy(restored.siege()));
         assertEquals(List.of(north), arrivals);
@@ -276,7 +277,7 @@ class InvasionPortalTest {
         assertEquals(side, wave.groups().getFirst().direction());
         var checked = new ArrayList<Cell>();
         var loaded = SiegeData.load(data.save(new CompoundTag(), null),
-                new Wave.Planner(n -> fail("no redraw"), column -> {
+                dryGround(n -> fail("no redraw"), column -> {
                     checked.add(column);
                     return surface.apply(column);
                 }, LOADED));
@@ -297,7 +298,7 @@ class InvasionPortalTest {
         var nearest = new Cell(original.x() + 2, original.y(), original.z() + 1);
         var farther = new Cell(original.x(), original.y(), original.z() + 3);
         var loaded = SiegeData.load(data.save(new CompoundTag(), null),
-                new Wave.Planner(n -> fail(), column -> {
+                dryGround(n -> fail(), column -> {
                     if (column.equals(original)) return roof;
                     if (column.equals(nearest) || column.equals(farther) || column.z() > 0) return column;
                     return null;
@@ -311,7 +312,7 @@ class InvasionPortalTest {
         assertEquals(List.of(nearest, farther), arrivals);
         assertEquals(2, siege.view().orElseThrow().deployed());
         assertEquals(wave.count(), siege.view().orElseThrow().remaining());
-        var again = SiegeData.load(loaded.save(new CompoundTag(), null), new Wave.Planner(n -> fail(), p -> p, LOADED));
+        var again = SiegeData.load(loaded.save(new CompoundTag(), null), dryGround(n -> fail(), p -> p, LOADED));
         assertTrue(deploy(again.siege()));
         assertFalse(deploy(again.siege()));
         assertEquals(wave.count(), arrivals.size());
@@ -323,7 +324,7 @@ class InvasionPortalTest {
         var data = place(column -> column);
         var floor = new ArrayList<Cell>();
         var loaded = SiegeData.load(data.save(new CompoundTag(), null),
-                new Wave.Planner(n -> fail(), column -> column.z() > 0 || floor.contains(column) ? column : null, LOADED));
+                dryGround(n -> fail(), column -> column.z() > 0 || floor.contains(column) ? column : null, LOADED));
         var siege = loaded.siege();
         assertTrue(siege.advance(notices.getFirst().preparationTicks(), team));
         assertFalse(deploy(siege));

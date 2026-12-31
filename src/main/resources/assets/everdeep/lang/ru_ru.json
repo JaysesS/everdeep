@@ -35,6 +35,7 @@
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.siege.enemy": "%s · Волна %s",
   "everdeep.siege.mini_boss": "Мини-босс · %s",
+  "everdeep.siege.fire_zombie": "Огнестойкий зомби",
   "entity.everdeep.breach_golem": "Босс · Осадный голем",
   "everdeep.golem.entry": "%s · %s × %s · Из портала в снопе искр",
   "everdeep.golem.warning": "Голем готовит удар! Отойдите или укройтесь",

@@ -15,14 +15,22 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -51,10 +59,12 @@ final class WaveAttack {
     private static final String WAVE = "everdeep_wave";
     private static final String BATTLE = "everdeep_battle";
     private static final ResourceLocation MINI_HEALTH = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "mini_boss_health");
+    private static final ResourceKey<MobEffect> FIRE_RESISTANCE = ResourceKey.create(Registries.MOB_EFFECT,
+            ResourceLocation.withDefaultNamespace("fire_resistance"));
 
     static EntityType<? extends Mob> type(Wave.Enemy enemy) {
         return switch (enemy) {
-            case ZOMBIE -> EntityType.ZOMBIE;
+            case ZOMBIE, FIRE_ZOMBIE -> EntityType.ZOMBIE;
             case SKELETON -> EntityType.SKELETON;
             case SPIDER -> EntityType.SPIDER;
             case BREACH_GOLEM -> Everdeep.BREACH_GOLEM.get();
@@ -65,6 +75,15 @@ final class WaveAttack {
         var chunk = level.getChunkSource().getChunkNow(x, z);
         return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)
                 && level.areEntitiesLoaded(ChunkPos.asLong(x, z));
+    }
+
+    static Wave.Lava lavaSurface(Level level, Cell column) {
+        var pos = SiegeData.pos(column);
+        if (!level.getWorldBorder().isWithinBounds(pos)) return null;
+        var top = SafeTravel.top(level, pos, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).below();
+        if (!level.isInWorldBounds(top)) return null;
+        var fluid = level.getFluidState(top);
+        return fluid.is(FluidTags.LAVA) ? new Wave.Lava(top.getY(), fluid.isSource()) : null;
     }
 
     static Cell surface(Level level, Cell column) {
@@ -101,10 +120,14 @@ final class WaveAttack {
         }
     }
 
-    static boolean strengthen(Wave.Group group, AttributeInstance health) {
-        if (group.rank() != Wave.Rank.MINI_BOSS || health.hasModifier(MINI_HEALTH)) return false;
-        health.addPermanentModifier(new AttributeModifier(MINI_HEALTH, group.healthMultiplier() - 1,
-                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    static boolean prepare(Wave.Group group, AttributeInstance health, Consumer<Float> setHealth,
+                           BiPredicate<ResourceKey<MobEffect>, Integer> applyEffect) {
+        if (group.fireResistant() && !applyEffect.test(FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION)) return false;
+        if (group.rank() == Wave.Rank.MINI_BOSS && !health.hasModifier(MINI_HEALTH)) {
+            health.addPermanentModifier(new AttributeModifier(MINI_HEALTH, group.healthMultiplier() - 1,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            setHealth.accept((float) health.getValue());
+        }
         return true;
     }
 
@@ -117,7 +140,10 @@ final class WaveAttack {
         if (group.enemy() == Wave.Enemy.SKELETON) {
             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         }
-        if (strengthen(group, mob.getAttribute(Attributes.MAX_HEALTH))) mob.setHealth(mob.getMaxHealth());
+        if (!prepare(group, mob.getAttribute(Attributes.MAX_HEALTH), mob::setHealth, (key, duration) -> {
+            var effect = BuiltInRegistries.MOB_EFFECT.getHolderOrThrow(key);
+            return mob.addEffect(new MobEffectInstance(effect, duration)) && mob.hasEffect(effect);
+        })) return null;
         mob.setCustomName(SiegeMessages.enemy(group, battle.wave().number()));
         mob.setPersistenceRequired();
         mob.addTag(WAVE);

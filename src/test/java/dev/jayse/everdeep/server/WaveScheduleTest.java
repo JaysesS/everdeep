@@ -57,7 +57,7 @@ class WaveScheduleTest {
     void firstModelReservesTheRequiredCostBeforeSelectingRegulars(int number, int budget, int cost, int regulars) {
         var draws = new AtomicInteger();
         announce(number, bound -> {
-            assertEquals(3, bound);
+            assertEquals(4, bound);
             return draws.getAndIncrement() % bound;
         });
         var wave = home.getFirst();
@@ -71,7 +71,7 @@ class WaveScheduleTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,ZOMBIE", "1,SKELETON", "2,SPIDER"})
+    @CsvSource({"0,ZOMBIE", "1,SKELETON", "2,SPIDER", "3,FIRE_ZOMBIE"})
     void firstModelSelectsTheMiniBossFirstAndDoublesItsOwnHealthOnce(int first, Wave.Enemy type) {
         var draws = new AtomicInteger();
         announce(5, bound -> draws.getAndIncrement() == 0 ? first : (first + 1) % bound);
@@ -80,19 +80,22 @@ class WaveScheduleTest {
         assertEquals(type, leader.enemy());
         assertNotEquals(type, groups.getLast().enemy());
         var maxHealth = mock(AttributeInstance.class);
-        assertTrue(WaveAttack.strengthen(leader, maxHealth));
+        var currentHealth = new ArrayList<Float>();
+        when(maxHealth.getValue()).thenReturn(leader.enemy() == Wave.Enemy.SPIDER ? 32.0 : 40.0);
+        assertTrue(WaveAttack.prepare(leader, maxHealth, currentHealth::add, (key, duration) -> true));
         var applied = ArgumentCaptor.forClass(AttributeModifier.class);
         verify(maxHealth).addPermanentModifier(applied.capture());
         var restored = AttributeModifier.load(applied.getValue().save());
         assertNotNull(restored);
         assertEquals(AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, restored.operation());
         assertEquals(2, 1 + restored.amount());
+        assertEquals(List.of((float) maxHealth.getValue()), currentHealth);
         var loadedHealth = mock(AttributeInstance.class);
         when(loadedHealth.hasModifier(restored.id())).thenReturn(true);
-        assertFalse(WaveAttack.strengthen(leader, loadedHealth));
+        assertTrue(WaveAttack.prepare(leader, loadedHealth, value -> fail(), (key, duration) -> true));
         verify(loadedHealth, never()).addPermanentModifier(any());
         var regular = mock(AttributeInstance.class);
-        assertFalse(WaveAttack.strengthen(groups.getLast(), regular));
+        assertTrue(WaveAttack.prepare(groups.getLast(), regular, value -> fail(), (key, duration) -> true));
         verify(regular, never()).addPermanentModifier(any());
     }
 

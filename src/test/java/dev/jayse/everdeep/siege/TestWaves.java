@@ -1,12 +1,19 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
 public final class TestWaves {
     public static final Wave.Planner ZOMBIES = onFlatGround(bound -> 0);
 
     public static Wave.Planner onFlatGround(IntUnaryOperator draw) {
-        return new Wave.Planner(draw, column -> column, (x, z) -> true);
+        return dryGround(draw, column -> column, (x, z) -> true);
+    }
+
+    public static Wave.Planner dryGround(IntUnaryOperator draw, Function<Cell, Cell> surface,
+                                         BiPredicate<Integer, Integer> loaded) {
+        return new Wave.Planner(draw, surface, loaded, column -> null);
     }
 
     private TestWaves() {}

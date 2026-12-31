@@ -36,7 +36,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final int FORMAT = 6;
+    private static final int FORMAT = 7;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -75,7 +75,7 @@ public final class SiegeData extends SavedData {
     public static SiegeData get(MinecraftServer server) {
         var level = server.overworld();
         var planner = new Wave.Planner(level.random::nextInt, column -> WaveAttack.surface(level, column),
-                (x, z) -> WaveAttack.loaded(level, x, z));
+                (x, z) -> WaveAttack.loaded(level, x, z), column -> WaveAttack.lavaSurface(level, column));
         var factory = new Factory<>(() -> new SiegeData(planner),
                 (tag, registries) -> load(tag, planner, level.getGameTime()));
         return level.getDataStorage().computeIfAbsent(factory, "everdeep_siege");

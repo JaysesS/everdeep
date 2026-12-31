@@ -20,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.dryGround;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SiegeDisplayTest {
@@ -32,7 +33,7 @@ class SiegeDisplayTest {
         var wave = Wave.announce(1, 2, center, ZOMBIES);
         var choice = new Siege.View(center, 1000, wave, 20, Siege.Stage.REWARD, Set.of(first.id, second.id),
                 Set.of(), wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
-        var planner = new Wave.Planner(n -> fail(), p -> p, (x, z) -> false);
+        var planner = dryGround(n -> fail(), p -> p, (x, z) -> false);
         var siege = new Siege(planner, choice, 2);
         var data = new SiegeData(siege);
         var team = List.of(first.member(data), second.member(data));

@@ -95,7 +95,7 @@
 - [x] [05.02 · Удержать объявленное направление вторжения](../waves/issues/02-invasion.md) · после [05.01](../waves/issues/01-roster.md)
 - [x] [05.03 · Встретить мини-босса или босса по расписанию](../waves/issues/03-schedule.md) · [№4](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [x] [05.04 · Провести бой с первым боссом Everdeep](../waves/issues/04-boss.md) · [№4](../waves/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md)
-- [ ] [05.05 · Учесть лавовый ров до первой волны](../waves/issues/05-adapt.md) · [№5](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [x] [05.05 · Учесть лавовый ров до первой волны](../waves/issues/05-adapt.md) · [№5](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [ ] [05.06 · Отразить «Стремительный штурм»](../waves/issues/06-rush.md) · [№38](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [ ] [05.07 · Вывести резерв без превышения ста живых](../waves/issues/07-reinforcements.md) · [№22](../waves/spec.md#testing-decisions) · после [05.02](../waves/issues/02-invasion.md), [03.03](../siege-cycle/issues/03-clear.md)
 - [ ] [05.08 · Восстановить незавершённый выход подкрепления](../waves/issues/08-resume-reserve.md) · [№22](../waves/spec.md#testing-decisions) · после [05.07](../waves/issues/07-reinforcements.md), [03.04](../siege-cycle/issues/04-pause.md)
@@ -283,6 +283,8 @@
 - [05.03](../waves/issues/03-schedule.md) · Первым выходит мини-босс из рядовых либо отдельный осадный голем на десятой волне и затем через десять. Сохранённая роль и порядковый номер выхода исключают повтор.
 
 - [05.04](../waves/issues/04-boss.md) · Осадный голем предупреждает об ударной волне. Укрытие и выход за радиус помогают избежать толчка. Пауза сохраняет заряд, гибель босса прекращает удары. Откат времени мира сохраняет остаток заряда, ремонт ядра не вытесняет предупреждение. Личный индикатор над прицелом оставляет сводку и сообщения о ремонте в строке действий.
+
+- [05.05](../waves/issues/05-adapt.md) · Ров на объявляемом подходе повышает шанс огнестойкого зомби до 40%. Изменения после объявления влияют на следующий подбор.
 
 ### История обсуждений
 

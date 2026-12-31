@@ -74,7 +74,8 @@ final class SiegeMessages {
 
     private static Component name(Wave.Group group) {
         if (group.enemy() == Wave.Enemy.BREACH_GOLEM) return Component.translatable("entity.everdeep.breach_golem");
-        var species = Component.translatable("entity.minecraft." + group.enemy().name().toLowerCase(Locale.ROOT));
+        var species = group.enemy() == Wave.Enemy.FIRE_ZOMBIE ? Component.translatable("everdeep.siege.fire_zombie")
+                : Component.translatable("entity.minecraft." + group.enemy().name().toLowerCase(Locale.ROOT));
         return group.rank() == Wave.Rank.MINI_BOSS ? Component.translatable("everdeep.siege.mini_boss", species) : species;
     }
 
