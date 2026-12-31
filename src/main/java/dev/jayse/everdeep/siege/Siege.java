@@ -305,6 +305,10 @@ public final class Siege {
         return accepted || after < before;
     }
 
+    public static CreativeTransfer creativeTransfers() {
+        return new CreativeTransfer();
+    }
+
     public static <T> boolean canCarry(Artifacts.Inventory<T> player, T incoming, int replacedSlot) {
         return Artifacts.accepts(player, incoming, replacedSlot);
     }

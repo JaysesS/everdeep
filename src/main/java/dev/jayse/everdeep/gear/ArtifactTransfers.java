@@ -3,10 +3,12 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.Siege;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
+import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -16,6 +18,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -59,10 +62,25 @@ public final class ArtifactTransfers {
     public static void returnInputs(Inventory inventory, List<ItemStack> inputs, Runnable transfer) {
         if (inputs.stream().noneMatch(ArtifactTransfers::relevant)) {
             transfer.run();
-        } else if (!returnInputs(new CarriedArtifacts(inventory), inputs, transfer)) {
-            explain(inventory.player);
-            if (inventory.player instanceof ServerPlayer player) player.containerMenu.sendAllDataToRemote();
+            return;
         }
+        var held = new ArrayList<ItemStack>();
+        for (var item : inventory.items) if (!item.isEmpty()) held.add(item);
+        int empty = inventory.items.size() - held.size();
+        // Recipe-book returns may merge into an occupied off hand. Trade payments cannot.
+        var offhand = inventory.getItem(Inventory.SLOT_OFFHAND);
+        if (inventory.player.containerMenu instanceof RecipeBookMenu<?, ?> && !offhand.isEmpty()) held.add(offhand);
+        if (!roomForInputs(held, inputs, empty, ItemStack::getCount, inventory::getMaxStackSize,
+                ItemStack::isSameItemSameComponents)) {
+            if (inventory.player instanceof ServerPlayer player) {
+                player.displayClientMessage(Component.translatable("everdeep.artifact.no_space"), true);
+            }
+        } else if (returnInputs(new CarriedArtifacts(inventory), inputs, transfer)) {
+            return;
+        } else {
+            explain(inventory.player);
+        }
+        if (inventory.player instanceof ServerPlayer player) player.containerMenu.sendAllDataToRemote();
     }
 
     static <T> boolean returnInputs(Artifacts.Inventory<T> inventory, List<T> inputs, Runnable transfer) {
@@ -71,22 +89,29 @@ public final class ArtifactTransfers {
         return true;
     }
 
-    public static boolean roomForPayment(Inventory inventory, List<ItemStack> payment) {
-        if (payment.stream().noneMatch(ArtifactTransfers::relevant)) return true;
-        int empty = 0;
-        for (var item : inventory.items) if (item.isEmpty()) empty++;
-        return roomForPayment(payment, empty, stack -> {
-            int remaining = stack.getCount();
-            for (var item : inventory.items) {
-                if (ItemStack.isSameItemSameComponents(item, stack)) remaining -= item.getMaxStackSize() - item.getCount();
+    // Reserve room for all inputs before vanilla can partially clear either menu.
+    static <T> boolean roomForInputs(List<T> held, List<T> inputs, int empty, ToIntFunction<T> count,
+                                     ToIntFunction<T> capacity, BiPredicate<T, T> same) {
+        var stacks = new ArrayList<>(held);
+        int[] room = new int[held.size() + inputs.size()];
+        for (int i = 0; i < held.size(); i++) {
+            var item = held.get(i);
+            room[i] = capacity.applyAsInt(item) - count.applyAsInt(item);
+        }
+        for (var item : inputs) {
+            int need = count.applyAsInt(item);
+            for (int i = 0; i < stacks.size() && need > 0; i++) {
+                if (room[i] <= 0 || !same.test(item, stacks.get(i))) continue;
+                int merged = Math.min(need, room[i]);
+                need -= merged;
+                room[i] -= merged;
             }
-            return remaining <= 0;
-        });
-    }
-
-    static <T> boolean roomForPayment(List<T> payment, int empty, Predicate<T> fitsExisting) {
-        // With a non-stackable bag or artifact, at most one other payment can use existing stacks.
-        return payment.stream().filter(fitsExisting.negate()).count() <= empty;
+            if (need == 0) continue;
+            if (empty-- <= 0 || need > capacity.applyAsInt(item)) return false;
+            room[stacks.size()] = capacity.applyAsInt(item) - need;
+            stacks.add(item);
+        }
+        return true;
     }
 
     public static boolean creative(ServerPlayer player, int index, ItemStack stack) {

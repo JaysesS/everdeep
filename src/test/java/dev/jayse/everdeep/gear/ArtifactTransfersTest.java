@@ -123,8 +123,25 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
     void tradeWithTwoNonStackablePaymentsCannotClearJustTheFirst() {
         var bag = new Item(null, null, List.of(ore, spare));
         var payment = List.of(ore, bag);
-        assertFalse(ArtifactTransfers.roomForPayment(payment, 1, ignored -> false));
-        assertTrue(ArtifactTransfers.roomForPayment(payment, 2, ignored -> false));
-        assertTrue(ArtifactTransfers.roomForPayment(payment, 1, item -> item == ore));
+        assertFalse(ArtifactTransfers.roomForInputs(List.of(), payment, 1, this::count, item -> 1, Item::equals));
+        assertTrue(ArtifactTransfers.roomForInputs(List.of(), payment, 2, this::count, item -> 1, Item::equals));
+        assertTrue(ArtifactTransfers.roomForInputs(List.of(ore), payment, 1, this::count,
+                item -> item == ore ? 64 : 1, Item::equals));
+    }
+
+    @Test
+    void recipeBookKeepsTheBagInTheGridIfTheLastStoneWouldUseItsSlot() {
+        record Stack(String item, int count) {
+            int capacity() { return item.equals("bag") ? 1 : 64; }
+            boolean same(Stack other) { return item.equals(other.item); }
+        }
+        var partial = List.of(new Stack("stone", 63));
+        var bag = new Stack("bag", 1);
+        var one = new Stack("stone", 1);
+        for (var inputs : List.of(List.of(new Stack("stone", 2), bag), List.of(one, one, bag), List.of(one, bag, one))) {
+            assertFalse(ArtifactTransfers.roomForInputs(partial, inputs, 1, Stack::count, Stack::capacity, Stack::same));
+            assertTrue(ArtifactTransfers.roomForInputs(partial, inputs, 2, Stack::count, Stack::capacity, Stack::same));
+        }
+        assertTrue(ArtifactTransfers.roomForInputs(partial, List.of(one, bag), 1, Stack::count, Stack::capacity, Stack::same));
     }
 }

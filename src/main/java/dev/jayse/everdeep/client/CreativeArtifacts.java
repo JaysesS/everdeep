@@ -1,64 +1,71 @@
 package dev.jayse.everdeep.client;
 
-import dev.jayse.everdeep.gear.ArtifactTransfers;
+import dev.jayse.everdeep.gear.CarriedArtifacts;
 import dev.jayse.everdeep.network.CreativeMove;
+import dev.jayse.everdeep.siege.CreativeTransfer.Action;
+import dev.jayse.everdeep.siege.CreativeTransfer.Change;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
-import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class CreativeArtifacts {
-    // Only on the client thread during one click or hotbar load.
-    private static List<Runnable> delayed;
+    private static long sequence;
+    private static List<Runnable> drops;
 
     public static boolean defer(int slot, Runnable send) {
-        if (delayed == null || slot != -1 && (slot < InventoryMenu.ARMOR_SLOT_START || slot > InventoryMenu.SHIELD_SLOT)) {
-            return false;
+        if (drops == null) return false;
+        if (slot == -1) {
+            drops.add(send);
+            return true;
         }
-        delayed.add(send);
-        return true;
+        // Never echo unchanged personal slots. Auto-pickup may already have filled one on the server.
+        return slot >= InventoryMenu.ARMOR_SLOT_START && slot <= InventoryMenu.SHIELD_SLOT;
     }
 
-    private static List<ItemStack> snapshot(InventoryMenu menu) {
-        var items = new ArrayList<ItemStack>(CreativeMove.CURSOR + 1);
-        for (var item : menu.getItems()) items.add(item.copy());
-        // Even an ordinary cursor item must survive a rejected exchange with a bag.
-        items.add(menu.getCarried().copy());
+    private static List<ItemStack> snapshot(CarriedArtifacts inventory) {
+        var items = new ArrayList<ItemStack>(inventory.slots());
+        for (int i = 0; i < inventory.slots(); i++) items.add(inventory.item(i).copy());
         return items;
     }
 
-    public static void move(Minecraft client, boolean drop, Runnable action) {
-        if (delayed != null || client.player == null) {
+    public static void move(Minecraft client, Action type, Runnable action) {
+        if (drops != null || client.player == null) {
             action.run();
             return;
         }
-        var menu = client.player.inventoryMenu;
-        var before = snapshot(menu);
-        var packets = new ArrayList<Runnable>();
-        delayed = packets;
+        var inventory = new CarriedArtifacts(client.player.getInventory());
+        var before = snapshot(inventory);
+        var pending = new ArrayList<Runnable>();
+        drops = pending;
         try {
             action.run();
         } finally {
-            delayed = null;
+            drops = null;
         }
-        var move = changes(before, snapshot(menu), ArtifactTransfers::relevant, ItemStack::matches);
-        if (move == null) packets.forEach(Runnable::run);
-        else PacketDistributor.sendToServer(drop ? move.dropping() : move);
+        var edits = changes(before, snapshot(inventory), ItemStack::matches);
+        if (edits.isEmpty()) {
+            // Dropping a copy directly from the catalog has no personal source.
+            pending.forEach(Runnable::run);
+        } else {
+            var move = new CreativeMove<>(++sequence, Action.EDIT, edits);
+            PacketDistributor.sendToServer(switch (type) {
+                case DROP -> move.dropping();
+                case PICK -> move.picking();
+                case EDIT -> move;
+            });
+        }
     }
 
-    static <T> CreativeMove<T> changes(List<T> before, List<T> after, Predicate<T> tracked, BiPredicate<T, T> same) {
-        var changes = new ArrayList<CreativeMove.Change<T>>();
-        boolean relevant = false;
-        for (int i = InventoryMenu.ARMOR_SLOT_START; i < before.size(); i++) {
+    static <T> List<Change<T>> changes(List<T> before, List<T> after, BiPredicate<T, T> same) {
+        var changes = new ArrayList<Change<T>>();
+        for (int i = 0; i < before.size(); i++) {
             T old = before.get(i), now = after.get(i);
-            if (same.test(old, now)) continue;
-            relevant |= i == CreativeMove.CURSOR || tracked.test(old) || tracked.test(now);
-            changes.add(new CreativeMove.Change<>(i, old, now));
+            if (!same.test(old, now)) changes.add(new Change<>(i, old, now));
         }
-        return relevant ? new CreativeMove<>(changes) : null;
+        return changes;
     }
 }
