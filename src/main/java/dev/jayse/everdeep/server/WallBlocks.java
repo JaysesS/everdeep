@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.FallingBlock;
@@ -46,6 +47,8 @@ interface WallBlocks {
         public Support support(BlockPos pos) {
             if (!level.isLoaded(pos)) return null;
             var state = level.getBlockState(pos);
+            // Torches detach synchronously in updateShape. Only it needs to read their mount.
+            if (state.getBlock() instanceof BaseTorchBlock) return null;
             if (state.isAir() || state.getBlock() instanceof CoreBlock || state.getDestroySpeed(level, pos) < 0) return null;
             var below = level.getBlockState(pos.below());
             boolean scaffold = state.getBlock() instanceof ScaffoldingBlock;

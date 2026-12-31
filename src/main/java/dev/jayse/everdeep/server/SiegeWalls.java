@@ -113,6 +113,11 @@ final class SiegeWalls implements Breach.World {
     }
 
     private void checkAttachments(BlockPos pos) {
+        // Scaffolding has a solid top but no side support or soil for a chorus branch.
+        if (blocks.isScaffold(pos)) {
+            checkSupport(pos.above());
+            return;
+        }
         for (var direction : Direction.values()) checkSupport(pos.relative(direction));
         // A chorus branch checks the block below the adjoining stem.
         for (var direction : Direction.Plane.HORIZONTAL) checkSupport(pos.above().relative(direction));

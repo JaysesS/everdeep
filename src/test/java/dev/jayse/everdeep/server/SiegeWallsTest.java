@@ -169,7 +169,7 @@ class SiegeWallsTest {
         var slab = bottom.below();
         standing.put(slab, () -> ordinary(true));
         standing.put(first, () -> new WallBlocks.Support(firstLayer, true, !standing.containsKey(bottom), null, 0, false));
-        standing.put(sand, () -> new WallBlocks.Support(FallingBlock.class, true, !standing.containsKey(first), null, 0, false));
+        placeSand(sand);
         var dropFlags = new HashMap<BlockPos, Boolean>();
         doAnswer(call -> {
             BlockPos pos = call.getArgument(0);
@@ -307,18 +307,56 @@ class SiegeWallsTest {
         standing.put(target.east(), () -> ordinary(true));
         for (int i = 1; i <= 8; i++) {
             var sand = target.above(i);
-            standing.put(sand, () -> new WallBlocks.Support(FallingBlock.class, true,
-                    !standing.containsKey(sand.below()), null, 0, false));
+            placeSand(sand);
             scaffold(sand.east(), 0);
         }
-        doAnswer(call -> {
-            standing.remove((BlockPos) call.getArgument(0));
-            return null;
-        }).when(blocks).fall(any());
+        removeFallingSand();
         assertTrue(walls.removeWithoutDrops(left));
         assertEquals(9, standing.size());
         assertEquals(0, distances.get(target.above(8).east()));
         verify(blocks, times(1)).isScaffold(target.above(8).east());
+    }
+
+    @Test
+    void aBreakingScaffoldDoesNotCheckSideAttachmentsOutsideTheLoadedArea() {
+        var target = placeSupport().east(12);
+        standing.put(target, () -> ordinary(true));
+        for (int i = 0; i <= 6; i++) scaffold(target.above().east(i), i);
+        var torch = target.above().east(7);
+        standing.put(torch, () -> fail("the wall torch is attached to x=16"));
+        assertTrue(walls.removeWithoutDrops(new Cell(target.getX(), target.getY(), target.getZ())));
+        assertTrue(distances.isEmpty());
+        assertTrue(standing.containsKey(torch));
+    }
+
+    @Test
+    void aTowerOfSandAndScaffoldsDoesNotCheckTheDiagonalTorchAtItsFarEnd() {
+        var target = placeSupport();
+        var base = target;
+        for (int span = 0; span < 8; span++) {
+            for (int i = 0; i <= 6; i++) scaffold(base.above().east(i), i);
+            base = base.above(2).east(6);
+            placeSand(base);
+        }
+        for (int i = 0; i <= 2; i++) scaffold(base.above().east(i), i);
+        var torch = base.above(2).east(3);
+        standing.put(torch, () -> fail("the diagonal torch is attached to x=48"));
+        removeFallingSand();
+        assertTrue(walls.removeWithoutDrops(left));
+        assertEquals(Set.of(torch), standing.keySet());
+        verify(blocks, times(8)).fall(any());
+    }
+
+    private void placeSand(BlockPos sand) {
+        standing.put(sand, () -> new WallBlocks.Support(FallingBlock.class, true,
+                !standing.containsKey(sand.below()), null, 0, false));
+    }
+
+    private void removeFallingSand() {
+        doAnswer(call -> {
+            standing.remove((BlockPos) call.getArgument(0));
+            return null;
+        }).when(blocks).fall(any());
     }
 
     @Test
