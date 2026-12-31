@@ -21,7 +21,7 @@ abstract class WaveRemovalMixin implements WaveRecovery.Registered {
     // Tracking can stop before removal or resume without another join event.
     @Inject(method = "setRemoved", at = @At("HEAD"))
     private void everdeep$rememberEnemy(Entity.RemovalReason reason, CallbackInfo callback) {
-        if (reason.shouldDestroy() || reason == Entity.RemovalReason.UNLOADED_TO_CHUNK) {
+        if (reason.shouldDestroy()) {
             WaveRecovery.beforeRemoval((Entity) (Object) this, reason);
         }
     }

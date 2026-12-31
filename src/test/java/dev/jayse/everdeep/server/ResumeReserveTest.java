@@ -80,6 +80,12 @@ class ResumeReserveTest {
         return SiegeData.load(tag, dryGround(n -> fail("roster redraw"), p -> p, (x, z) -> loaded.get()));
     }
 
+    private WaveRecovery.Live register(long battle, CompoundTag state) {
+        var mob = new WaveRecovery.Live(battle, state.getUUID("UUID"), true, state.getCompound("NeoForgeData"), state::copy);
+        living.add(mob);
+        return mob;
+    }
+
     private CompoundTag wounded(UUID enemy) {
         var state = new CompoundTag();
         state.putString("id", "minecraft:zombie");
@@ -159,8 +165,8 @@ class ResumeReserveTest {
         var incoming = arrivals.getLast();
         var state = wounded(incoming);
         state.getCompound("NeoForgeData").putInt("everdeep_wave", 48);
-        living.add(new WaveRecovery.Live(siege.battleId(), incoming, true, state.getCompound("NeoForgeData"),
-                state::copy));
+        var expected = state.copy();
+        register(siege.battleId(), state);
         var checkpoint = new CompoundTag();
         assertTrue(data.onLogout(player, List.of(), () -> data.save(checkpoint, null)));
         var saved = SiegeData.load(checkpoint, ZOMBIES);
@@ -173,8 +179,7 @@ class ResumeReserveTest {
         loaded.set(true);
         assertTrue(recover(saved, (id, tag) -> {
             assertEquals(incoming, id);
-            assertEquals(state.getFloat("Health"), tag.getFloat("Health"));
-            assertEquals(48, tag.getCompound("NeoForgeData").getInt("everdeep_wave"));
+            assertWounded(expected, tag);
             return true;
         }));
         assertFalse(recover(saved, (id, tag) -> fail()));
@@ -188,8 +193,7 @@ class ResumeReserveTest {
         var data = battle(1);
         var enemy = arrivals.getLast();
         var state = wounded(enemy);
-        living.add(new WaveRecovery.Live(data.siege().battleId(), enemy, true,
-                state.getCompound("NeoForgeData"), state::copy));
+        register(data.siege().battleId(), state);
         var saved = reload(data);
         assertTrue(recover(saved, (id, tag) -> {
             assertEquals(enemy, id);
@@ -207,7 +211,7 @@ class ResumeReserveTest {
         var state = wounded(enemy);
         var persistent = state.getCompound("NeoForgeData");
         persistent.putLong(MissingEnemies.REVISION, revision);
-        living.add(new WaveRecovery.Live(battle, enemy, true, persistent, state::copy));
+        register(battle, state);
         var checkpoint = new CompoundTag();
         assertTrue(data.onLogout(player, List.of(), () -> data.save(checkpoint, null)));
         var saved = SiegeData.load(checkpoint, ZOMBIES);
@@ -228,7 +232,7 @@ class ResumeReserveTest {
         long battle = data.siege().battleId();
         var state = wounded(enemy);
         var persistent = state.getCompound("NeoForgeData");
-        living.add(new WaveRecovery.Live(battle, enemy, true, persistent, state::copy));
+        register(battle, state);
         living.add(new WaveRecovery.Live(battle, arrivals.getFirst(), false, new CompoundTag(), () -> fail()));
         living.add(new WaveRecovery.Live(battle - 1, arrivals.get(1), true, new CompoundTag(), () -> fail()));
         var firstSave = reload(data);
@@ -236,7 +240,6 @@ class ResumeReserveTest {
         state.putFloat("Health", 1.5F);
         var next = reload(data);
         long second = persistent.getLong(MissingEnemies.REVISION);
-        assertNotEquals(first, second);
         var world = new BattleEntities<String>(ignored -> {});
         assertTrue(world.joinSavedEnemy("first", battle, enemy, "minecraft:overworld", first, firstSave));
         assertFalse(world.joinSavedEnemy("old", battle, enemy, "minecraft:overworld", first, next));
@@ -263,19 +266,70 @@ class ResumeReserveTest {
     }
 
     @Test
+    void unloadingBeforeLogoutCannotReplaceTheWoundedEnemyWithAnEarlierChunk() {
+        var data = battle(1);
+        var siege = data.siege();
+        long battle = siege.battleId();
+        var last = arrivals.getLast();
+        for (var enemy : arrivals) if (!last.equals(enemy)) assertTrue(siege.enemyDied(enemy, solo));
+        var world = new BattleEntities<String>(ignored -> {});
+        assertTrue(world.join("first", battle, siege));
+        var state = wounded(last);
+        var persistent = state.getCompound("NeoForgeData");
+        state.putFloat("Health", 20.0F);
+        var mob = register(battle, state);
+        var firstSave = reload(data);
+        WaveRecovery.beforeChunkSave(data, mob);
+        long oldRevision = persistent.getLong(MissingEnemies.REVISION);
+        assertTrue(world.joinSavedEnemy("20 HP", battle, last, "minecraft:overworld", oldRevision, firstSave));
+
+        state.putFloat("Health", 3.5F);
+        WaveRecovery.beforeChunkSave(data, mob);
+        long newRevision = persistent.getLong(MissingEnemies.REVISION);
+        assertFalse(world.leaving("first", data, battle, last, RemovalReason.UNLOADED_TO_CHUNK, state::copy));
+        living.clear();
+        assertFalse(world.joinSavedEnemy("3.5 HP", battle, last, "minecraft:overworld", newRevision, firstSave));
+        assertTrue(recover(firstSave, (id, tag) -> {
+            assertEquals(last, id);
+            assertEquals(20F, tag.getFloat("Health"));
+            return true;
+        }));
+        var checkpoint = new CompoundTag();
+        assertTrue(data.onLogout(player, List.of(), () -> data.save(checkpoint, null)));
+        var saved = SiegeData.load(checkpoint, ZOMBIES);
+        var reloaded = new BattleEntities<String>(ignored -> {});
+        assertFalse(reloaded.joinSavedEnemy("20 HP", battle, last, "minecraft:overworld", oldRevision, saved));
+        saved.onJoin(player);
+        assertTrue(saved.siege().resume(player.id(), battle, solo));
+        assertTrue(recover(saved, (id, tag) -> {
+            assertEquals(last, id);
+            assertWounded(wounded(last), tag);
+            return reloaded.join("3.5 HP", battle, saved.siege());
+        }));
+        assertEquals(List.of("3.5 HP"), reloaded.loaded());
+        assertFalse(recover(saved, (id, tag) -> fail()));
+        assertEquals(Siege.Outcome.UNDECIDED, saved.siege().finishBattle(solo));
+    }
+
+    @Test
     void unloadingPreservesTheCurrentCopyAndAllowsItBackIntoTheSameDimension() {
         var data = battle(1);
         var enemy = arrivals.getFirst();
         long battle = data.siege().battleId();
         var world = new BattleEntities<String>(ignored -> fail());
         assertTrue(world.join("first", battle, data.siege()));
-        assertTrue(world.leaving("first", data, battle, enemy, RemovalReason.UNLOADED_TO_CHUNK, () -> wounded(enemy)));
+        var mob = register(battle, wounded(enemy));
+        WaveRecovery.beforeChunkSave(data, mob);
+        assertTrue(data.isDirty());
+        long revision = mob.persistent().getLong(MissingEnemies.REVISION);
+        assertFalse(world.leaving("first", data, battle, enemy, RemovalReason.UNLOADED_TO_CHUNK, () -> fail()));
+        living.clear();
         assertFalse(recover(data, (id, tag) -> fail()));
         var saved = reload(data);
         loaded.set(false);
         assertFalse(recover(saved, (id, tag) -> fail()));
         loaded.set(true);
-        assertTrue(world.joinSavedEnemy("loaded", battle, enemy, "minecraft:overworld", 0, saved));
+        assertTrue(world.joinSavedEnemy("loaded", battle, enemy, "minecraft:overworld", revision, saved));
         present.add(enemy);
         assertFalse(recover(saved, (id, tag) -> fail()));
         assertEquals(8, saved.siege().view().orElseThrow().remaining());

@@ -48,12 +48,18 @@ final class MissingEnemies {
         return true;
     }
 
-    void remember(Siege siege, long battle, UUID enemy, Supplier<CompoundTag> snapshot) {
-        if (!siege.tracksEnemy(battle, enemy)) return;
+    boolean remember(Siege siege, long battle, UUID enemy, CompoundTag persistent, Supplier<CompoundTag> snapshot) {
+        if (!siege.tracksEnemy(battle, enemy)) return false;
         var prior = snapshots.get(enemy);
-        if (prior != null && prior.battle() == battle && prior.removed()) return;
-        snapshots.put(enemy, new Snapshot(battle, snapshot.get().copy(), false));
+        if (prior != null && prior.battle() == battle && prior.removed()) return false;
+        var state = snapshot.get().copy();
+        if (prior != null && prior.battle() == battle && prior.state().equals(state)) return false;
+        // Siege and chunk saves share a revision until the living enemy changes.
+        persistent.putLong(REVISION, persistent.getLong(REVISION) + 1);
+        state.put("NeoForgeData", persistent.copy());
+        snapshots.put(enemy, new Snapshot(battle, state, false));
         pending.remove(enemy);
+        return true;
     }
 
     void forget(UUID id) {

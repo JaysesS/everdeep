@@ -46,10 +46,7 @@ final class BattleEntities<T> {
     boolean leaving(T entity, SiegeData data, long battle, UUID enemy, RemovalReason reason, Supplier<CompoundTag> snapshot) {
         // Rejecting an old chunk copy also calls discard before that copy has joined.
         if (battles.getOrDefault(entity, Siege.NO_BATTLE) != battle) return false;
-        if (reason.shouldDestroy()) return data.missing.removed(data.siege(), battle, enemy, reason, snapshot);
-        if (reason != RemovalReason.UNLOADED_TO_CHUNK || !data.siege().tracksEnemy(battle, enemy)) return false;
-        data.missing.remember(data.siege(), battle, enemy, snapshot);
-        return true;
+        return data.missing.removed(data.siege(), battle, enemy, reason, snapshot);
     }
 
     void removeExpired(Siege siege) {

@@ -31,27 +31,36 @@ public record WaveRecovery(MinecraftServer server, Siege siege) implements Missi
     record Live(long battle, UUID enemy, boolean registered, CompoundTag persistent,
                 Supplier<CompoundTag> snapshot) {}
 
+    private static Live live(Mob mob) {
+        return new Live(WaveAttack.battleOf(mob), mob.getUUID(), ((Registered) mob).everdeep$registered(),
+                mob.getPersistentData(), () -> snapshot(mob));
+    }
+
     static List<Live> living(List<Entity> tracked) {
         var living = new ArrayList<Live>();
         for (var entity : tracked) {
-            if (entity instanceof Mob mob && mob.isAlive()) {
-                living.add(new Live(WaveAttack.battleOf(mob), mob.getUUID(), ((Registered) mob).everdeep$registered(),
-                        mob.getPersistentData(), () -> snapshot(mob)));
-            }
+            if (entity instanceof Mob mob && mob.isAlive()) living.add(live(mob));
         }
         return living;
     }
 
+    public static void beforeChunkSave(Entity entity) {
+        if (!(entity instanceof Mob mob) || !(mob.level() instanceof ServerLevel level) || !mob.isAlive()
+                || WaveAttack.battleOf(mob) == Siege.NO_BATTLE) return;
+        beforeChunkSave(SiegeData.get(level.getServer()), live(mob));
+    }
+
+    static void beforeChunkSave(SiegeData data, Live mob) {
+        if (data.readable() && checkpoint(data, mob)) data.setDirty();
+    }
+
+    private static boolean checkpoint(SiegeData data, Live mob) {
+        return mob.registered() && data.missing.remember(data.siege(), mob.battle(), mob.enemy(),
+                mob.persistent(), mob.snapshot());
+    }
+
     static void checkpoint(SiegeData data, List<Live> living) {
-        for (var mob : living) {
-            if (!mob.registered()) continue;
-            data.missing.remember(data.siege(), mob.battle(), mob.enemy(), () -> {
-                // The next entity save must identify this exact siege checkpoint.
-                var persistent = mob.persistent();
-                persistent.putLong(MissingEnemies.REVISION, persistent.getLong(MissingEnemies.REVISION) + 1);
-                return mob.snapshot().get();
-            });
-        }
+        for (var mob : living) checkpoint(data, mob);
     }
 
     private static CompoundTag snapshot(Mob mob) {
