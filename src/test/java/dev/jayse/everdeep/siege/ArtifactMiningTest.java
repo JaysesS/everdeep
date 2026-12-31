@@ -246,20 +246,45 @@ class ArtifactMiningTest {
         player.inventory.get(12).rarity = GearRarity.LEGENDARY;
         for (int i = 0; i < actions; i++) mined(9);
         var drill = new HandDrill(GearRarity.UNCOMMON, 0);
+        assertEquals(110, bonus());
+        assertPass(drill, 3.5f, 6 * drill.speedMultiplier() + 5, 26.25f, 4);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UNCOMMON, UNCOMMON, 10, 3.5, 4.2, 25", "UNCOMMON, EPIC, 0, 3.5, 2.1, 50",
+            "RARE, LEGENDARY, 0, 22.5, 2.7, 250"})
+    void firstModelAirbornePassKeepsFractionalSpeed(GearRarity drillRarity, GearRarity minerRing,
+                                                    int efficiency, float hardness, float speed, int ticks) {
+        wear(minerRing);
+        var drill = new HandDrill(drillRarity, 0);
+        float airborne = (6 * drill.speedMultiplier() + efficiency) / 5;
+        assertPass(drill, hardness, airborne, speed, ticks);
+    }
+
+    @Test
+    void aSlightlySlowerPassStillRequiresAnExtraTick() {
+        var drill = new HandDrill(GearRarity.UNCOMMON, 0);
+        float justBelow = Math.nextDown(4.2f);
+        float justAbove = Math.nextUp(4.2f);
+        assertPass(drill, 3.5f, justBelow, justBelow, 26);
+        assertPass(drill, 3.5f, justAbove, justAbove, 25);
+        assertPass(drill, Math.nextUp(3.5f), 4.2f, 4.2f, 26);
+    }
+
+    private void assertPass(HandDrill drill, float hardness, float baseSpeed, float speed, int ticks) {
         var world = new HandDrill.World() {
             @Override public HandDrill.Rock rock(Cell cell) {
-                return new HandDrill.Rock("cobbled_deepslate", HandDrill.Level.IRON, 3.5f, false, false, false);
+                return new HandDrill.Rock("rock", HandDrill.Level.IRON, hardness, false, false, false);
             }
             @Override public float speed(Cell cell) {
-                return siege.mining(id, Siege.artifacts(player)).speed(6 * drill.speedMultiplier() + 5);
+                return siege.mining(id, Siege.artifacts(player)).speed(baseSpeed);
             }
             @Override public boolean mine(Cell cell) { return true; }
             @Override public int applyWear() { return 1; }
         };
-        assertEquals(110, bonus());
         var center = new Cell(8, 24, 10);
         var pass = siege.drill(miner, drill, center, HandDrill.Axis.Y, world).orElseThrow();
-        assertEquals(4, pass.ticks());
-        assertEquals(26.25f, world.speed(center));
+        assertEquals(ticks, pass.ticks());
+        assertEquals(speed, world.speed(center));
     }
 }

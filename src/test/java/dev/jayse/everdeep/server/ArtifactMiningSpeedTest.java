@@ -3,7 +3,6 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.network.MiningSignal;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.GearRarity;
-import dev.jayse.everdeep.siege.MiningRings;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,20 +21,20 @@ class ArtifactMiningSpeedTest {
     private final UUID second = new UUID(35, 2);
 
     @SuppressWarnings("unchecked")
-    private Artifacts rings() {
+    private Artifacts rings(GearRarity rarity) {
         Artifacts.Inventory<Artifacts.Kind> items = mock(Artifacts.Inventory.class);
         when(items.slots()).thenReturn(2);
         when(items.item(0)).thenReturn(Artifacts.Kind.MINER_RING);
         when(items.item(1)).thenReturn(Artifacts.Kind.PROSPECTOR_RING);
         when(items.artifact(any())).thenAnswer(call -> call.getArgument(0));
-        when(items.rarity(any())).thenReturn(GearRarity.RARE);
+        when(items.rarity(any())).thenReturn(rarity);
         when(items.count(any())).thenReturn(1);
         return Siege.artifacts(items);
     }
 
     @Test
     void picksAndWholePassesAdvanceOnlyTheOwnersDisplayAndRemovalClearsItImmediately() {
-        var worn = rings();
+        var worn = rings(GearRarity.RARE);
         var owner = new ArrayList<MiningSignal>();
         var ally = new ArrayList<MiningSignal>();
         speed.update(siege, first, worn, 0, owner::add);
@@ -65,16 +64,19 @@ class ArtifactMiningSpeedTest {
     }
 
     @Test
-    void firstHitUsesTheNewPickaxesEfficiencyEvenBeforeTheNextPlayerTick() {
-        var bonus = new MiningRings.Bonus(50);
+    void firstModelFirstHitUsesTheNewPickaxesEfficiencyEvenBeforeTheNextPlayerTick() {
+        var worn = rings(GearRarity.LEGENDARY);
         int[] efficiency = {26};
-        Supplier<Float> stone = () -> bonus.speed(8 + efficiency[0]) / 1.5f / 30;
-        float ordinary = MiningSpeed.measurePickaxe(rings(), () -> efficiency[0] = 0, stone);
+        Supplier<Float> stone = () -> siege.mining(first, worn).speed(8 + efficiency[0]) / 1.5f / 30;
+        float ordinary = MiningSpeed.measurePickaxe(worn, () -> efficiency[0] = 0, stone);
         assertEquals(12f / 45, ordinary);
         assertTrue(ordinary < 1);
-        float enchanted = MiningSpeed.measurePickaxe(rings(), () -> efficiency[0] = 26, stone);
+        float enchanted = MiningSpeed.measurePickaxe(worn, () -> efficiency[0] = 26, stone);
         assertEquals(51f / 45, enchanted);
         assertTrue(enchanted >= 1);
-        assertEquals(enchanted, MiningSpeed.measurePickaxe(new Artifacts(), () -> fail("no rings"), stone));
+        var empty = new Artifacts();
+        float noRings = MiningSpeed.measurePickaxe(empty, () -> fail("no rings"),
+                () -> siege.mining(first, empty).speed(8 + efficiency[0]) / 1.5f / 30);
+        assertEquals(34f / 45, noRings, 1e-6f);
     }
 }

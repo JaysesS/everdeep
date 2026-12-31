@@ -1,5 +1,7 @@
 package dev.jayse.everdeep.siege;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,10 +78,19 @@ public record HandDrill(GearRarity rarity, int damage) {
             if (rock == null || !rock.accessible(level())) continue;
             float speed = world.speed(cell);
             if (!(speed > 0)) continue;
-            ticks = Math.max(ticks, (int) Math.ceil(30f * rock.hardness() / speed));
+            ticks = Math.max(ticks, ticksFor(rock.hardness(), speed));
             targets.put(cell, rock);
         }
         return targets.isEmpty() ? Optional.empty() : Optional.of(new Pass(ticks, targets, allowed));
+    }
+
+    private static int ticksFor(float hardness, float speed) {
+        if (!Float.isFinite(speed)) return 1;
+        if (!Float.isFinite(hardness)) return Integer.MAX_VALUE;
+        // As with automatic drills, round up only after dividing the decimal inputs.
+        var work = new BigDecimal(Float.toString(hardness)).multiply(BigDecimal.valueOf(30));
+        var time = work.divide(new BigDecimal(Float.toString(speed)), 0, RoundingMode.CEILING);
+        return time.min(BigDecimal.valueOf(Integer.MAX_VALUE)).intValue();
     }
 
     public final class Pass {

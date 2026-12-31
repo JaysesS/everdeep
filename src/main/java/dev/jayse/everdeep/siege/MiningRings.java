@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -19,7 +20,9 @@ public final class MiningRings {
 
     public record Bonus(int percent) {
         public float speed(float base) {
-            return (float) (base * (100.0 + percent) / 100.0);
+            if (percent == 0 || !Float.isFinite(base)) return base;
+            // Preserve the game's decimal speed, including the airborne penalty.
+            return new BigDecimal(Float.toString(base)).multiply(BigDecimal.valueOf(100L + percent, 2)).floatValue();
         }
     }
 
