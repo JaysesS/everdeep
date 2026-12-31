@@ -77,9 +77,10 @@ public final class SiegeServer {
         var online = SiegePlayers.online(server);
         var level = server.overworld();
         boolean attackDue = !data.awaitingEnemies() && level.getGameTime() % CoreAttack.INTERVAL == 0;
-        boolean justPaused = siege.pauseAfterCombat(online, () -> {
+        Runnable attacks = () -> {
             if (attackDue) WaveAttack.approach(level, data, online);
-        });
+        };
+        boolean justPaused = siege.pauseAfterCombat(online, attacks);
         SiegePause.syncAfterCheck(server, data, justPaused);
         var view = siege.view().orElseThrow();
         boolean active = view.defeatPending() || siege.activeArea(online).isPresent();
@@ -101,7 +102,7 @@ public final class SiegeServer {
             long battle = siege.battleId();
             if (!view.defeatPending()) {
                 deploy(level, data, view);
-                if (attackDue) WaveAttack.approach(level, data, online);
+                attacks.run();
             }
             finishBattle(level, data, battle, view, online);
         } else if (view.stage() == Siege.Stage.REWARD) {

@@ -187,6 +187,8 @@ public final class Siege {
 
     private View current;
     private boolean paused;
+    private boolean pauseAfterFall;
+    private final Set<UUID> offlineDefenders = new HashSet<>();
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
@@ -624,6 +626,10 @@ public final class Siege {
 
     public boolean disconnected(Participant leaving, List<Participant> remaining) {
         ready.remove(leaving.id());
+        if (current != null && current.stage == Stage.BATTLE && current.livingDefender(leaving.id())) {
+            offlineDefenders.add(leaving.id());
+        }
+        if (pauseAfterFall) return false;
         boolean lostLivingPlayer = current != null && leaving.alive() && participant(leaving);
         return pauseIfNeeded(remaining, lostLivingPlayer);
     }
@@ -634,18 +640,19 @@ public final class Siege {
 
     public boolean pauseAfterCombat(List<Participant> online, Runnable dueAttacks) {
         // A hit due on the tick of the last online defender's death can still end the siege.
-        if (!paused && current != null && current.stage == Stage.BATTLE && !current.defeatPending()
-                && online.stream().noneMatch(this::participant)) {
-            dueAttacks.run();
-        }
+        if (!needsPause(online, false)) return false;
+        if (current.stage == Stage.BATTLE) dueAttacks.run();
         return pauseIfNeeded(online);
     }
 
+    private boolean needsPause(List<Participant> online, boolean requireLiving) {
+        if (paused || current == null || current.defeatPending()) return false;
+        return pauseAfterFall || online.stream().noneMatch(member -> participant(member) && (!requireLiving || member.alive()));
+    }
+
     private boolean pauseIfNeeded(List<Participant> online, boolean requireLiving) {
-        if (paused || current == null || current.defeatPending()
-                || online.stream().anyMatch(member -> participant(member) && (!requireLiving || member.alive()))) {
-            return false;
-        }
+        if (!needsPause(online, requireLiving)) return false;
+        pauseAfterFall = false;
         paused = true;
         ready.clear();
         repairs.clear();
@@ -661,6 +668,10 @@ public final class Siege {
     public boolean resume(UUID id, long battle, List<Participant> online) {
         if (battle != battleId || online.stream().noneMatch(member ->
                 member.id().equals(id) && canResume(member))) return false;
+        if (current.stage == Stage.BATTLE) {
+            offlineDefenders.addAll(current.defenders);
+            online.forEach(member -> offlineDefenders.remove(member.id()));
+        }
         paused = false;
         notifyPlayers(online, true);
         return !paused;
@@ -685,6 +696,8 @@ public final class Siege {
     }
 
     public void onJoin(Participant member) {
+        offlineDefenders.remove(member.id());
+        if (pauseAfterFall) return;
         if (paused) member.paused(current);
         else if (current != null) notifyPlayers(List.of(member), true);
         else if (lastDefeat != null) member.send(lastDefeat, true);
@@ -755,7 +768,7 @@ public final class Siege {
     }
 
     public boolean deploy(Function<Wave.Group, UUID> spawnOne) {
-        if (paused || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
+        if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
         var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;
         int deployed = 0;
@@ -836,6 +849,11 @@ public final class Siege {
         var fallen = new HashSet<>(current.fallen);
         fallen.add(id);
         current = current.combat(current.health, fallen, current.deployed, current.lastCoreHits);
+        // Login and logout can run between the fall and the last core hit of this tick.
+        if (!paused && !current.defeatPending() && current.defenders.stream()
+                .allMatch(defender -> fallen.contains(defender) || offlineDefenders.contains(defender))) {
+            pauseAfterFall = true;
+        }
     }
 
     public Outcome finishBattle(List<Participant> online) {
@@ -849,6 +867,8 @@ public final class Siege {
     public Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore, Consumer<Cell> loseBase) {
         if (paused || battle != battleId || current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
         if (current.defeatPending()) {
+            pauseAfterFall = false;
+            offlineDefenders.clear();
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
             pendingReturns.addAll(current.defenders);
@@ -865,8 +885,9 @@ public final class Siege {
             online.forEach(member -> member.send(defeat, true));
             return Outcome.DEFEAT;
         }
-        if (current.remaining() != 0 || online.stream().noneMatch(member -> member.alive() && !member.spectator()
+        if (pauseAfterFall || current.remaining() != 0 || online.stream().noneMatch(member -> member.alive() && !member.spectator()
                 && current.livingDefender(member.id()))) return Outcome.UNDECIDED;
+        offlineDefenders.clear();
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
         var revivals = new HashMap<>(current.revivals);
