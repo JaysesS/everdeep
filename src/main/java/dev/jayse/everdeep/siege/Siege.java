@@ -898,7 +898,7 @@ public final class Siege {
     public boolean deploy(Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
         if (deploying || !canDeploy(battleId)) return false;
         int places = Math.min(current.reserve(), LIVE_ENEMY_LIMIT - current.enemies().size());
-        if (places <= 0 || !InvasionPortal.approachesLoaded(current.center, planner)) return false;
+        if (places <= 0) return false;
         deploying = true;
         try {
             return fillPlaces(battleId, places, open, spawnOne);
@@ -912,6 +912,7 @@ public final class Siege {
     }
 
     private boolean fillPlaces(long battle, int places, Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
+        if (!InvasionPortal.approachesLoaded(current.center, planner) || !canDeploy(battle)) return false;
         var exits = new EnumMap<Wave.From, Iterator<Cell>>(Wave.From.class);
         int skip = current.deployed;
         boolean changed = false;
@@ -924,7 +925,7 @@ public final class Siege {
             var positions = exits.computeIfAbsent(group.direction(), side ->
                     new InvasionPortal(side, current.wave.portal()).exits(current.center, planner.surface()));
             for (int i = skip; i < group.count(); i++) {
-                if (!canDeploy(battle) || !positions.hasNext()) return changed;
+                if (!positions.hasNext() || !canDeploy(battle)) return changed;
                 var feet = positions.next();
                 UUID enemy = spawnOne.apply(group, feet);
                 if (enemy == null || battle != battleId || current.enemies().contains(enemy)) return changed;
@@ -934,7 +935,7 @@ public final class Siege {
                 if (group.enemy() == Wave.Enemy.BREACH_GOLEM) golem = new GolemCombat(enemy);
                 if (first) open.accept(feet);
                 first = false;
-                if (--places == 0) return true;
+                if (--places == 0 || !canDeploy(battle)) return true;
             }
             skip = 0;
         }

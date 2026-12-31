@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.onFlatGround;
+import static dev.jayse.everdeep.siege.TestWaves.dryGround;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReinforcementsTest {
@@ -21,10 +22,15 @@ class ReinforcementsTest {
     private final UUID ordinary = new UUID(3, 1);
     private final List<Wave.Group> arrivals = new ArrayList<>();
     private final List<UUID> enemies = new ArrayList<>();
+    private Runnable onCheck = () -> {};
 
     private Siege battle(int number) {
         var index = new AtomicInteger();
         var planner = onFlatGround(n -> index.getAndIncrement() % n);
+        return battle(number, planner);
+    }
+
+    private Siege battle(int number, Wave.Planner planner) {
         var wave = Wave.announce(number, 1, core, planner);
         var siege = new Siege(planner, Siege.View.preparation(core, 1000, wave));
         siege.onJoin(solo.getFirst());
@@ -105,6 +111,36 @@ class ReinforcementsTest {
         assertEquals(100, siege.view().orElseThrow().enemies().size());
         assertEquals(100, siege.view().orElseThrow().remaining());
         assertFalse(siege.deploy(group -> fail()));
+    }
+
+    @Test
+    void loadingTheApproachCannotOpenTheSamePortalTwice() {
+        var planner = dryGround(n -> 0, p -> p, (x, z) -> {
+            onCheck.run();
+            return true;
+        });
+        var siege = battle(48, planner);
+        onCheck = () -> {
+            onCheck = () -> {};
+            siege.deploy(this::enter);
+        };
+        assertTrue(siege.deploy(this::enter));
+        assertEquals(100, arrivals.size());
+        assertEquals(100, siege.view().orElseThrow().enemies().size());
+    }
+
+    @Test
+    void aPauseDuringTheGroundCheckKeepsTheNextEnemyInReserve() {
+        var planner = dryGround(n -> 0, p -> {
+            onCheck.run();
+            return p;
+        }, (x, z) -> true);
+        var siege = battle(48, planner);
+        onCheck = () -> siege.pauseIfNeeded(List.of());
+        assertFalse(siege.deploy(this::enter));
+        assertEquals(0, arrivals.size());
+        assertTrue(siege.paused());
+        assertEquals(102, siege.view().orElseThrow().remaining());
     }
 
     @Test
