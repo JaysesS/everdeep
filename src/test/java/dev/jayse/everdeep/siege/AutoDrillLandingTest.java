@@ -10,6 +10,42 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
     @Test
+    void whenTheClosestReplacementBlocksBothEndsChooseTheClosestCompatiblePair() {
+        install(new Cell(-17, 30, 2), GearRarity.RARE);
+        install(new Cell(-17, 18, 7), GearRarity.COMMON);
+        bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
+        supported = (x, z) -> x == -16 && (z == 0 || z == 2 || z == 4);
+        win();
+        finishTransfer(12);
+        var north = new Cell(-16, 72, 0);
+        var south = new Cell(-16, 72, 4);
+        assertEquals(Set.of(north, south), placed);
+        assertEquals(GearRarity.RARE, siege.drillAt(north).orElseThrow().rarity());
+        assertEquals(GearRarity.COMMON, siege.drillAt(south).orElseThrow().rarity());
+        assertEquals(1, plans);
+        assertEquals(2, writes);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aLateChunkCannotForceAnEarlyChoiceThatLeavesNoRoomForItsDrill(boolean shrinkBorder) {
+        install(new Cell(-17, 30, -2), GearRarity.RARE);
+        install(new Cell(-17, 18, 3), GearRarity.COMMON);
+        win();
+        interrupted = new Cell(-17, 72, 3);
+        assertFalse(renew());
+        assertEquals(Set.of(new Cell(-17, 72, -2)), placed);
+        if (shrinkBorder) bounds = new DrillRelocation.Bounds(-16, 15, -16, 15);
+        supported = (x, z) -> x == -16 && (z == 0 || z == 4) || x == -13 && z == 3;
+        assertFalse(renew());
+        interrupted = null;
+        finishTransfer(10);
+        assertEquals(Set.of(new Cell(-16, 72, 0), new Cell(-16, 72, 4)), placed);
+        assertEquals(2, plans);
+        assertEquals(3, writes);
+    }
+
+    @Test
     void anExhaustedSearchReleasesAnOriginalThatLostSupportBeforeThePlanWasSaved() {
         install(first, GearRarity.RARE);
         install(second, GearRarity.COMMON);
@@ -19,8 +55,7 @@ class AutoDrillLandingTest extends TestDrillSite {
         assertFalse(renew());
         assertEquals(0, plans);
         supported = (x, z) -> x == 25 && (z == -10 || z == -6);
-        for (int tick = 0; tick < 12 && siege.expeditions().changing(); tick++) renew();
-        assertFalse(siege.expeditions().changing());
+        finishTransfer(12);
         assertEquals(Set.of(new Cell(25, 80, -10), new Cell(25, 80, -6)), placed);
         assertEquals(1, plans);
         assertEquals(2, writes);
@@ -40,8 +75,7 @@ class AutoDrillLandingTest extends TestDrillSite {
         if (!late) interrupted = null;
         assertFalse(renew());
         interrupted = null;
-        for (int tick = 0; tick < 20 && siege.expeditions().changing(); tick++) renew();
-        assertFalse(siege.expeditions().changing());
+        finishTransfer(20);
         var nearFirst = new Cell(-21, 72, 16);
         var nearSecond = new Cell(-21, 72, 20);
         assertEquals(Set.of(nearFirst, nearSecond), placed);
@@ -106,8 +140,7 @@ class AutoDrillLandingTest extends TestDrillSite {
         assertFalse(renew());
         assertEquals(0, plans);
         assertTrue(inspected > 0 && inspected <= 256);
-        for (int i = 0; i < 10 && siege.expeditions().changing(); i++) renew();
-        assertFalse(siege.expeditions().changing());
+        finishTransfer(10);
         assertEquals(Set.of(new Cell(45, 80, -8)), placed);
     }
 
@@ -124,6 +157,15 @@ class AutoDrillLandingTest extends TestDrillSite {
         loading = false;
         assertTrue(renew());
         assertEquals(2, placed.size());
+    }
+
+    private void finishTransfer(int limit) {
+        for (int tick = 0; tick < limit && siege.expeditions().changing(); tick++) {
+            int before = inspected;
+            renew();
+            assertTrue(inspected - before <= 256);
+        }
+        assertFalse(siege.expeditions().changing());
     }
 
     @Test

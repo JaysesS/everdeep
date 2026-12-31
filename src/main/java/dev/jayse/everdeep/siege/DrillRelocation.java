@@ -44,15 +44,17 @@ public final class DrillRelocation {
 
         // Keep requesting waiting chunks even while another drill needs a long search.
         var displaced = new HashSet<Cell>();
-        boolean ready = true;
+        boolean waiting = false;
         for (var pos : machines.keySet()) {
             var result = site.ensureDrill(pos);
             if (result == Installation.UNSUITABLE) displaced.add(pos);
-            if (result != Installation.INSTALLED) ready = false;
+            if (result == Installation.WAITING) waiting = true;
         }
+        // A missing chunk can conceal another displaced drill. Choose replacements together.
+        if (waiting) return false;
         if (displaced.isEmpty()) search = null;
         else if (!initial) plan(machines, platform, displaced);
-        return ready;
+        return displaced.isEmpty();
     }
 
     private boolean plan(Map<Cell, AutoDrill> machines, MiningPortals.Platform platform, Set<Cell> retry) {
@@ -82,8 +84,11 @@ public final class DrillRelocation {
         private final Map<Cell, Cell> places = new LinkedHashMap<>();
         private final ArrayDeque<Cell> originals = new ArrayDeque<>();
         private final ArrayDeque<Cell> displaced = new ArrayDeque<>();
-        private final PriorityQueue<Column> nearest = new PriorityQueue<>(Comparator
-                .comparingLong(Column::distance).thenComparingInt(Column::x).thenComparingInt(Column::z));
+        private static final Comparator<Column> ORDER = Comparator.comparingLong(Column::distance)
+                .thenComparingInt(Column::x).thenComparingInt(Column::z);
+        private record Choice(Cell from, PriorityQueue<Column> alternatives) {}
+        private final ArrayDeque<Choice> choices = new ArrayDeque<>();
+        private PriorityQueue<Column> nearest = new PriorityQueue<>(ORDER);
 
         Search(Map<Cell, AutoDrill> machines, Cell exit, Bounds bounds, Set<Cell> retry) {
             this.machines = machines;
@@ -97,9 +102,9 @@ public final class DrillRelocation {
             places.clear();
             originals.clear();
             displaced.clear();
+            choices.clear();
             nearest.clear();
             for (var pos : machines.keySet()) {
-                // A waiting chunk can already contain the saved machine.
                 if (retry.isEmpty() || retry.contains(pos)) originals.add(pos);
                 else places.put(pos, pos);
             }
@@ -124,20 +129,30 @@ public final class DrillRelocation {
                     var column = nearest.element();
                     var surface = inspect(site, from, column.x, column.z);
                     if (surface == Unavailable.LOADING) return false;
+                    expand(from, nearest.remove());
                     if (surface instanceof Place place) {
                         places.put(displaced.removeFirst(), place.position());
-                        nearest.clear();
-                    } else {
-                        expand(from, nearest.remove());
-                        if (nearest.isEmpty()) {
-                            // Previously reserved terrain may have changed during the scan.
-                            restart();
-                            return false;
-                        }
+                        choices.addLast(new Choice(from, nearest));
+                        nearest = new PriorityQueue<>(ORDER);
+                    } else if (nearest.isEmpty()) {
+                        reconsiderReplacement();
+                        return false;
                     }
                 } else return true;
             }
             return originals.isEmpty() && displaced.isEmpty();
+        }
+
+        // An early replacement may leave no room for a later drill on a small island.
+        private void reconsiderReplacement() {
+            while (!choices.isEmpty()) {
+                var previous = choices.removeLast();
+                places.remove(previous.from);
+                displaced.addFirst(previous.from);
+                nearest = previous.alternatives;
+                if (!nearest.isEmpty()) return;
+            }
+            restart();
         }
 
         private Surface inspect(Site site, Cell from, int x, int z) {

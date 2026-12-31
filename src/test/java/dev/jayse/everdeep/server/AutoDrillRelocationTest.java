@@ -247,7 +247,7 @@ class AutoDrillRelocationTest extends TestDrillSite implements AutoDrill.Ground 
     }
 
     @Test
-    void aRevisedPlanReservesTheOtherDrillUntilItsChunkReturns() {
+    void aRevisedPlanWaitsForAllChunksAndRestartsBetweenInstallations() {
         install(first, GearRarity.RARE);
         install(second, GearRarity.COMMON);
         win();
@@ -259,11 +259,21 @@ class AutoDrillRelocationTest extends TestDrillSite implements AutoDrill.Ground 
         assertFalse(renew());
         assertTrue(placed.isEmpty());
         assertFalse(renew());
-        var moved = new Cell(16, 80, -8);
-        assertEquals(Set.of(moved), placed);
-        assertEquals(2, plans);
+        assertTrue(placed.isEmpty());
+        assertEquals(1, plans);
         siege = SiegeData.load(plan.copy(), ZOMBIES).siege();
         var waiting = interrupted;
+        interrupted = null;
+        assertFalse(renew());
+        assertEquals(Set.of(waiting), placed);
+        assertEquals(2, plans);
+        var moved = new Cell(16, 80, -8);
+        assertEquals(List.of(moved, waiting), siege.installedDrills());
+        siege = SiegeData.load(plan.copy(), ZOMBIES).siege();
+        interrupted = waiting;
+        assertFalse(renew());
+        assertEquals(Set.of(moved, waiting), placed);
+        assertEquals(2, plans);
         interrupted = null;
         assertTrue(renew());
         assertEquals(Set.of(moved, waiting), placed);
