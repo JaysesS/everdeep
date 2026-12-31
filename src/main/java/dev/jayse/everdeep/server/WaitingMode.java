@@ -21,7 +21,12 @@ final class WaitingMode {
     }
 
     void changed(Participant member, CompoundTag persisted) {
-        if (changing.contains(member.id()) || !data.readable() || data.siege().watchOnly(member.id())) return;
+        if (!data.readable() || data.siege().watchOnly(member.id())) return;
+        if (changing.contains(member.id())) {
+            // An announcement can restore access after its roster was fixed. It already sends the controls.
+            if (data.siege().admit(member)) data.setDirty();
+            return;
+        }
         // A successful external change supersedes any cancelled attempt to restore the previous mode.
         persisted.remove(ORIGINAL);
         data.preparationAccessChanged(member);

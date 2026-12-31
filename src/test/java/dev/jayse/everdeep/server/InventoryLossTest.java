@@ -336,6 +336,7 @@ class InventoryLossTest {
         private final SiegeDisplay display = new SiegeDisplay(bar::add, chat::add, choices::add);
         private final Cell gate = new Cell(80, 68, 0);
         private boolean loaded;
+        private boolean cancelRestore;
 
         ReturningMiner(SiegeData data) {
             this(data, false);
@@ -363,7 +364,8 @@ class InventoryLossTest {
         }
 
         void syncMode() {
-            data.waitingMode.apply(ally.id(), persisted, modes.getLast(), this::changeMode);
+            data.waitingMode.apply(ally.id(), persisted, modes.getLast(),
+                    mode -> (!cancelRestore || mode == GameType.SPECTATOR) && changeMode(mode));
         }
 
         boolean changeMode(GameType mode) {
@@ -383,6 +385,94 @@ class InventoryLossTest {
             attempt();
             assertFalse(MiningWorlds.awaitingReturn(saved));
         }
+    }
+
+    private ReturningMiner waitingInBattle(SiegeData data) {
+        var solo = List.of(builder);
+        place(data, solo);
+        start(data, solo);
+        var miner = new ReturningMiner(data);
+        miner.arrive();
+        assertEquals(GameType.SPECTATOR, miner.modes.getLast());
+        miner.cancelRestore = true;
+        return miner;
+    }
+
+    private void checkImmediateLoss(ReturningMiner miner) {
+        var data = miner.data;
+        var siege = data.siege();
+        var solo = List.of(builder);
+        assertEquals(GameType.SURVIVAL, miner.modes.getLast());
+        assertTrue(siege.canReady(miner.member()));
+        var ready = ReadyCommands.controls(siege.battleId());
+        assertEquals(1, miner.chat.stream().filter(ready::equals).count());
+        var dead = deadOf(ally);
+        assertFalse(siege.defenderDied(dead));
+        data.onLogout(dead, solo, () -> {});
+        start(data, solo);
+        loseAlone(data, builder);
+        assertEquals(List.of(), inventoryOnLogin(data, miner.saved));
+    }
+
+    @Test
+    void restoringDuringTheVoteResultAdmitsWithoutChangingTheAnnouncedWave() {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var miner = waitingInBattle(data);
+        var online = List.of(builder, miner.member());
+        win(siege, online);
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertEquals(GameType.SPECTATOR, miner.modes.getLast());
+        miner.cancelRestore = false;
+        assertTrue(siege.vote(1, builder.id(), WaveRewards.Bonus.CORE, online, n -> fail()));
+        var view = siege.view().orElseThrow();
+        assertEquals(1, view.wave().participants());
+        assertEquals(1, miner.chat.stream().filter(SiegeMessages.result(view)::equals).count());
+        checkImmediateLoss(miner);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void restoringDuringJoinOrResumeAdmitsBeforeTheNextTick(boolean paused) {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var solo = List.of(builder);
+        var miner = waitingInBattle(data);
+        data.onLogout(miner.member(), solo, () -> {});
+        win(siege, solo);
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertTrue(siege.vote(1, builder.id(), WaveRewards.Bonus.CORE, solo, n -> fail()));
+        if (paused) assertTrue(data.onLogout(builder, List.of(), () -> {}));
+        miner.syncMode();
+        assertEquals(GameType.SPECTATOR, miner.modes.getLast());
+        miner.cancelRestore = paused;
+        data.onJoin(miner.member());
+        if (paused) {
+            assertEquals(GameType.SPECTATOR, miner.modes.getLast());
+            data.onJoin(builder);
+            miner.cancelRestore = false;
+            assertTrue(siege.resume(builder.id(), siege.battleId(), List.of(builder, miner.member())));
+        }
+        checkImmediateLoss(miner);
+    }
+
+    @Test
+    void restoringAtCorePlacementAdmitsOnlyToTheNewSiege() {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var miner = waitingInBattle(data);
+        var online = List.of(builder, miner.member());
+        assertTrue(siege.defenderDied(builder));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
+        assertEquals(List.of("diamond"), inventoryOnLogin(data, miner.saved.copy()));
+        assertTrue(siege.returnAfterDefeat(builder.id(), null, new Cell(110, 63, 0),
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertEquals(GameType.SPECTATOR, miner.modes.getLast());
+        miner.cancelRestore = false;
+        place(data, online);
+        assertEquals(1, siege.view().orElseThrow().wave().participants());
+        checkImmediateLoss(miner);
     }
 
     @Test
