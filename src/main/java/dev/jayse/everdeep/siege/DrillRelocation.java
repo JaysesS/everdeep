@@ -2,17 +2,21 @@ package dev.jayse.everdeep.siege;
 
 import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 public final class DrillRelocation {
     public interface Site {
         Bounds bounds();
         Surface surface(int x, int z);
-        void checkpoint();
-        boolean ensureDrill(Cell target);
+        void checkpoint(boolean revised);
+        Installation ensureDrill(Cell target);
     }
+
+    public enum Installation { INSTALLED, WAITING, UNSUITABLE }
 
     public record Bounds(int minX, int maxX, int minZ, int maxZ) {
         boolean contains(int x, int z) {
@@ -20,13 +24,13 @@ public final class DrillRelocation {
         }
     }
 
-    public record Surface(Cell position, boolean loading) {
-        public static final Surface BLOCKED = new Surface(null, false);
-        public static final Surface LOADING = new Surface(null, true);
-    }
+    public sealed interface Surface {}
+    public record Place(Cell position) implements Surface {}
+    public enum Unavailable implements Surface { BLOCKED, LOADING }
 
     private boolean planned;
     private Search search;
+    private final Set<Cell> displaced = new HashSet<>();
 
     DrillRelocation(boolean planned) { this.planned = planned; }
 
@@ -36,22 +40,28 @@ public final class DrillRelocation {
         if (machines.isEmpty()) return true;
         var site = platform.drills();
         if (site == null) return false;
-        if (!planned) {
+        if (!planned || !displaced.isEmpty()) {
             var bounds = site.bounds();
-            if (search == null || !search.bounds.equals(bounds)) search = new Search(machines, platform.exit(), bounds);
+            if (search == null || !search.bounds.equals(bounds)) {
+                search = new Search(machines, platform.exit(), bounds, displaced);
+            }
             if (!search.find(site)) return false;
             var relocated = new LinkedHashMap<Cell, AutoDrill>();
             machines.forEach((from, drill) -> relocated.put(search.places.get(from), drill.relocated()));
             machines.clear();
             machines.putAll(relocated);
             search = null;
+            boolean revised = planned;
+            displaced.clear();
             planned = true;
             // A partial installation must never become the next attempt's terrain.
-            site.checkpoint();
+            site.checkpoint(revised);
         }
         boolean ready = true;
         for (var pos : machines.keySet()) {
-            if (!site.ensureDrill(pos)) ready = false;
+            var result = site.ensureDrill(pos);
+            if (result == Installation.UNSUITABLE) displaced.add(pos);
+            if (result != Installation.INSTALLED) ready = false;
         }
         return ready;
     }
@@ -66,11 +76,16 @@ public final class DrillRelocation {
         private final PriorityQueue<Column> nearest = new PriorityQueue<>(Comparator
                 .comparingLong(Column::distance).thenComparingInt(Column::x).thenComparingInt(Column::z));
 
-        Search(Map<Cell, AutoDrill> machines, Cell exit, Bounds bounds) {
+        Search(Map<Cell, AutoDrill> machines, Cell exit, Bounds bounds, Set<Cell> retry) {
             this.machines = machines;
             this.exit = exit;
             this.bounds = bounds;
-            originals = new ArrayDeque<>(machines.keySet());
+            originals = new ArrayDeque<>();
+            for (var pos : machines.keySet()) {
+                // A waiting chunk can already contain the saved machine.
+                if (retry.isEmpty() || retry.contains(pos)) originals.add(pos);
+                else places.put(pos, pos);
+            }
         }
 
         boolean find(Site site) {
@@ -79,10 +94,10 @@ public final class DrillRelocation {
                 if (!originals.isEmpty()) {
                     var from = originals.getFirst();
                     var surface = inspect(site, from, from.x(), from.z());
-                    if (surface.loading()) return false;
+                    if (surface == Unavailable.LOADING) return false;
                     originals.removeFirst();
-                    if (surface.position() == null) displaced.add(from);
-                    else places.put(from, surface.position());
+                    if (surface instanceof Place place) places.put(from, place.position());
+                    else displaced.add(from);
                 } else if (!displaced.isEmpty()) {
                     var from = displaced.getFirst();
                     if (nearest.isEmpty()) {
@@ -91,13 +106,13 @@ public final class DrillRelocation {
                     }
                     var column = nearest.element();
                     var surface = inspect(site, from, column.x, column.z);
-                    if (surface.loading()) return false;
-                    if (surface.position() == null) {
+                    if (surface == Unavailable.LOADING) return false;
+                    if (surface instanceof Place place) {
+                        places.put(displaced.removeFirst(), place.position());
+                        nearest.clear();
+                    } else {
                         expand(from, nearest.remove());
                         if (nearest.isEmpty()) return false;
-                    } else {
-                        places.put(displaced.removeFirst(), surface.position());
-                        nearest.clear();
                     }
                 } else return true;
             }
@@ -105,14 +120,14 @@ public final class DrillRelocation {
         }
 
         private Surface inspect(Site site, Cell from, int x, int z) {
-            if (!bounds.contains(x, z)) return Surface.BLOCKED;
+            if (!bounds.contains(x, z)) return Unavailable.BLOCKED;
             int radius = machines.get(from).radius();
             if (x + radius >= exit.x() - MiningPortals.WEST && x - radius <= exit.x() + MiningPortals.EAST
-                    && Math.abs(z - exit.z()) <= MiningPortals.DEPTH + radius) return Surface.BLOCKED;
+                    && Math.abs(z - exit.z()) <= MiningPortals.DEPTH + radius) return Unavailable.BLOCKED;
             for (var entry : places.entrySet()) {
                 var other = entry.getValue();
                 int reach = Math.max(radius, machines.get(entry.getKey()).radius());
-                if (Math.abs(x - other.x()) <= reach && Math.abs(z - other.z()) <= reach) return Surface.BLOCKED;
+                if (Math.abs(x - other.x()) <= reach && Math.abs(z - other.z()) <= reach) return Unavailable.BLOCKED;
             }
             return site.surface(x, z);
         }

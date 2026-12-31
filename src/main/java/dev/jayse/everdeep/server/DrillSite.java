@@ -4,11 +4,15 @@ import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.DrillRelocation;
 import dev.jayse.everdeep.siege.DrillRelocation.Bounds;
+import dev.jayse.everdeep.siege.DrillRelocation.Installation;
+import dev.jayse.everdeep.siege.DrillRelocation.Place;
 import dev.jayse.everdeep.siege.DrillRelocation.Surface;
+import dev.jayse.everdeep.siege.DrillRelocation.Unavailable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.Site {
@@ -20,33 +24,43 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
 
     @Override public Surface surface(int x, int z) {
         var column = new Cell(x, 0, z);
-        if (!AutoDrillBlock.holdChunks(level, column, column)) return Surface.LOADING;
+        if (!AutoDrillBlock.holdChunks(level, column, column)) return Unavailable.LOADING;
         var pos = SafeTravel.top(level, SiegeData.pos(column), Heightmap.Types.MOTION_BLOCKING);
-        if (!canPlace(pos)) return Surface.BLOCKED;
-        return new Surface(SiegeData.cell(pos), false);
+        if (!supported(pos) || !free(pos)) return Unavailable.BLOCKED;
+        return new Place(SiegeData.cell(pos));
     }
 
-    private boolean canPlace(BlockPos pos) {
+    private boolean supported(BlockPos pos) {
         var below = pos.below();
         if (!level.isInWorldBounds(pos) || !level.isInWorldBounds(below)
                 || !level.getWorldBorder().isWithinBounds(pos)) return false;
         var floor = level.getBlockState(below);
-        var space = level.getBlockState(pos);
-        return floor.getFluidState().isEmpty() && floor.isFaceSturdy(level, below, Direction.UP)
-                && space.getFluidState().isEmpty() && !space.hasBlockEntity() && space.canBeReplaced();
+        return floor.getFluidState().isEmpty() && floor.isFaceSturdy(level, below, Direction.UP);
     }
 
-    @Override public void checkpoint() {
+    private boolean free(BlockPos pos) {
+        var space = level.getBlockState(pos);
+        return space.getFluidState().isEmpty() && !space.hasBlockEntity() && space.canBeReplaced();
+    }
+
+    @Override public void checkpoint(boolean revised) {
+        // Flush removals before a new plan can forget the old positions.
+        if (revised) level.save(null, true, false);
         data.checkpoint(level.getServer());
     }
 
-    @Override public boolean ensureDrill(Cell target) {
-        if (!AutoDrillBlock.holdChunks(level, target, target)) return false;
+    @Override public Installation ensureDrill(Cell target) {
+        if (!AutoDrillBlock.holdChunks(level, target, target)) return Installation.WAITING;
         var pos = SiegeData.pos(target);
         var block = Everdeep.AUTO_DRILL.get();
-        if (level.getBlockState(pos).is(block)) return true;
-        if (!canPlace(pos)) return false;
+        if (level.getBlockState(pos).is(block)) {
+            if (supported(pos)) return Installation.INSTALLED;
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(),
+                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+            return level.getBlockState(pos).is(block) ? Installation.WAITING : Installation.UNSUITABLE;
+        }
+        if (!supported(pos) || !free(pos)) return Installation.UNSUITABLE;
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        return level.getBlockState(pos).is(block);
+        return level.getBlockState(pos).is(block) ? Installation.INSTALLED : Installation.WAITING;
     }
 }

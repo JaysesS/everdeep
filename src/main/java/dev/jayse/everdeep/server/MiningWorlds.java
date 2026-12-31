@@ -19,6 +19,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.progress.LoggerChunkProgressListener;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.border.BorderChangeListener;
@@ -32,6 +33,7 @@ import static dev.jayse.everdeep.server.MiningStorage.WORLD;
 
 public final class MiningWorlds {
     private static final String GENERATION = "everdeep_mining_generation";
+    private static final String DRILL_NOTICE = "everdeep_drill_notice_generation";
     private static final String ENTRANCE = "everdeep_mining_entrance";
     private static final String RETURN = "everdeep_mining_return";
 
@@ -61,9 +63,12 @@ public final class MiningWorlds {
 
     static List<Cell> entered(CompoundTag saved, Siege siege, Cell entrance) {
         long generation = siege.expeditions().generation();
-        boolean firstVisit = generation != saved.getLong(GENERATION);
+        var kept = saved.getCompound(Player.PERSISTED_NBT_TAG);
+        long lastVisit = kept.contains(DRILL_NOTICE) ? kept.getLong(DRILL_NOTICE) : saved.getLong(GENERATION);
+        kept.putLong(DRILL_NOTICE, generation);
+        saved.put(Player.PERSISTED_NBT_TAG, kept);
         entered(saved, generation, entrance);
-        return firstVisit ? siege.installedDrills() : List.of();
+        return generation != lastVisit ? siege.installedDrills() : List.of();
     }
 
     static Cell returnOrigin(CompoundTag saved, Cell shared) {
