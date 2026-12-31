@@ -6,7 +6,7 @@
   "item.everdeep.feather": "Перо лёгкости",
   "everdeep.artifact.feather": "Защита от падения · %s%%",
   "everdeep.artifact.limit": "Действует и в сумках. Можно носить по одному каждого вида.",
-  "everdeep.artifact.duplicate": "Можно носить по одному артефакту каждого вида только в руках, инвентаре или сумках Everdeep.",
+  "everdeep.artifact.duplicate": "Проверьте содержимое сумок. Можно носить только один артефакт каждого вида.",
   "everdeep.artifact.changed": "Инвентарь изменился. Повторите перенос.",
   "everdeep.artifact.no_space": "Сначала освободите место в инвентаре.",
   "item.everdeep.jetpack": "Джетпак",

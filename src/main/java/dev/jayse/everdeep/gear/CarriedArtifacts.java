@@ -19,20 +19,25 @@ public record CarriedArtifacts(Inventory inventory) implements Artifacts.Invento
 
     @Override public boolean isBag(ItemStack stack) { return stack.getItem() instanceof BagItem; }
     @Override public boolean canOpen(ItemStack stack) {
-        return !stack.has(DataComponents.BUNDLE_CONTENTS) && new CarriedBags(inventory).bag(stack) != null;
+        return new CarriedBags(inventory).bag(stack) != null;
     }
 
     @Override public boolean canPack(ItemStack bag, ItemStack item) {
         return BagItem.read(bag).accepts(BagItem.cargo(item));
     }
     @Override public boolean otherStorage(ItemStack stack) {
-        return !isBag(stack) && (BagItem.contents(stack).getSlots() > 0 || stack.has(DataComponents.BUNDLE_CONTENTS));
+        var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        return bundle != null && !bundle.isEmpty() || !isBag(stack) && BagItem.contents(stack).getSlots() > 0;
+    }
+
+    @Override public Iterable<ItemStack> accessibleContents(ItemStack bag) {
+        return BagItem.contents(bag).nonEmptyItems();
     }
 
     @Override public Iterable<ItemStack> contents(ItemStack stack) {
         var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
         var contents = BagItem.contents(stack);
-        if (bundle == null) return contents.nonEmptyItems();
+        if (bundle == null || bundle.isEmpty()) return contents.nonEmptyItems();
         return java.util.stream.Stream.concat(contents.nonEmptyStream(), bundle.itemCopyStream()).toList();
     }
     @Override public int count(ItemStack stack) { return stack.getCount(); }

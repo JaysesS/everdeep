@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static dev.jayse.everdeep.siege.CreativeTransfer.Action.*;
@@ -26,12 +28,15 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
     @Override public String item(int slot) { return server.get(slot); }
     @Override public boolean isBag(String stack) { return stack.startsWith("bag"); }
     @Override public boolean otherStorage(String stack) {
-        return stack.startsWith("chest") || stack.equals("empty bundle");
+        return stack.startsWith("chest") || stack.equals("empty bundle") || stack.startsWith("bag with hidden");
     }
     @Override public List<String> contents(String stack) {
         if (stack.equals("empty bundle")) return List.of();
         if (stack.equals("chest with bag")) return List.of(BAG);
         return stack.contains("feather") ? List.of("feather", "coal") : List.of("stone");
+    }
+    @Override public List<String> accessibleContents(String bag) {
+        return bag.startsWith("bag with hidden") ? List.of("coal") : contents(bag);
     }
     @Override public int count(String stack) { return stack.isEmpty() ? 0 : 1; }
     @Override public Artifacts.Kind artifact(String stack) {
@@ -277,19 +282,34 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
     }
 
     @Test
-    void pickBlockCanReplaceAVanillaBundleOnAFullHotbar() {
-        Collections.fill(server.subList(0, 36), "stone");
-        server.set(0, "empty bundle");
-        var client = new ArrayList<>(server);
-        client.set(0, "planks");
-        assertTrue(apply(action(client, PICK)));
-        assertEquals(client, server);
+    void accessibleFeatherStillWorksWhenTheBagAlsoHasAnExtraComponent() {
+        var savedBag = "bag with feather and empty bundle";
+        assertTrue(Siege.canCarry(this, savedBag, -1));
+        server.set(40, savedBag);
+        assertFalse(Siege.canCarry(this, "feather", -1));
+        assertEquals(0, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
     }
 
     @Test
-    void anOrdinaryEmptyFurnaceIsReplaceableByPickBlockOnAFullHotbar() {
+    void aFeatherInExtraStorageCannotBecomeActiveOrAllowASecondOneAfterLoad() {
+        var savedBag = "bag with hidden feather";
+        assertFalse(Siege.canCarry(this, savedBag, -1));
+        server.set(40, savedBag);
+        assertFalse(Siege.canCarry(this, "feather", -1));
+        assertEquals(10, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
+        var client = new ArrayList<>(server);
+        client.set(0, "feather");
+        assertEquals(CONFLICT, transfer(action(client), false));
+        client.set(40, "");
+        assertTrue(apply(action(client)));
+        assertEquals(0, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"empty bundle", "empty furnace"})
+    void pickBlockCanReplaceVanillaItemsOnAFullHotbar(String held) {
         Collections.fill(server.subList(0, 36), "stone");
-        server.set(0, "empty furnace");
+        server.set(0, held);
         var client = new ArrayList<>(server);
         client.set(0, "planks");
         assertTrue(apply(action(client, PICK)));

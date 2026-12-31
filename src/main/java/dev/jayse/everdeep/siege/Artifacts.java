@@ -28,6 +28,7 @@ public final class Artifacts {
         default boolean canOpen(T stack) { return count(stack) == 1; }
         default boolean canPack(T bag, T item) { return !isBag(item) && !otherStorage(item); }
         Iterable<T> contents(T stack);
+        default Iterable<T> accessibleContents(T bag) { return contents(bag); }
         int count(T stack);
         default boolean sameItem(T left, T right) { return left.equals(right); }
         Kind artifact(T stack);
@@ -66,7 +67,13 @@ public final class Artifacts {
 
     static <T> Artifacts carried(Inventory<T> player) {
         var result = new Artifacts();
-        for (int i = 0; i < player.slots(); i++) result.include(player, player.item(i));
+        for (int i = 0; i < player.slots(); i++) {
+            var stack = player.item(i);
+            result.add(player, stack);
+            if (player.isBag(stack) && player.canOpen(stack)) {
+                for (var item : player.accessibleContents(stack)) result.add(player, item);
+            }
+        }
         return result;
     }
 
@@ -93,7 +100,7 @@ public final class Artifacts {
     // Creative pick-block can copy container contents without asking the item if it fits.
     private static <T> boolean hiddenCargo(Inventory<T> player, T stack) {
         if (player.isBag(stack)) {
-            if (!player.canOpen(stack)) return true;
+            if (!player.canOpen(stack) || player.otherStorage(stack)) return true;
             for (var item : player.contents(stack)) if (!player.canPack(stack, item)) return true;
             return false;
         }
@@ -104,14 +111,13 @@ public final class Artifacts {
         return false;
     }
 
+    // Admission counts ownership, including inaccessible contents restored from a save.
     private <T> boolean include(Inventory<T> player, T stack) {
-        if (!player.isBag(stack)) return add(player, stack);
-        // Incoming bags are checked before admission. An unreadable bag already in
-        // a save must neither grant bonuses nor block moving other items.
-        if (!player.canOpen(stack)) return true;
-        boolean valid = true;
-        for (var item : player.contents(stack)) valid &= add(player, item);
-        return valid;
+        if (!add(player, stack)) return false;
+        if (player.isBag(stack) || player.otherStorage(stack)) {
+            for (var item : player.contents(stack)) if (!include(player, item)) return false;
+        }
+        return true;
     }
 
     private <T> boolean add(Inventory<T> player, T item) {

@@ -6,7 +6,7 @@
   "item.everdeep.feather": "Feather of Lightness",
   "everdeep.artifact.feather": "Fall damage reduction · %s%%",
   "everdeep.artifact.limit": "Works in bags, too. Carry one of each kind.",
-  "everdeep.artifact.duplicate": "Carry one of each artifact in your hands, inventory or Everdeep bags only.",
+  "everdeep.artifact.duplicate": "Check your bag contents. You can carry only one artifact of each kind.",
   "everdeep.artifact.changed": "Inventory changed. Try moving the item again.",
   "everdeep.artifact.no_space": "Free up space in your inventory first.",
   "item.everdeep.jetpack": "Jetpack",

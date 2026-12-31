@@ -26,6 +26,9 @@ class ArtifactTest {
         player.inventory.put(0, bag);
         assertTrue(Siege.openBag(player, 0).isEmpty());
         assertEquals(10, Siege.artifacts(player).damage(FALL, 10));
+        assertFalse(Siege.canCarry(player, new Stack("feather"), -1));
+        assertTrue(Siege.canCarry(player, new Stack("iron"), -1));
+        assertTrue(Siege.canCarry(player, new Stack("feather"), 0));
         assertSame(feather, bag.contents.get(size));
         player.inventory.clear();
         bag.rarity = GearRarity.UNCOMMON;

@@ -31,8 +31,9 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
     private final Item bundle = new Item(null, null, null);
 
     @Override public boolean canPack(Item bag, Item stack) {
-        return BagItem.cargo(stack == chest ? "minecraft:chest" : "test:item", !isBag(stack), 0,
-                stack == bundle, tag -> false) != Bag.Cargo.STORAGE;
+        var cargo = BagItem.cargo(stack == chest ? "minecraft:chest" : "test:item", !isBag(stack), 0,
+                stack == bundle, tag -> stack.kind != null && tag.equals("everdeep:artifacts"));
+        return new Bag(Bag.Kind.BACKPACK, GearRarity.LEGENDARY).accepts(cargo);
     }
 
     @Override public int slots() { return 42; }
@@ -208,5 +209,8 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         inventory.clear();
         assertFalse(Siege.canCarry(this, outer, -1));
         assertTrue(Siege.canCarry(this, hidden, -1));
+        inventory.put(0, outer);
+        assertFalse(Siege.canCarry(this, feather, -1));
+        assertEquals(10, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
     }
 }
