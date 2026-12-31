@@ -29,13 +29,14 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         if (!direct.isEmpty()) breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
         var pending = new PriorityQueue<>(Comparator.comparingDouble(Step::walked)
                 .thenComparingInt(s -> s.cell.x()).thenComparingInt(s -> s.cell.z()).thenComparingInt(s -> s.cell.y()));
-        var shortest = new HashMap<Cell, Double>();
-        pending.add(new Step(start, 0, null));
-        shortest.put(start, 0.0);
+        var shortest = new HashMap<Position, Double>();
+        var neighbors = new HashMap<Cell, List<Cell>>();
+        pending.add(new Step(start, 0, null, null));
+        shortest.put(new Position(start, null), 0.0);
         while (!pending.isEmpty()) {
             var step = pending.remove();
             var here = step.cell;
-            if (step.walked > shortest.get(here)) continue;
+            if (step.walked > shortest.get(new Position(here, step.entrance))) continue;
             if (toBarrier(here) == 1) {
                 var ahead = alongX() ? new Cell(first.x(), here.y(), here.z()) : new Cell(here.x(), here.y(), first.z());
                 if (ahead.x() != first.x() || ahead.z() != first.z()) {
@@ -46,21 +47,26 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
                     }
                 }
             }
-            for (var next : ground.steps(here)) {
+            for (var next : neighbors.computeIfAbsent(here, ground::steps)) {
+                if (next.equals(start)) continue;
                 double walked = step.walked + distance(here, next);
                 // Continue along the row until a step through it is actually possible.
                 if (toBarrier(here) <= 0 && step.previous != null && toBarrier(next) < toBarrier(here)) {
                     double seconds = (walked + distance(next, core)) / speed;
-                    var through = new Route(new Step(next, walked, step).path(), List.of(), seconds);
+                    var through = new Route(new Step(next, walked, step, step.entrance).path(), List.of(), seconds);
                     // A scout can see the entrance without seeing around the corner.
                     for (var part = step; part.previous != null && toBarrier(part.cell) <= 0; part = part.previous) {
                         passages.merge(part.cell, through, (a, b) -> a.walkingSeconds() <= b.walkingSeconds() ? a : b);
                     }
                     continue;
                 }
-                if (walked > Assault.DETECTION_RADIUS || walked >= shortest.getOrDefault(next, Double.POSITIVE_INFINITY)) continue;
-                shortest.put(next, walked);
-                pending.add(new Step(next, walked, step));
+                if (walked > Assault.DETECTION_RADIUS) continue;
+                Cell entrance = null;
+                if (toBarrier(next) <= 0) entrance = step.entrance == null ? next : step.entrance;
+                var position = new Position(next, entrance);
+                if (walked >= shortest.getOrDefault(position, Double.POSITIVE_INFINITY)) continue;
+                shortest.put(position, walked);
+                pending.add(new Step(next, walked, step, entrance));
             }
         }
         return new Route.Options(mob, breaks, passages, visible);
@@ -81,7 +87,10 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         return Math.hypot(Math.hypot(from.x() - to.x(), from.z() - to.z()), from.y() - to.y());
     }
 
-    private record Step(Cell cell, double walked, Step previous) {
+    // Two approaches may merge while only one of their entrances is visible.
+    private record Position(Cell cell, Cell entrance) {}
+
+    private record Step(Cell cell, double walked, Step previous, Cell entrance) {
         List<Cell> path() {
             var path = new ArrayList<Cell>();
             for (var step = this; step.previous != null; step = step.previous) path.add(step.cell);

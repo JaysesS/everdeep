@@ -8,7 +8,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,26 +82,64 @@ class ApproachTest implements Approach.Ground, Breach.World {
         assertEquals(throughGate, choice(1, true));
     }
 
+    private enum Sight { TURN, ENTRANCE, SCOUT }
+
     @ParameterizedTest
-    @ValueSource(strings = {"turn", "entrance", "scout"})
-    void anOpeningCanTurnAlongTheWallBeforeItReachesTheOtherSide(String sight) {
+    @EnumSource(Sight.class)
+    void anOpeningCanTurnAlongTheWallBeforeItReachesTheOtherSide(Sight sight) {
         var turn = new Cell(1, 70, 9);
         var side = new Cell(2, 70, 8);
         var exit = new Cell(2, 70, 7);
         var path = Map.of(start, List.of(turn), turn, List.of(gate), gate, List.of(side), side, List.of(gate, exit));
         terrain.put(stone, new Breach.Block("test:gate", 20));
         terrain.remove(gate);
-        var ground = new Approach.Ground() {
-            public List<Cell> steps(Cell from) { return path.getOrDefault(from, List.of()); }
-            public List<Cell> barriers(Cell from, Cell ahead) { return ApproachTest.this.barriers(from, ahead); }
-        };
-        var routes = new Approach(walker, core, start, stone, 1).survey(ground, cell ->
-                sight.equals("turn") && cell.equals(side) || sight.equals("entrance") && cell.equals(gate));
+        var routes = new Approach(walker, core, start, stone, 1).survey(ground(path), cell ->
+                sight == Sight.TURN && cell.equals(side) || sight == Sight.ENTRANCE && cell.equals(gate));
         var scout = new Assault(new UUID(2, 2), 1.5, 70, 9.5);
-        var report = new Route.Options(scout, List.of(), Map.of(), cell -> sight.equals("scout") && cell.equals(gate));
+        var report = new Route.Options(scout, List.of(), Map.of(), cell -> sight == Sight.SCOUT && cell.equals(gate));
         var result = siege.routes(20, List.of(routes, report), this).get(walker.enemy());
         assertEquals(List.of(turn, gate, side, exit), result.steps());
         assertEquals(4 + Math.sqrt(53), result.walkingSeconds(), 0.000001);
+    }
+
+    private Approach.Ground ground(Map<Cell, List<Cell>> path) {
+        return new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return path.getOrDefault(from, List.of()); }
+            public List<Cell> barriers(Cell from, Cell ahead) { return ApproachTest.this.barriers(from, ahead); }
+        };
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,false", "1,false", "-1,true", "1,true"})
+    void aVisibleEntranceIsNotLostWhenANearbyPathMergesAtTheCorner(int sign, boolean diagonal) {
+        var turn = new Cell(sign, 70, 9);
+        var other = new Cell(2 * sign, 70, 9);
+        var entrance = new Cell(sign, 70, 8);
+        var side = new Cell(2 * sign, 70, 8);
+        var exit = new Cell(2 * sign, 70, 7);
+        var path = Map.of(start, List.of(turn), turn, diagonal ? List.of(entrance, side) : List.of(entrance, other),
+                other, List.of(side), entrance, List.of(side), side, List.of(entrance, exit));
+        terrain.put(stone, new Breach.Block("test:gate", 20));
+        terrain.remove(entrance);
+        terrain.remove(side);
+        var routes = new Approach(walker, core, start, stone, 1).survey(ground(path), cell -> false);
+        var scout = new Assault(new UUID(2, 2), 1.5, 70, 9.5);
+        var report = new Route.Options(scout, List.of(), Map.of(), entrance::equals);
+        var result = siege.routes(20, List.of(routes, report), this).get(walker.enemy());
+        assertEquals(List.of(turn, entrance, side, exit), result.steps());
+        assertEquals(4 + Math.sqrt(53), result.walkingSeconds(), 0.000001);
+    }
+
+    @Test
+    void aSidePocketDoesNotRevealTheHiddenPathByBacktracking() {
+        var turn = new Cell(1, 70, 9);
+        var pocket = new Cell(2, 70, 8);
+        var exit = new Cell(1, 70, 7);
+        var path = Map.of(start, List.of(turn), turn, List.of(gate), gate, List.of(pocket, exit), pocket, List.of(gate));
+        terrain.put(stone, new Breach.Block("test:gate", 20));
+        terrain.remove(gate);
+        var routes = new Approach(walker, core, start, stone, 1).survey(ground(path), pocket::equals);
+        assertEquals(List.of(stone), siege.routes(20, List.of(routes), this).get(walker.enemy()).obstacles());
     }
 
     @Test
