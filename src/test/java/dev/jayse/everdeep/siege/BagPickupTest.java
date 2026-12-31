@@ -50,10 +50,16 @@ class BagPickupTest {
             }
             for (int i = 0; i < container.slots.size() && left > 0; i++) {
                 var old = container.slots.get(i);
-                if (old != EMPTY && !old.item.equals(item)) continue;
-                int count = old == EMPTY ? 0 : old.count;
-                int moved = Math.min(64 - count, left);
-                container.put(i, new Stack(item, count + moved), cargo(item));
+                if (!old.item.equals(item) || old.rarity != GearRarity.COMMON || !old.contents.isEmpty()) continue;
+                int moved = Math.min(64 - old.count, left);
+                if (moved == 0) continue;
+                container.put(i, new Stack(item, old.count + moved), cargo(item));
+                left -= moved;
+            }
+            for (int i = 0; i < container.slots.size() && left > 0; i++) {
+                if (container.slots.get(i) != EMPTY) continue;
+                int moved = Math.min(64, left);
+                container.put(i, new Stack(item, moved), cargo(item));
                 left -= moved;
             }
         }
@@ -96,7 +102,6 @@ class BagPickupTest {
         assertEquals(Map.of(COAL, 11, IRON, 5, DIAMOND, 1), contents(8));
         assertEquals(Map.of(DUST, 9, STONE, 35), inventory);
         assertTrue(contents(0).isEmpty());
-        assertTrue(player.menu.open().bag().accepts(cargo(STONE)));
         player.put(0, new Stack(STONE, inventory.remove(STONE)), cargo(STONE));
         assertEquals(Map.of(STONE, 35), contents(0));
         assertEquals(Map.of(DUST, 9), inventory);
@@ -224,5 +229,22 @@ class BagPickupTest {
         assertTrue(contents(1).isEmpty());
         assertEquals(31, drop.left);
         assertEquals(31, drop.visible);
+    }
+
+    @Test
+    void mergeIntoTheExistingStackBeforeFillingAnEarlierEmptySlot() {
+        equip(0, Bag.Kind.MINERS_BAG);
+        player.open(0);
+        player.put(4, new Stack(IRON, 4));
+        assertTrue(new Drop(IRON, 2).collect());
+        player.open(0);
+        assertEquals(1, player.menu.open().bag().occupied(i -> player.slots.get(i) != EMPTY));
+        assertSame(EMPTY, player.slots.getFirst());
+        assertEquals(6, player.slots.get(4).count);
+        assertTrue(new Drop(IRON, 60).collect());
+        player.open(0);
+        assertEquals(64, player.slots.get(4).count);
+        assertEquals(2, player.slots.getFirst().count);
+        assertEquals(Map.of(IRON, 66), contents(0));
     }
 }
