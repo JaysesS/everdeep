@@ -83,7 +83,8 @@ final class SiegeMessages {
     }
 
     static Component group(Wave.Group group) {
-        return Component.translatable("everdeep.siege.group",
+        var key = group.enemy() == Wave.Enemy.BREACH_GOLEM ? "everdeep.golem.entry" : "everdeep.siege.group";
+        return Component.translatable(key,
                 Component.translatable("everdeep.direction." + group.direction().name().toLowerCase(Locale.ROOT)),
                 name(group), group.count());
     }

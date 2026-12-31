@@ -102,6 +102,7 @@ class WaveScheduleTest {
         var old = new Wave(10, 1, List.of(regulars));
         var data = new SiegeData(new Siege(ZOMBIES, Siege.View.preparation(center, 1000, old)));
         var saved = data.save(new CompoundTag(), null);
+        saved.putInt("format", 5);
         saved.getList("groups", CompoundTag.TAG_COMPOUND).getCompound(0).remove("rank");
         var restored = SiegeData.load(saved, onFlatGround(n -> fail("no redraw")));
         restored.onJoin(team.getFirst());
@@ -124,7 +125,7 @@ class WaveScheduleTest {
         var name = rank == Wave.Rank.BOSS ? Component.translatable("entity.everdeep.breach_golem")
                 : Component.translatable("everdeep.siege.mini_boss",
                         Component.translatable("entity.minecraft." + regular.enemy().name().toLowerCase(Locale.ROOT)));
-        assertEquals(Component.translatable("everdeep.siege.group",
+        assertEquals(Component.translatable(rank == Wave.Rank.BOSS ? "everdeep.golem.entry" : "everdeep.siege.group",
                 Component.translatable("everdeep.direction.north"), name, 1), SiegeMessages.group(leader));
         assertEquals(Component.translatable("everdeep.siege.enemy", name, number), SiegeMessages.enemy(leader, number));
 

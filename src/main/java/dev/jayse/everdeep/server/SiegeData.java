@@ -4,6 +4,7 @@ import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Expeditions;
+import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -35,7 +36,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final int FORMAT = 5;
+    private static final int FORMAT = 6;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -133,6 +134,10 @@ public final class SiegeData extends SavedData {
                     lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals"));
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
+            if (tag.hasUUID("golem")) {
+                data.siege.restoreGolem(new GolemCombat(tag.getUUID("golem"),
+                        tag.getLong("golemLastTick"), tag.getInt("golemElapsed")));
+            }
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
         } else {
             Siege.View last = null;
@@ -630,6 +635,11 @@ public final class SiegeData extends SavedData {
                 if (tick != CoreAttack.NEVER_HIT) hits.putLong(id.toString(), tick);
             });
             tag.put("hits", hits);
+            siege.golem().ifPresent(golem -> {
+                tag.putUUID("golem", golem.boss());
+                tag.putLong("golemLastTick", golem.lastTick());
+                tag.putInt("golemElapsed", golem.elapsed());
+            });
             writeRewards(tag, view.rewards());
             writeAssets(tag, view.assets());
             tag.putInt("ticks", view.ticksLeft());

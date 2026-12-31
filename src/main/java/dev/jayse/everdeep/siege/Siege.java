@@ -209,6 +209,7 @@ public final class Siege {
 
     private final Wave.Planner planner;
     private View current;
+    private GolemCombat golem;
     private boolean paused;
     private boolean pauseAfterFall;
     private final Set<UUID> offlineDefenders = new HashSet<>();
@@ -900,6 +901,7 @@ public final class Siege {
                     var feet = positions.next();
                     UUID enemy = spawnOne.apply(group, feet);
                     if (enemy == null || enemies.putIfAbsent(enemy, CoreAttack.NEVER_HIT) != null) break outer;
+                    if (group.enemy() == Wave.Enemy.BREACH_GOLEM) golem = new GolemCombat(enemy);
                     if (first) open.accept(feet);
                 }
                 deployed++;
@@ -908,6 +910,27 @@ public final class Siege {
         if (deployed == alreadyDeployed) return false;
         current = current.combat(current.health, current.fallen, deployed, enemies);
         return true;
+    }
+
+    public Optional<GolemCombat> golem() {
+        return Optional.ofNullable(golem);
+    }
+
+    public void restoreGolem(GolemCombat saved) {
+        if (golem == null && current != null && current.stage == Stage.BATTLE
+                && current.enemies().contains(saved.boss())
+                && current.wave.groups().getFirst().enemy() == Wave.Enemy.BREACH_GOLEM) {
+            golem = saved;
+        }
+    }
+
+    public Optional<GolemCombat.Pulse> advanceGolem(UUID boss, long tick, Supplier<List<GolemCombat.Target>> nearby) {
+        if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()
+                || golem == null || !golem.boss().equals(boss) || !current.enemies().contains(boss)
+                || tick <= golem.lastTick()) return Optional.empty();
+        golem = golem.advance(tick);
+        return golem.pulse(nearby, id -> current.livingDefender(id) && !offlineDefenders.contains(id)
+                && !awaitingSafeReturn(id));
     }
 
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online) {
@@ -949,6 +972,7 @@ public final class Siege {
         if (paused || current == null || current.stage != Stage.BATTLE || !current.enemies().contains(id)) return false;
         var enemies = new HashMap<>(current.lastCoreHits);
         enemies.remove(id);
+        if (golem != null && golem.boss().equals(id)) golem = null;
         current = current.combat(current.health, current.fallen, current.deployed, enemies);
         if (current.remaining() > 0) online.forEach(member -> member.send(current, false));
         return true;
@@ -991,6 +1015,7 @@ public final class Siege {
         if (paused || battle != battleId || current == null || current.stage != Stage.BATTLE) return Outcome.UNDECIDED;
         if (current.defeatPending()) {
             pauseAfterFall = false;
+            golem = null;
             offlineDefenders.clear();
             var defeat = new View(current.center, 0, current.wave, 0, Stage.DEFEAT, current.defenders,
                     current.fallen, current.wave.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);

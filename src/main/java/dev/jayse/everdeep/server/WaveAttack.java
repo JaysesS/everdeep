@@ -4,9 +4,11 @@ import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import dev.jayse.everdeep.waves.BreachGolem;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -121,7 +123,9 @@ final class WaveAttack {
         mob.addTag(WAVE);
         mob.getPersistentData().putLong(BATTLE, battleId);
         mob.getPersistentData().putInt(WAVE, battle.wave().number());
-        return level.addFreshEntity(mob) ? mob.getUUID() : null;
+        if (!level.addFreshEntity(mob)) return null;
+        if (mob instanceof BreachGolem golem) GolemPulse.arrive(level, golem);
+        return mob.getUUID();
     }
 
     static void loadPreviousBattle(ServerLevel level, SiegeData data, Siege.View battle) {
@@ -154,7 +158,12 @@ final class WaveAttack {
         long id = battleOf(entity);
         if (id == Siege.NO_BATTLE) return;
         var data = SiegeData.get(level.getServer());
-        if (data.readable() && !data.battleEntities.join(entity, id, data.siege())) event.setCanceled(true);
+        if (!data.readable()) return;
+        if (!data.battleEntities.join(entity, id, data.siege())) event.setCanceled(true);
+        else if (entity instanceof BreachGolem && id == data.siege().battleId() && data.siege().golem().isEmpty()) {
+            // In format 5 the boss is identifiable only by the saved entity.
+            data.siege().restoreGolem(new GolemCombat(entity.getUUID()));
+        }
     }
 
     static void keepWaveMobs(MobDespawnEvent event) {

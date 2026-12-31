@@ -105,8 +105,10 @@ public final class SiegeServer {
         if (view.stage() == Siege.Stage.BATTLE) {
             long battle = siege.battleId();
             if (!view.defeatPending()) {
+                var activeGolem = siege.golem();
                 deploy(level, data, view);
                 attacks.run();
+                activeGolem.ifPresent(golem -> GolemPulse.tick(level, data, golem));
             }
             finishBattle(level, data, battle, view, online);
         } else if (view.stage() == Siege.Stage.REWARD) {

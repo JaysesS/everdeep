@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.waves;
 
+import dev.jayse.everdeep.siege.GolemCombat;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -17,7 +18,7 @@ public final class BreachGolem extends Monster {
 
     public static AttributeSupplier attributes() {
         return createMonsterAttributes()
-                .add(Attributes.MAX_HEALTH, 80)
+                .add(Attributes.MAX_HEALTH, GolemCombat.HEALTH)
                 .add(Attributes.MOVEMENT_SPEED, 0.23)
                 .add(Attributes.ATTACK_DAMAGE, 4)
                 .build();
