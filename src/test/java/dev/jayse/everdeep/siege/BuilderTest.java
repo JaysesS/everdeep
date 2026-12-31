@@ -211,4 +211,33 @@ class BuilderTest {
         assertEquals(List.of(gate), result.obstacles());
         assertTrue(result.construction().isEmpty());
     }
+
+    @Test
+    void aPartnerBreakingTheGateAtTheBottomMakesDescendingFasterThanBuildingAboveIt() {
+        var ally = new UUID(3, 5);
+        assertTrue(siege.deploy(group -> siege.view().orElseThrow().enemies().contains(ally) ? null : ally));
+        var bottom = new Cell(0, 68, 9);
+        var gate = new Cell(0, 68, 8);
+        for (var part : List.of(new Cell(0, 69, 10), new Cell(0, 67, 9), new Cell(0, 67, 8),
+                new Cell(0, 68, 7), shore)) terrain.put(part, stone);
+        terrain.put(gate, new Breach.Block("test:gate", 2 * Breach.DAMAGE));
+        long tick = CoreAttack.INTERVAL;
+        assertTrue(siege.breach(tick, List.of(new Breach.Blow(ally, gate)), world));
+        var partner = new Assault(ally, 1.31, 68, 9.5);
+        var attacking = new Route.Options(partner, List.of(new Route(List.of(), List.of(gate), 2)), Map.of(), c -> true);
+        var way = new Approach(walker, core, start, null, 4.6);
+        var bridgeRoute = crossing(way);
+        var options = way.survey(new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return from.equals(start) ? List.of(bottom) : List.of(); }
+            public List<Cell> barriers(Cell from, Cell ahead) {
+                return from.equals(bottom) && ahead.equals(gate) ? List.of(gate) : List.of();
+            }
+        }, part -> true, Traps.NONE, bridgeRoute);
+        long now = tick + CoreAttack.INTERVAL;
+        assertEquals(bridgeRoute, siege.routes(now, List.of(options), world).get(id));
+        var together = siege.routes(now, List.of(options, attacking), world).get(id);
+        assertEquals(List.of(bottom), together.steps());
+        assertEquals(List.of(gate), together.obstacles());
+        assertTrue(together.construction().isEmpty());
+    }
 }

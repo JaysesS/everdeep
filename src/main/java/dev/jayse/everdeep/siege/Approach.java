@@ -103,9 +103,12 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
             // A side gate can be at the near edge of a wide ditch. Walks still have to reach the far bank.
             int remaining = toBarrier(here);
             if (earlier.size() == 1 && remaining > 0 && remaining <= rows) {
-                if (alongX() ? here.z() != first.z() : here.x() != first.x()) {
-                    var ahead = alongX() ? here.offset(Integer.signum(core.x() - start.x()), 0, 0)
-                            : here.offset(0, 0, Integer.signum(core.z() - start.z()));
+                boolean direct = alongX() ? here.z() == first.z() : here.x() == first.x();
+                // There is no gate directly in front of the builder at the brink, but one can
+                // block the same column after descending into the ditch.
+                if (wall ? !direct : !here.equals(start)) {
+                    var ahead = alongX() ? here.offset(Integer.signum(first.x() - here.x()), 0, 0)
+                            : here.offset(0, 0, Integer.signum(first.z() - here.z()));
                     var blocks = ground.barriers(here, ahead).stream().filter(part -> !part.isPartOfCore(core)).toList();
                     if (!blocks.isEmpty()) {
                         double walking = step.walked + 1 + distance(ahead, core);

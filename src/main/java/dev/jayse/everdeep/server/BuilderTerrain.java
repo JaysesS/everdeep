@@ -10,40 +10,47 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 
-record BuilderTerrain(ServerLevel level) implements Builder.Ground {
-    private boolean available(BlockPos pos) {
-        return level.isInWorldBounds(pos) && level.getWorldBorder().isWithinBounds(pos) && level.isLoaded(pos);
-    }
+interface BuilderTerrain extends Builder.Ground {
+    record Site(boolean air, Class<?> block, boolean unobstructed) {}
+
+    Site site(Cell part);
 
     @Override
-    public boolean support(Cell part) {
-        var pos = SiegeData.pos(part);
-        return available(pos) && level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
+    default boolean replaceable(Cell part) {
+        var site = site(part);
+        return site != null && site.unobstructed() && (site.air() || LiquidBlock.class.isAssignableFrom(site.block()));
     }
 
-    @Override
-    public boolean clear(Cell part) {
-        var pos = SiegeData.pos(part);
-        return available(pos) && level.getFluidState(pos).isEmpty() && level.noCollision(new AABB(pos));
-    }
+    record Loaded(ServerLevel level) implements BuilderTerrain {
+        private boolean available(BlockPos pos) {
+            return level.isInWorldBounds(pos) && level.getWorldBorder().isWithinBounds(pos) && level.isLoaded(pos);
+        }
 
-    @Override
-    public boolean replaceable(Cell part) {
-        var pos = SiegeData.pos(part);
-        if (!available(pos)) return false;
-        var state = level.getBlockState(pos);
-        return canReplace(state.isAir(), state.getBlock().getClass())
-                && level.isUnobstructed(null, Shapes.create(new AABB(pos)));
-    }
+        @Override
+        public boolean support(Cell part) {
+            var pos = SiegeData.pos(part);
+            return available(pos) && level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
+        }
 
-    static boolean canReplace(boolean air, Class<?> block) {
-        return air || LiquidBlock.class.isAssignableFrom(block);
-    }
+        @Override
+        public boolean clear(Cell part) {
+            var pos = SiegeData.pos(part);
+            return available(pos) && level.getFluidState(pos).isEmpty() && level.noCollision(new AABB(pos));
+        }
 
-    @Override
-    public boolean place(Cell part) {
-        var pos = SiegeData.pos(part);
-        var block = Everdeep.SIEGE_SUPPORT.get();
-        return level.setBlockAndUpdate(pos, block.defaultBlockState()) && level.getBlockState(pos).is(block);
+        @Override
+        public Site site(Cell part) {
+            var pos = SiegeData.pos(part);
+            if (!available(pos)) return null;
+            var state = level.getBlockState(pos);
+            return new Site(state.isAir(), state.getBlock().getClass(), level.isUnobstructed(null, Shapes.create(new AABB(pos))));
+        }
+
+        @Override
+        public boolean place(Cell part) {
+            var pos = SiegeData.pos(part);
+            var block = Everdeep.SIEGE_SUPPORT.get();
+            return level.setBlockAndUpdate(pos, block.defaultBlockState()) && level.getBlockState(pos).is(block);
+        }
     }
 }

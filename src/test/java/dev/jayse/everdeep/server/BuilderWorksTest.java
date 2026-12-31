@@ -50,12 +50,11 @@ class BuilderWorksTest {
     private final PathNavigation navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
     private final WallBlocks materials = mock(WallBlocks.class);
     private final SiegeWalls walls = new SiegeWalls(mock(Level.class), materials, List::of);
-    private final Builder.Ground terrain = new Builder.Ground() {
+    private final BuilderTerrain terrain = new BuilderTerrain() {
         public boolean support(Cell part) { return blocks.containsKey(part) && !"minecraft:lava".equals(blocks.get(part)); }
         public boolean clear(Cell part) { return !blocks.containsKey(part); }
-        public boolean replaceable(Cell part) {
-            return BuilderTerrain.canReplace(clear(part),
-                    "minecraft:lava".equals(blocks.get(part)) ? LiquidBlock.class : Block.class);
+        public Site site(Cell part) {
+            return new Site(clear(part), "minecraft:lava".equals(blocks.get(part)) ? LiquidBlock.class : Block.class, true);
         }
         public boolean place(Cell part) {
             if (!replaceable(part)) return false;

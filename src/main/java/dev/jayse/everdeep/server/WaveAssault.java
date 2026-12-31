@@ -111,7 +111,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
     private boolean survey(Orders orders, SiegeWalls walls, Vec3 destination, Traps traps) {
         var navigation = mob.getNavigation();
         var builder = data.siege().builder().filter(b -> b.enemy().equals(mob.getUUID())).orElse(null);
-        var terrain = builder == null ? null : new BuilderTerrain(level);
+        var terrain = builder == null ? null : new BuilderTerrain.Loaded(level);
         if (navigation.getPath() instanceof AssaultPath.CrossingPath crossing) {
             if (terrain != null && crossing.usable(terrain)) return true;
             stop(navigation);

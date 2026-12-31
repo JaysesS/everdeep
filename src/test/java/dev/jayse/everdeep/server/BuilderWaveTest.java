@@ -42,20 +42,27 @@ class BuilderWaveTest {
         assertTrue(resumed.builder().isEmpty());
     }
 
-    @ParameterizedTest
-    @CsvSource({"5,24", "6,27", "10,39", "15,54"})
-    void firstModelKeepsTheBudgetForTwoPlayers(int number, int points) {
-        var wave = Wave.announce(number, 2, new Cell(0, 70, 0), onFlatGround(bound -> 0));
-        assertEquals(points, wave.groups().stream().mapToInt(g -> g.count() * g.rank().cost()).sum());
+    private Wave.Planner moat(int draw) {
+        return new Wave.Planner(bound -> draw, column -> column, (x, z) -> true,
+                part -> Math.abs(part.x()) <= 1 && part.z() == -14 ? new Wave.Lava(69, true) : null,
+                bound -> bound - 1);
     }
 
     @ParameterizedTest
-    @CsvSource({"5,0,0", "6,0,1", "6,1,0", "6,2,0", "6,3,1", "10,0,1", "15,0,1"})
+    @CsvSource({"5,24", "6,27", "10,39", "15,54"})
+    void firstModelKeepsTheBudgetForTwoPlayers(int number, int points) {
+        for (int draw = 0; draw < 5; draw++) {
+            var wave = Wave.announce(number, 2, new Cell(0, 70, 0), moat(draw));
+            assertEquals(points, wave.groups().stream().mapToInt(g -> g.count() * g.rank().cost()).sum());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5,0,0", "5,1,0", "5,2,0", "5,3,0", "5,4,0", "6,0,1", "6,1,0", "6,2,0", "6,3,1",
+            "6,4,1", "10,0,1", "15,0,1"})
     void theAnnouncedBuilderIsOnePaidRegularAndKeepsTheRoleOnReload(int number, int draw, int count) {
         var core = new Cell(0, 70, 0);
-        var planner = new Wave.Planner(bound -> draw, column -> column, (x, z) -> true,
-                part -> Math.abs(part.x()) <= 1 && part.z() == -14 ? new Wave.Lava(69, true) : null,
-                bound -> bound - 1);
+        var planner = moat(draw);
         var wave = Wave.announce(number, 2, core, planner);
         var siege = new Siege(planner, Siege.View.preparation(core, 1000, wave));
         var home = new ArrayList<Participant.Notice>();
@@ -71,7 +78,7 @@ class BuilderWaveTest {
             assertEquals(1, group.count());
             assertEquals(Wave.Rank.REGULAR, group.rank());
             var name = Component.translatable("everdeep.siege.builder",
-                    Component.translatable(draw == 3 ? "everdeep.siege.fire_zombie" : "entity.minecraft.zombie"));
+                    Component.translatable(draw >= 3 ? "everdeep.siege.fire_zombie" : "entity.minecraft.zombie"));
             assertEquals(Component.translatable("everdeep.siege.group", Component.translatable("everdeep.direction.north"),
                     name, 1), SiegeMessages.group(group));
             assertEquals(Component.translatable("everdeep.siege.enemy", name, number), SiegeMessages.enemy(group, number));
