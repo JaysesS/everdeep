@@ -106,7 +106,7 @@ public final class SiegeServer {
             long battle = siege.battleId();
             if (!view.defeatPending()) {
                 var activeGolem = siege.golem();
-                data.missing.recover(server, data);
+                if (data.missing.recover(siege, new WaveRecovery(server, siege))) data.setDirty();
                 deploy(level, data, view);
                 attacks.run();
                 activeGolem.ifPresent(golem -> GolemPulse.tick(level, data, golem));
@@ -130,6 +130,7 @@ public final class SiegeServer {
             if (level.getBlockState(pos).getBlock() instanceof CoreBlock) BaseConstruction.remove(level, pos);
         }, center -> BaseConstruction.loseBase(level, center, view.assets()));
         if (outcome == Siege.Outcome.UNDECIDED) return;
+        data.missing.clear();
         data.setDirty();
         data.battleEntities.removeExpired(data.siege());
         // Include the single-player host in level.dat and the outcome before the first return.

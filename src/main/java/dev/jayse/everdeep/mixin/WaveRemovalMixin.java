@@ -1,6 +1,6 @@
 package dev.jayse.everdeep.mixin;
 
-import dev.jayse.everdeep.server.MissingEnemies;
+import dev.jayse.everdeep.server.WaveRecovery;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -12,6 +12,8 @@ abstract class WaveRemovalMixin {
     // Tracking can stop before removal or resume without another join event.
     @Inject(method = "setRemoved", at = @At("HEAD"))
     private void everdeep$rememberEnemy(Entity.RemovalReason reason, CallbackInfo callback) {
-        if (reason.shouldDestroy()) MissingEnemies.beforeRemoval((Entity) (Object) this, reason);
+        if (reason.shouldDestroy() || reason == Entity.RemovalReason.UNLOADED_TO_CHUNK) {
+            WaveRecovery.beforeRemoval((Entity) (Object) this, reason);
+        }
     }
 }

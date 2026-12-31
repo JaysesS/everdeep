@@ -2,111 +2,130 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Siege;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Entity.RemovalReason;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
 
-public final class MissingEnemies {
-    private record Missing(long battle, CompoundTag state) {}
+final class MissingEnemies {
+    static final String REVISION = "everdeep_recovery";
 
-    private final Map<UUID, Missing> pending = new HashMap<>();
+    interface World {
+        boolean present(UUID id);
+        boolean ready(String dimension, int chunkX, int chunkZ);
+        boolean restore(UUID id, CompoundTag state);
+    }
+
+    private record Snapshot(long battle, CompoundTag state, boolean removed) {
+        boolean matches(String dimension, long revision) {
+            return !removed && dimension.equals(state.getString("Dimension"))
+                    && revision == state.getCompound("NeoForgeData").getLong(REVISION);
+        }
+    }
+
+    // The siege and the entity region can reach disk in either order.
+    private final Map<UUID, Snapshot> snapshots = new HashMap<>();
+    private final Set<UUID> pending = new HashSet<>();
     private boolean recovering;
 
-    public static void beforeRemoval(Entity entity, RemovalReason reason) {
-        if (!(entity instanceof Mob mob) || !(mob.level() instanceof ServerLevel level) || !mob.isAlive()) return;
-        long battle = WaveAttack.battleOf(mob);
-        if (battle == Siege.NO_BATTLE) return;
-        var data = SiegeData.get(level.getServer());
-        if (data.readable() && data.missing.removed(data.siege(), battle, mob.getUUID(), reason, () -> {
-            var state = mob.saveWithoutId(new CompoundTag());
-            state.putString("id", EntityType.getKey(mob.getType()).toString());
-            state.putString("Dimension", level.dimension().location().toString());
-            state.remove("Passengers");
-            return state;
-        })) data.setDirty();
-    }
-
-    void recover(MinecraftServer server, SiegeData data) {
-        if (recover(data.siege(), (id, tag) -> restore(server, data.siege(), id, tag))) data.setDirty();
-    }
-
-    private boolean restore(MinecraftServer server, Siege siege, UUID id, CompoundTag state) {
-        ServerLevel origin = null;
-        for (var level : server.getAllLevels()) {
-            var existing = level.getEntity(id);
-            if (existing != null) {
-                return existing instanceof Mob && existing.isAlive() && WaveAttack.battleOf(existing) == siege.battleId();
-            }
-            if (level.dimension().location().toString().equals(state.getString("Dimension"))) origin = level;
-        }
-        var pos = state.getList("Pos", Tag.TAG_DOUBLE);
-        if (origin == null || pos.size() != 3 || !WaveAttack.loaded(origin,
-                (int) Math.floor(pos.getDouble(0)) >> 4, (int) Math.floor(pos.getDouble(2)) >> 4)) return false;
-        var entity = EntityType.create(state, origin).orElse(null);
-        if (!(entity instanceof Mob mob) || !id.equals(mob.getUUID()) || !mob.isAlive()) return false;
-        return siege.canRecoverEnemy(WaveAttack.battleOf(mob), id) && origin.addFreshEntity(mob) && mob.isAlive();
-    }
-
-    boolean pending(long battle, UUID enemy) {
-        var saved = pending.get(enemy);
-        return saved != null && saved.battle() == battle;
+    boolean accepts(long battle, UUID enemy, String dimension, long revision) {
+        var saved = snapshots.get(enemy);
+        return saved == null || saved.battle() != battle || saved.matches(dimension, revision);
     }
 
     boolean removed(Siege siege, long battle, UUID enemy, RemovalReason reason, Supplier<CompoundTag> snapshot) {
-        if (!reason.shouldDestroy() || !siege.tracksEnemy(battle, enemy) || pending(battle, enemy)) return false;
-        pending.put(enemy, new Missing(battle, snapshot.get().copy()));
+        if (!reason.shouldDestroy() || !siege.tracksEnemy(battle, enemy)) return false;
+        var prior = snapshots.get(enemy);
+        if (prior != null && prior.battle() == battle && prior.removed()) return false;
+        snapshots.put(enemy, new Snapshot(battle, snapshot.get().copy(), true));
+        pending.add(enemy);
         return true;
     }
 
-    boolean recover(Siege siege, BiPredicate<UUID, CompoundTag> restore) {
+    void remember(Siege siege, long battle, UUID enemy, Supplier<CompoundTag> snapshot) {
+        if (!siege.tracksEnemy(battle, enemy)) return;
+        var prior = snapshots.get(enemy);
+        if (prior != null && prior.battle() == battle && prior.removed()) return;
+        snapshots.put(enemy, new Snapshot(battle, snapshot.get().copy(), false));
+        pending.remove(enemy);
+    }
+
+    void forget(UUID id) {
+        snapshots.remove(id);
+        pending.remove(id);
+    }
+
+    void clear() {
+        snapshots.clear();
+        pending.clear();
+    }
+
+    boolean recover(Siege siege, World world) {
         if (recovering || pending.isEmpty()) return false;
         recovering = true;
         try {
-            return recoverPending(siege, restore);
+            boolean changed = false;
+            for (var enemy : List.copyOf(pending)) {
+                if (recoverOne(siege, world, enemy)) changed = true;
+            }
+            return changed;
         } finally {
             recovering = false;
         }
     }
 
-    private boolean recoverPending(Siege siege, BiPredicate<UUID, CompoundTag> restore) {
-        boolean changed = false;
-        for (var enemy : List.copyOf(pending.keySet())) {
-            var missing = pending.get(enemy);
-            if (siege.tracksEnemy(missing.battle(), enemy)) {
-                if (!siege.canRecoverEnemy(missing.battle(), enemy)) continue;
-                if (!restore.test(enemy, missing.state().copy())) continue;
-            }
+    private boolean recoverOne(Siege siege, World world, UUID enemy) {
+        var saved = snapshots.get(enemy);
+        if (saved == null || !siege.canRecoverEnemy(saved.battle(), enemy)) return false;
+        if (world.present(enemy)) {
             pending.remove(enemy);
-            changed = true;
+            return false;
         }
-        return changed;
+        var state = saved.state();
+        var pos = state.getList("Pos", Tag.TAG_DOUBLE);
+        if (pos.size() != 3 || !world.ready(state.getString("Dimension"),
+                (int) Math.floor(pos.getDouble(0)) >> 4, (int) Math.floor(pos.getDouble(2)) >> 4)) return false;
+        if (!siege.canRecoverEnemy(saved.battle(), enemy) || snapshots.get(enemy) != saved) return false;
+        var replacement = state.copy();
+        var data = replacement.getCompound("NeoForgeData");
+        data.putLong(REVISION, data.getLong(REVISION) + 1);
+        replacement.put("NeoForgeData", data);
+        if (!world.restore(enemy, replacement.copy())) return false;
+        if (snapshots.replace(enemy, saved, new Snapshot(saved.battle(), replacement, false))) pending.remove(enemy);
+        return true;
     }
 
     void save(Siege siege, CompoundTag tag) {
-        var list = new ListTag();
-        pending.forEach((id, missing) -> {
-            if (siege.tracksEnemy(missing.battle(), id)) list.add(missing.state().copy());
+        var lost = new ListTag();
+        var live = new ListTag();
+        snapshots.forEach((id, snapshot) -> {
+            if (siege.tracksEnemy(snapshot.battle(), id)) {
+                (snapshot.removed() ? lost : live).add(snapshot.state().copy());
+            }
         });
-        if (!list.isEmpty()) tag.put("missingEnemies", list);
+        if (!lost.isEmpty()) tag.put("missingEnemies", lost);
+        if (!live.isEmpty()) tag.put("liveEnemies", live);
     }
 
     void load(Siege siege, CompoundTag tag) {
-        for (var entry : tag.getList("missingEnemies", Tag.TAG_COMPOUND)) {
+        load(siege, tag.getList("liveEnemies", Tag.TAG_COMPOUND), false);
+        load(siege, tag.getList("missingEnemies", Tag.TAG_COMPOUND), true);
+    }
+
+    private void load(Siege siege, ListTag list, boolean removed) {
+        for (var entry : list) {
             var state = (CompoundTag) entry;
             if (!state.hasUUID("UUID")) continue;
-            UUID id = state.getUUID("UUID");
-            if (siege.tracksEnemy(siege.battleId(), id)) pending.put(id, new Missing(siege.battleId(), state.copy()));
+            var id = state.getUUID("UUID");
+            if (!siege.tracksEnemy(siege.battleId(), id)) continue;
+            snapshots.put(id, new Snapshot(siege.battleId(), state.copy(), removed));
+            pending.add(id);
         }
     }
 }

@@ -641,6 +641,7 @@ public final class SiegeData extends SavedData {
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("enemies", writeIds(view.enemies()));
+            if (!view.enemies().isEmpty()) WaveRecovery.checkpoint(this);
             missing.save(siege, tag);
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {

@@ -194,7 +194,8 @@ final class WaveAttack {
         var data = SiegeData.get(level.getServer());
         if (!data.readable()) return;
         boolean accepted = event.loadedFromDisk() && entity instanceof Mob
-                ? data.battleEntities.joinSavedEnemy(entity, id, entity.getUUID(), data)
+                ? data.battleEntities.joinSavedEnemy(entity, id, entity.getUUID(), level.dimension().location().toString(),
+                        entity.getPersistentData().getLong(MissingEnemies.REVISION), data)
                 : data.battleEntities.join(entity, id, data.siege());
         if (!accepted) event.setCanceled(true);
         else if (entity instanceof BreachGolem && id == data.siege().battleId() && data.siege().golem().isEmpty()) {
@@ -217,7 +218,10 @@ final class WaveAttack {
         var entity = event.getEntity();
         if (!entity.getTags().contains(WAVE) || !(entity.level() instanceof ServerLevel level)) return;
         var data = SiegeData.get(level.getServer());
-        if (data.readable() && data.siege().enemyDied(entity.getUUID(), SiegePlayers.online(level.getServer()))) data.setDirty();
+        if (data.readable() && data.siege().enemyDied(entity.getUUID(), SiegePlayers.online(level.getServer()))) {
+            data.missing.forget(entity.getUUID());
+            data.setDirty();
+        }
     }
 
     static void onDamage(LivingIncomingDamageEvent event) {
