@@ -25,7 +25,8 @@ public final class Artifacts {
         T item(int slot);
         boolean isBag(T stack);
         default boolean otherStorage(T stack) { return false; }
-        default boolean canPack(T item) { return !isBag(item) && !otherStorage(item); }
+        default boolean canOpen(T stack) { return count(stack) == 1; }
+        default boolean canPack(T bag, T item) { return !isBag(item) && !otherStorage(item); }
         Iterable<T> contents(T stack);
         int count(T stack);
         default boolean sameItem(T left, T right) { return left.equals(right); }
@@ -92,7 +93,8 @@ public final class Artifacts {
     // Creative pick-block can copy container contents without asking the item if it fits.
     private static <T> boolean hiddenCargo(Inventory<T> player, T stack) {
         if (player.isBag(stack)) {
-            for (var item : player.contents(stack)) if (!player.canPack(item)) return true;
+            if (!player.canOpen(stack)) return true;
+            for (var item : player.contents(stack)) if (!player.canPack(stack, item)) return true;
             return false;
         }
         if (!player.otherStorage(stack)) return false;
@@ -104,7 +106,10 @@ public final class Artifacts {
 
     private <T> boolean include(Inventory<T> player, T stack) {
         if (!player.isBag(stack)) return add(player, stack);
-        boolean valid = player.count(stack) == 1;
+        // Incoming bags are checked before admission. An unreadable bag already in
+        // a save must neither grant bonuses nor block moving other items.
+        if (!player.canOpen(stack)) return true;
+        boolean valid = true;
         for (var item : player.contents(stack)) valid &= add(player, item);
         return valid;
     }

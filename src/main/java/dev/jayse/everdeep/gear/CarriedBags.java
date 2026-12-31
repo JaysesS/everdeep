@@ -15,10 +15,8 @@ record CarriedBags(Inventory inventory) implements Bag.Owner<ItemStack> {
 
     @Override
     public Bag bag(ItemStack item) {
-        if (item.getCount() != 1) return null;
         var bag = BagItem.read(item);
-        if (bag == null || BagItem.contents(item).getSlots() > bag.slots()) return null;
-        return bag;
+        return bag != null && bag.canOpen(item.getCount(), BagItem.contents(item).getSlots()) ? bag : null;
     }
 
     @Override

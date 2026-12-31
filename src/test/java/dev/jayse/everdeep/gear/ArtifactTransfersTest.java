@@ -30,7 +30,7 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
     private final Item chest = new Item(null, null, null);
     private final Item bundle = new Item(null, null, null);
 
-    @Override public boolean canPack(Item stack) {
+    @Override public boolean canPack(Item bag, Item stack) {
         return BagItem.cargo(stack == chest ? "minecraft:chest" : "test:item", !isBag(stack), 0,
                 stack == bundle, tag -> false) != Bag.Cargo.STORAGE;
     }

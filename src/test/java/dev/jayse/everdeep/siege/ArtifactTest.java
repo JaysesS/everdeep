@@ -14,6 +14,29 @@ class ArtifactTest {
     private final Player player = new Player();
 
     @ParameterizedTest
+    @EnumSource(Bag.Kind.class)
+    void aFeatherBeyondTheLastAccessibleSlotDoesNotGiveProtectionOrPassAdmission(Bag.Kind kind) {
+        var feather = new Stack("feather");
+        feather.rarity = GearRarity.LEGENDARY;
+        var bag = new Stack(kind.path());
+        int size = new Bag(kind, GearRarity.COMMON).slots();
+        for (int i = 0; i < size; i++) bag.contents.add(EMPTY);
+        bag.contents.add(feather);
+        assertFalse(Siege.canCarry(player, bag, -1));
+        player.inventory.put(0, bag);
+        assertTrue(Siege.openBag(player, 0).isEmpty());
+        assertEquals(10, Siege.artifacts(player).damage(FALL, 10));
+        assertSame(feather, bag.contents.get(size));
+        player.inventory.clear();
+        bag.rarity = GearRarity.UNCOMMON;
+        assertTrue(Siege.canCarry(player, bag, -1));
+        player.inventory.put(0, bag);
+        player.open(0);
+        assertSame(feather, player.slots.get(size));
+        assertEquals(0, Siege.artifacts(player).damage(FALL, 10));
+    }
+
+    @ParameterizedTest
     @EnumSource(Artifacts.Kind.class)
     void scenario34ASecondCopyCannotEnterEvenInsideAFullBackpack(Artifacts.Kind kind) {
         var first = new Stack(kind.path());

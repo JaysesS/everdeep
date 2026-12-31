@@ -25,8 +25,11 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
     @Override public int slots() { return server.size(); }
     @Override public String item(int slot) { return server.get(slot); }
     @Override public boolean isBag(String stack) { return stack.startsWith("bag"); }
-    @Override public boolean otherStorage(String stack) { return stack.startsWith("chest"); }
+    @Override public boolean otherStorage(String stack) {
+        return stack.startsWith("chest") || stack.equals("empty bundle");
+    }
     @Override public List<String> contents(String stack) {
+        if (stack.equals("empty bundle")) return List.of();
         if (stack.equals("chest with bag")) return List.of(BAG);
         return stack.contains("feather") ? List.of("feather", "coal") : List.of("stone");
     }
@@ -271,6 +274,16 @@ class CreativeArtifactsTest implements Artifacts.Inventory<String> {
             assertEquals(BAG, server.get(0));
             assertTrue(drops.isEmpty());
         }
+    }
+
+    @Test
+    void pickBlockCanReplaceAVanillaBundleOnAFullHotbar() {
+        Collections.fill(server.subList(0, 36), "stone");
+        server.set(0, "empty bundle");
+        var client = new ArrayList<>(server);
+        client.set(0, "planks");
+        assertTrue(apply(action(client, PICK)));
+        assertEquals(client, server);
     }
 
     @Test

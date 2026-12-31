@@ -52,7 +52,8 @@ final class TestBags {
         Runnable changed;
 
         public int slots() { return 42; }
-        public boolean isBag(Stack stack) { return bag(stack) != null; }
+        public boolean isBag(Stack stack) { return TestBags.bag(stack) != null; }
+        public boolean canOpen(Stack stack) { return bag(stack) != null; }
         public int count(Stack stack) { return stack.count; }
         public Artifacts.Kind artifact(Stack stack) {
             for (var kind : Artifacts.Kind.values()) if (stack.item.equals(kind.path())) return kind;
@@ -60,7 +61,10 @@ final class TestBags {
         }
         public GearRarity rarity(Stack stack) { return stack.rarity; }
         public Stack item(int slot) { return inventory.getOrDefault(slot, EMPTY); }
-        public Bag bag(Stack item) { return TestBags.bag(item); }
+        public Bag bag(Stack item) {
+            var bag = TestBags.bag(item);
+            return bag != null && bag.canOpen(item.count, item.contents.size()) ? bag : null;
+        }
         public List<Stack> contents(Stack item) { return List.copyOf(item.contents); }
         public void save(Stack item, List<Stack> contents) {
             item.contents.clear();

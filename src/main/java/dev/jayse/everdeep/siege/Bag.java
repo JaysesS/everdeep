@@ -39,6 +39,10 @@ public record Bag(Kind kind, GearRarity rarity) {
         return 9 * (rarity.ordinal() + (kind == Kind.MINERS_BAG ? 1 : 2));
     }
 
+    public boolean canOpen(int count, int storedSlots) {
+        return count == 1 && storedSlots <= slots();
+    }
+
     public int occupied(IntPredicate hasItem) {
         int used = 0;
         for (int slot = 0; slot < slots(); slot++) {

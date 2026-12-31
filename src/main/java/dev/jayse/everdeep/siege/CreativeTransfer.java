@@ -37,7 +37,7 @@ public final class CreativeTransfer {
         if (action == Action.PICK) {
             for (var change : changes) {
                 var old = change.before();
-                if ((inventory.isBag(old) || inventory.artifact(old) != null || inventory.otherStorage(old))
+                if ((inventory.isBag(old) || inventory.artifact(old) != null)
                         && updates.values().stream().noneMatch(item -> same.test(old, item))) return Result.NO_SPACE;
             }
         }
