@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -109,7 +110,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         if (obstacle.isEmpty() || walls.block(obstacle.get()) == null) return false;
         var path = new AssaultPath();
         var choices = path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage);
-        if (choices.paths().isEmpty() && choices.passages().isEmpty()) return false;
+        if (choices.isEmpty()) return false;
         orders.choices.add(choices);
         orders.walkers.put(mob.getUUID(), route -> {
             if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
@@ -151,7 +152,15 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
             case STOP -> stop(navigation);
             case POSITIONED -> {}
             case TO_CORE -> {
-                if (navigation.isDone()) navigation.moveTo(destination.x, destination.y, destination.z, 1);
+                // AssaultPath installs nodes directly, with no vanilla destination.
+                // Only an active path to the core can survive the end of a detour.
+                if (!navigation.isDone()) {
+                    var target = navigation.getTargetPos();
+                    var core = BlockPos.containing(destination);
+                    if (target != null && target.getX() == core.getX() && target.getZ() == core.getZ()) return;
+                    stop(navigation);
+                }
+                navigation.moveTo(destination.x, destination.y, destination.z, 1);
             }
             case PURSUE -> pursue(navigation, destination);
         }

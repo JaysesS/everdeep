@@ -28,6 +28,10 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
     }
 
     public record Options(Assault mob, List<Route> paths, Map<Cell, Route> passages, Predicate<Cell> visible) {
+        public boolean isEmpty() {
+            return paths.isEmpty() && passages.isEmpty();
+        }
+
         private List<Route> alternatives(List<Options> scouts) {
             var result = new ArrayList<>(paths);
             passages.forEach((cell, route) -> {

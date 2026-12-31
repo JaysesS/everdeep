@@ -238,6 +238,72 @@ class AssaultNavigationTest {
     }
 
     @Test
+    void aFreeApproachReplacesAnUnfinishedSidePathButKeepsAnActiveCorePath() {
+        var navigation = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
+                .extraInterfaces(NavigationAccess.class));
+        doAnswer(call -> {
+            // Install the path through vanilla moveTo without asking a live mob to trim its nodes.
+            Path path = call.getArgument(0);
+            path.setNextNodeIndex(path.getNodeCount());
+            call.callRealMethod();
+            path.setNextNodeIndex(0);
+            return true;
+        }).when(navigation).moveTo(any(Path.class), anyDouble());
+        var core = new Cell(0, 70, 0);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        var walker = new Assault(new UUID(2, 1), 0.5, 71, 2.99);
+        var door = new Cell(0, 71, 2);
+        var blocks = mock(WallBlocks.class);
+        when(blocks.material(SiegeData.pos(door))).thenReturn(new Breach.Block("minecraft:iron_door", 100));
+        var walls = new SiegeWalls(mock(Level.class), blocks, List::of);
+        var path = new AssaultPath();
+        var gap = path.position(new Node(8, 71, 1));
+        var before = new Approach(walker, core, door, door, 4.6).survey(new Approach.Ground() {
+            public List<Cell> steps(Cell from) {
+                if (from.x() == 8) return List.of(gap);
+                return List.of(path.position(new Node(from.x() + 1, 71, 2)));
+            }
+            public List<Cell> barriers(Cell from, Cell ahead) { return List.of(door); }
+        }, cell -> true);
+        var route = siege.routes(20, List.of(before), walls).get(walker.enemy());
+        path.follow(navigation, walker.enemy(), route, hit -> fail());
+        navigation.getPath().setNextNodeIndex(2);
+        assertFalse(navigation.isDone());
+        assertEquals(SiegeData.pos(gap), navigation.getPath().getTarget());
+        assertEquals(new BlockPos(3, 71, 2), navigation.getPath().getNextNodePos());
+        var attacker = new Assault(walker.enemy(), 2.55, 70.9375, 2.99);
+        var aim = siege.aim(40, attacker, List.of()).orElseThrow();
+        var order = aim.order(2.55, 72.6775, 2.99, part -> true, false, false);
+        assertEquals(Assault.Action.ADVANCE, order.action());
+        Breach.Trace trace = (dx, dz) -> List.of(new Breach.Shape(new Cell(1, 71, 1), 1, 71, 1, 2, 72, 2),
+                new Breach.Shape(new Cell(1, 70, 1), 1, 70, 1, 2, 71, 2));
+        var first = aim.barrier(0.6F, 1.95F, trace).orElseThrow();
+        var next = new Approach(attacker, core, new Cell(2, 71, 2), first, 4.6);
+        var options = next.survey(new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return fail(); }
+            public List<Cell> barriers(Cell from, Cell ahead) {
+                return AssaultPath.fromStart(next, ahead, 0.6F, 1.95F, trace, pos -> pos);
+            }
+        }, cell -> true);
+        assertTrue(siege.routes(40, List.of(options), walls).isEmpty());
+        var target = SiegeData.pos(core).above();
+        var destination = Vec3.atBottomCenterOf(target);
+        var direct = new Path(List.of(new Node(1, 71, 2)), target, true);
+        doReturn(direct).when(navigation).createPath(eq(target), anyInt());
+        WaveAssault.navigate(navigation, order, false, destination, () -> fail(), () -> !options.isEmpty());
+        assertSame(direct, navigation.getPath());
+        assertEquals(new BlockPos(1, 71, 2), navigation.getPath().getNextNodePos());
+        doReturn(target).when(navigation).getTargetPos();
+        doReturn(null).when(navigation).createPath(eq(target), anyInt());
+        WaveAssault.navigate(navigation, order, false, destination, () -> fail(), () -> false);
+        assertSame(direct, navigation.getPath());
+    }
+
+    @Test
     void onlyABlockedAdvanceWithoutAFiringPositionStopsForABreach() {
         var navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
         var enemy = new Assault(new UUID(2, 1), 0.5, 70, 0.5);
