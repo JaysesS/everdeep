@@ -36,7 +36,7 @@ public final class Breach {
                 start = Math.max(start, (dz > 0 ? z0 : z1) / dz);
                 end = Math.min(end, (dz > 0 ? z1 : z0) / dz);
             }
-            return start < end ? start : Double.POSITIVE_INFINITY;
+            return end - start > CONTACT_TOLERANCE ? start : Double.POSITIVE_INFINITY;
         }
     }
 

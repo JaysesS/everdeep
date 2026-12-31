@@ -29,25 +29,32 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
     public List<Cell> barriersFromStart(Cell ahead, double width, double height, Breach.Trace trace) {
         boolean direct = ahead.equals(first);
         var contact = direct ? first : sideContact(ahead, width, height, trace).orElse(null);
-        if (contact == null) return List.of();
+        if (contact == null || contact.isPartOfCore(core)) return List.of();
         var target = direct ? core : beyond(ahead);
         double dx = target.x() + 0.5 - mob.x();
         double dz = target.z() + 0.5 - mob.z();
-        boolean x = alongX();
-        double delta = x ? dx : dz;
+        boolean alongX = alongX();
+        double delta = alongX ? dx : dz;
         // Stop once the back of the body has crossed the row, or at the core.
-        int row = x ? ahead.x() : ahead.z();
+        int row = alongX ? ahead.x() : ahead.z();
         double farEdge = delta > 0 ? row + 1 + width / 2 : row - width / 2;
-        double scale = delta == 0 ? 1 : Math.max(0, (farEdge - (x ? mob.x() : mob.z())) / delta);
+        double scale = delta == 0 ? 1 : Math.max(0, (farEdge - (alongX ? mob.x() : mob.z())) / delta);
         if (direct) scale = Math.min(1, scale);
         dx *= scale;
         dz *= scale;
         var parts = new ArrayList<Cell>();
         parts.add(contact);
-        for (var shape : trace.collisions(dx, dz)) {
+        var shapes = trace.collisions(dx, dz);
+        double reachedCore = Double.POSITIVE_INFINITY;
+        for (var shape : shapes) {
+            if (shape.part().isPartOfCore(core)) {
+                reachedCore = Math.min(reachedCore, shape.contact(mob, width / 2, height, dx, dz));
+            }
+        }
+        for (var shape : shapes) {
             var part = shape.part();
-            if ((x ? part.x() : part.z()) != row || parts.contains(part)) continue;
-            if (Double.isFinite(shape.contact(mob, width / 2, height, dx, dz))) parts.add(part);
+            if ((alongX ? part.x() : part.z()) != row || parts.contains(part)) continue;
+            if (shape.contact(mob, width / 2, height, dx, dz) < reachedCore) parts.add(part);
         }
         return parts;
     }
@@ -73,7 +80,7 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
             if (earlier.size() == 1 && toBarrier(here) == 1) {
                 var ahead = alongX() ? new Cell(first.x(), here.y(), here.z()) : new Cell(here.x(), here.y(), first.z());
                 if (ahead.x() != first.x() || ahead.z() != first.z()) {
-                    var blocks = ground.barriers(here, ahead);
+                    var blocks = ground.barriers(here, ahead).stream().filter(part -> !part.isPartOfCore(core)).toList();
                     if (!blocks.isEmpty()) {
                         double walking = step.walked + 1 + distance(ahead, core);
                         breaks.add(new Route(step.path(), blocks, walking / speed));

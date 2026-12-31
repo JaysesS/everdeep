@@ -577,9 +577,7 @@ public final class Siege {
     }
 
     public boolean canRemoveOrMove(Cell pos) {
-        if (current == null) return true;
-        Cell center = current.center;
-        return pos.y() != center.y() || Math.abs(pos.x() - center.x()) > 1 || Math.abs(pos.z() - center.z()) > 1;
+        return current == null || !pos.isPartOfCore(current.center);
     }
 
     private boolean canUseCore(Participant player, Cell part) {

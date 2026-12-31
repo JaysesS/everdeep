@@ -82,6 +82,54 @@ class AssaultNavigationTest {
     }
 
     @Test
+    void aDoorInTheSameRowAsTheCoreCanStillBeBreached() {
+        var core = new Cell(0, 70, 0);
+        var start = new Cell(3, 70, 3);
+        var door = new Cell(1, 70, 2);
+        var zombie = new Assault(new UUID(2, 1), 3.3, 70, 3.7);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        var blocks = mock(WallBlocks.class);
+        when(blocks.material(SiegeData.pos(door))).thenReturn(new Breach.Block("minecraft:oak_door", 60));
+        var walls = new SiegeWalls(mock(Level.class), blocks, List::of);
+        var shapes = new ArrayList<Breach.Shape>();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                shapes.add(new Breach.Shape(new Cell(x, 70, z), x, 70, z, x + 1, 71, z + 1));
+            }
+        }
+        shapes.add(new Breach.Shape(door, 1.8125, 70, 2, 2, 71, 3));
+        shapes.add(new Breach.Shape(new Cell(1, 71, 2), 1.8125, 71, 2, 2, 72, 3));
+        Breach.Trace trace = (dx, dz) -> shapes;
+        var aim = siege.aim(20, zombie, List.of()).orElseThrow();
+        assertEquals(Assault.Action.ADVANCE, aim.order(3.3, 71.74, 3.7, part -> true, false, false).action());
+        var first = aim.barrier(0.6F, 1.95F, trace).orElseThrow();
+        assertEquals(door, first);
+        var approach = new Approach(zombie, core, start, first, 1);
+        var options = approach.survey(new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return List.of(); }
+            public List<Cell> barriers(Cell from, Cell ahead) {
+                return AssaultPath.fromStart(approach, ahead, 0.6F, 1.95F, trace,
+                        pos -> pos.equals(SiegeData.pos(door).above()) ? pos.below() : pos);
+            }
+        }, cell -> true);
+        var choice = siege.routes(20, List.of(options), walls).get(zombie.enemy());
+        assertNotNull(choice);
+        assertEquals(List.of(door), choice.obstacles());
+        assertTrue(siege.breach(20, List.of(choice.blow(zombie.enemy()).orElseThrow()), walls));
+        assertEquals(55, siege.remaining(door, walls.block(door)));
+        assertEquals(1000, siege.view().orElseThrow().health());
+        var roof = new Cell(1, 71, 0);
+        shapes.addFirst(new Breach.Shape(roof, 1, 71, 0, 2, 72, 1));
+        var parts = AssaultPath.fromStart(approach, first, 0.6F, 1.95F, trace,
+                pos -> pos.equals(SiegeData.pos(door).above()) ? pos.below() : pos);
+        assertEquals(List.of(door), parts);
+    }
+
+    @Test
     void aSpiderHitsTheWoodenDoorWhenTheBedrockBesideItDoesNotBlockItsBody() {
         var core = new Cell(5, 70, 0);
         var start = new Cell(0, 70, 10);

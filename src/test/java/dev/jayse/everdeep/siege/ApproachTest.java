@@ -248,6 +248,22 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void grazingAnUnbreakableCornerDoesNotPreventTheBreachButEnteringItDoes() {
+        var target = new Cell(2, 70, 2);
+        var origin = new Cell(-2, 70, 0);
+        var wall = new Cell(0, 70, 0);
+        var corner = new Cell(0, 70, -1);
+        var shapes = List.of(new Breach.Shape(wall, 0, 70, 0, 1, 71, 1),
+                new Breach.Shape(corner, 0, 70, -1, 1, 71, 0));
+        var grazing = new Assault(walker.enemy(), -1.4999999850988388, 70, 0.2499999850988388);
+        var entering = new Assault(walker.enemy(), grazing.x(), 70, grazing.z() - 0.000001);
+        var clear = new Approach(grazing, target, origin, wall, 1);
+        var blocked = new Approach(entering, target, origin, wall, 1);
+        assertEquals(List.of(wall), clear.barriersFromStart(wall, 1.4F, 0.9F, (dx, dz) -> shapes));
+        assertEquals(List.of(wall, corner), blocked.barriersFromStart(wall, 1.4F, 0.9F, (dx, dz) -> shapes));
+    }
+
+    @Test
     void aDiagonalBreachCountsOnlyIntersectedBlocksInTheFirstRow() {
         var attacker = new Assault(walker.enemy(), 4.5, 70, 4.5);
         var origin = new Cell(4, 70, 4);
