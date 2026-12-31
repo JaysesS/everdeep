@@ -6,10 +6,11 @@ import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -25,12 +26,14 @@ class SiegeWallsTest {
     private final Cell left = new Cell(-4, 70, -5);
     private final Cell right = new Cell(-3, 70, -5);
     private final Level level = mock(Level.class);
-    private final SiegeWalls walls = new SiegeWalls(level, List::of);
+    private final WallBlocks blocks = mock(WallBlocks.class);
+    private final SiegeWalls walls = new SiegeWalls(level, blocks, List::of);
 
     @Test
     void removalSkipsOreAndSecondaryBlockLootButLeavesOrdinaryMiningAlone() {
         var pos = SiegeData.pos(left);
         var secondary = mock(BlockDropsEvent.class);
+        when(secondary.getPos()).thenReturn(pos.above());
         var mining = mock(BlockDropsEvent.class);
         var drops = new ArrayList<BlockPos>();
         when(level.destroyBlock(eq(pos), anyBoolean())).thenAnswer(call -> {
@@ -47,54 +50,101 @@ class SiegeWallsTest {
         verify(mining, never()).setCanceled(true);
     }
 
+    private final HashMap<BlockPos, Supplier<WallBlocks.Support>> standing = new HashMap<>();
+
+    private WallBlocks.Support restingOn(BlockPos pos) {
+        return new WallBlocks.Support(standing.containsKey(pos), false, 0, 0);
+    }
+
+    private BlockPos placeSupport() {
+        var bottom = SiegeData.pos(left);
+        standing.put(bottom, () -> new WallBlocks.Support(true, false, 0, 0));
+        when(blocks.support(any())).thenAnswer(call -> {
+            var state = standing.get((BlockPos) call.getArgument(0));
+            return state == null ? null : state.get();
+        });
+        when(level.destroyBlock(any(), eq(false))).thenAnswer(call -> standing.remove((BlockPos) call.getArgument(0)) != null);
+        return bottom;
+    }
+
     @Test
     void unsupportedCactusDoesNotDropOnTheFollowingTick() {
-        var bottom = SiegeData.pos(left);
-        var standing = new HashSet<>(List.of(bottom, bottom.above(), bottom.above(2)));
-        var dropped = new ArrayList<BlockPos>();
-        when(level.destroyBlock(any(), anyBoolean())).thenAnswer(call -> {
-            BlockPos pos = call.getArgument(0);
-            if (!standing.remove(pos)) return false;
-            if ((boolean) call.getArgument(1)) dropped.add(pos);
-            return true;
-        });
-        var local = new SiegeWalls(level, List::of) {
-            boolean unsupported(BlockPos pos) {
-                return standing.contains(pos) && !standing.contains(pos.below());
-            }
-        };
-        assertTrue(local.removeWithoutDrops(left));
-        for (int i = 1; i <= 2; i++) {
-            if (local.unsupported(bottom.above(i))) level.destroyBlock(bottom.above(i), true);
-        }
+        var bottom = placeSupport();
+        standing.put(bottom.above(), () -> restingOn(bottom));
+        standing.put(bottom.above(2), () -> restingOn(bottom.above()));
+        assertTrue(walls.removeWithoutDrops(left));
         assertTrue(standing.isEmpty());
-        assertEquals(List.of(), dropped);
+        verify(level, never()).destroyBlock(any(), eq(true));
     }
 
     @Test
     void aWeakenedScaffoldDoesNotCollectAnUnrelatedAlreadyUnsupportedBlock() {
-        var support = SiegeData.pos(left);
+        var support = placeSupport();
         var scaffold = support.above();
         var end = scaffold.east();
         var unrelated = scaffold.west();
-        var removed = new HashSet<BlockPos>();
-        when(level.destroyBlock(any(), eq(false))).thenAnswer(call -> removed.add(call.getArgument(0)));
-        var local = new SiegeWalls(level, List::of) {
-            boolean weakened;
+        int[] distance = {0};
+        standing.put(scaffold, () -> new WallBlocks.Support(true, false, distance[0], standing.containsKey(support) ? 0 : 6));
+        standing.put(end, () -> new WallBlocks.Support(distance[0] < 6, false, 1, distance[0] + 1));
+        standing.put(unrelated, () -> new WallBlocks.Support(false, false, 7, 7));
+        doAnswer(call -> {
+            distance[0] = call.getArgument(1);
+            return null;
+        }).when(blocks).setDistance(eq(scaffold), anyInt());
+        assertTrue(walls.removeWithoutDrops(left));
+        assertEquals(6, distance[0]);
+        assertEquals(Set.of(scaffold, unrelated), standing.keySet());
+    }
 
-            boolean unsupported(BlockPos pos) {
-                return !removed.contains(pos) && (pos.equals(unrelated) || pos.equals(end) && weakened);
-            }
+    @Test
+    void aPistonBaseRemovedWithItsHeadCanLeaveScaffoldingUnsupported() {
+        var head = placeSupport();
+        var base = head.above();
+        var scaffold = base.above();
+        standing.put(base, () -> new WallBlocks.Support(true, false, 0, 0));
+        standing.put(scaffold, () -> restingOn(base));
+        var secondary = mock(BlockDropsEvent.class);
+        when(secondary.getPos()).thenReturn(base);
+        doAnswer(call -> {
+            walls.onDrops(secondary);
+            standing.remove(base);
+            return standing.remove(head) != null;
+        }).when(level).destroyBlock(head, false);
+        assertTrue(walls.removeWithoutDrops(left));
+        assertTrue(standing.isEmpty());
+        verify(secondary).setCanceled(true);
+    }
 
-            List<BlockPos> weakenScaffolding(BlockPos pos) {
-                if (!pos.equals(scaffold) || weakened) return List.of();
-                var dependents = supportedNeighbors(pos);
-                weakened = true;
-                return dependents;
-            }
-        };
-        assertTrue(local.removeWithoutDrops(left));
-        assertEquals(Set.of(support, end), removed);
+    @Test
+    void fallingSandAboveABreachDoesNotDropOnAHalfSlab() {
+        var bottom = placeSupport();
+        var sand = bottom.above();
+        var slab = bottom.below();
+        standing.put(slab, () -> new WallBlocks.Support(true, false, 0, 0));
+        standing.put(sand, () -> new WallBlocks.Support(true, !standing.containsKey(bottom), 0, 0));
+        var materialDrops = new ArrayList<BlockPos>();
+        doAnswer(call -> {
+            if (!walls.breaking()) materialDrops.add(sand);
+            standing.remove(sand);
+            return null;
+        }).when(blocks).fall(sand);
+        assertTrue(walls.removeWithoutDrops(left));
+        if (standing.containsKey(sand)) blocks.fall(sand);
+        assertEquals(Set.of(slab), standing.keySet());
+        assertTrue(materialDrops.isEmpty());
+        assertFalse(walls.breaking());
+    }
+
+    @Test
+    void aChorusBranchLosesItsDiagonalSupportWhenTheEndStoneIsBreached() {
+        var endStone = placeSupport();
+        var stem = endStone.above();
+        var branch = stem.east();
+        standing.put(stem, () -> restingOn(endStone));
+        standing.put(branch, () -> new WallBlocks.Support(standing.containsKey(stem) && standing.containsKey(endStone),
+                false, 0, 0));
+        assertTrue(walls.removeWithoutDrops(left));
+        assertTrue(standing.isEmpty());
     }
 
     @Test
@@ -111,7 +161,7 @@ class SiegeWallsTest {
         var client = new ArrayList<Integer>();
         var ally = new ArrayList<Integer>();
         var observers = new ArrayList<SiegeWalls.Viewer>();
-        var local = new SiegeWalls(level, () -> observers);
+        var local = new SiegeWalls(level, blocks, () -> observers);
         var nearby = new Vec3(-4, 70, 0);
         observers.add(new SiegeWalls.Viewer(nearby, packet -> client.add(packet.getProgress())));
         observers.add(new SiegeWalls.Viewer(nearby, packet -> ally.add(packet.getProgress())));
@@ -141,11 +191,9 @@ class SiegeWallsTest {
         when(level.isLoaded(any())).thenReturn(true);
         var observer = new SiegeWalls.Viewer(new Vec3(-4, 70, 0), packet ->
                 seen.add(new Crack(packet.getId(), packet.getPos(), packet.getProgress())));
-        var walls = new SiegeWalls(level, () -> List.of(observer)) {
-            public Breach.Block block(Cell part) {
-                return part.equals(left) ? stone : ore;
-            }
-        };
+        when(blocks.material(SiegeData.pos(left))).thenReturn(stone);
+        when(blocks.material(SiegeData.pos(right))).thenReturn(ore);
+        var walls = new SiegeWalls(level, blocks, () -> List.of(observer));
         walls.refresh(data);
         assertEquals(2, seen.size());
         var a = seen.stream().filter(c -> c.pos.equals(SiegeData.pos(left))).findFirst().orElseThrow();

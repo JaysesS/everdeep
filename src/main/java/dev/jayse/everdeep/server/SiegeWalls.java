@@ -1,10 +1,8 @@
 package dev.jayse.everdeep.server;
 
-import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,35 +10,33 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 
-class SiegeWalls implements Breach.World {
+final class SiegeWalls implements Breach.World {
+    private static final int CRACK_STAGES = 10;
+    private static final int DISPLAY_RADIUS = 32;
+
     record Viewer(Vec3 position, Consumer<ClientboundBlockDestructionPacket> send) {}
 
     private final Level level;
+    private final WallBlocks blocks;
     private final Supplier<List<Viewer>> viewers;
     private final Map<Cell, Integer> cracks = new HashMap<>();
     private int nextId = -1;
-    private boolean breaking;
+    private ArrayDeque<BlockPos> pending;
 
-    SiegeWalls(Level level, Supplier<List<Viewer>> viewers) {
+    SiegeWalls(Level level, WallBlocks blocks, Supplier<List<Viewer>> viewers) {
+        this.blocks = blocks;
         this.level = level;
         this.viewers = viewers;
     }
 
     @Override
     public Breach.Block block(Cell part) {
-        var pos = SiegeData.pos(part);
-        var state = level.getBlockState(pos);
-        if (state.isAir() || state.getBlock() instanceof CoreBlock) return null;
-        return Breach.Block.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
-                state.getDestroySpeed(level, pos));
+        return blocks.material(SiegeData.pos(part));
     }
 
     @Override
@@ -48,10 +44,10 @@ class SiegeWalls implements Breach.World {
         // Vanilla indexes crack animations by breaker, including a player's independent mining progress.
         int id = cracks.computeIfAbsent(part, ignored -> nextId--);
         int strength = damage.block().strength();
-        int stage = (int) (10L * (strength - damage.remaining()) / strength);
+        int stage = (int) ((long) CRACK_STAGES * (strength - damage.remaining()) / strength);
         var packet = new ClientboundBlockDestructionPacket(id, SiegeData.pos(part), stage);
         for (var viewer : viewers.get()) {
-            if (viewer.position.distanceToSqr(part.x(), part.y(), part.z()) <= 32 * 32) viewer.send.accept(packet);
+            if (viewer.position.distanceToSqr(part.x(), part.y(), part.z()) <= DISPLAY_RADIUS * DISPLAY_RADIUS) viewer.send.accept(packet);
         }
     }
 
@@ -86,53 +82,46 @@ class SiegeWalls implements Breach.World {
 
     @Override
     public boolean removeWithoutDrops(Cell part) {
-        breaking = true;
+        pending = new ArrayDeque<>();
         try {
             var target = SiegeData.pos(part);
-            var neighbors = supportedNeighbors(target);
+            checkNeighbors(target);
             if (!level.destroyBlock(target, false)) return false;
-            // Some blocks wait until their next scheduled tick before dropping themselves.
-            var pending = new ArrayDeque<>(neighbors);
-            while (!pending.isEmpty()) {
-                var pos = pending.remove();
-                if (unsupported(pos)) {
-                    var dependents = supportedNeighbors(pos);
-                    if (level.destroyBlock(pos, false)) pending.addAll(dependents);
-                } else {
-                    pending.addAll(weakenScaffolding(pos));
-                }
-            }
+            while (!pending.isEmpty()) settle(pending.remove());
             return true;
         } finally {
-            breaking = false;
+            pending = null;
         }
     }
 
-    List<BlockPos> supportedNeighbors(BlockPos pos) {
-        var supported = new ArrayList<BlockPos>(6);
-        for (var direction : Direction.values()) {
-            var neighbor = pos.relative(direction);
-            if (!unsupported(neighbor)) supported.add(neighbor);
+    private void checkNeighbors(BlockPos pos) {
+        for (var direction : Direction.values()) checkSupport(pos.relative(direction));
+        // A chorus branch checks the block below the adjoining stem.
+        for (var direction : Direction.Plane.HORIZONTAL) checkSupport(pos.above().relative(direction));
+    }
+
+    private void checkSupport(BlockPos neighbor) {
+        var before = blocks.support(neighbor);
+        if (before != null && before.survives() && !before.falling()) pending.add(neighbor);
+    }
+
+    private void settle(BlockPos pos) {
+        var after = blocks.support(pos);
+        if (after == null) return;
+        if (after.falling()) {
+            checkNeighbors(pos);
+            blocks.fall(pos);
+        } else if (!after.survives()) {
+            checkNeighbors(pos);
+            level.destroyBlock(pos, false);
+        } else if (after.requiredDistance() > after.distance()) {
+            checkNeighbors(pos);
+            blocks.setDistance(pos, after.requiredDistance());
         }
-        return supported;
     }
 
-    boolean unsupported(BlockPos pos) {
-        if (!level.isLoaded(pos)) return false;
-        var state = level.getBlockState(pos);
-        return !state.isAir() && !(state.getBlock() instanceof CoreBlock) && state.getDestroySpeed(level, pos) >= 0
-                && !state.canSurvive(level, pos);
-    }
-
-    List<BlockPos> weakenScaffolding(BlockPos pos) {
-        if (!level.isLoaded(pos)) return List.of();
-        var state = level.getBlockState(pos);
-        if (!(state.getBlock() instanceof ScaffoldingBlock)) return List.of();
-        int distance = ScaffoldingBlock.getDistance(level, pos);
-        if (distance <= state.getValue(ScaffoldingBlock.DISTANCE)) return List.of();
-        var dependents = supportedNeighbors(pos);
-        return level.setBlock(pos, state.setValue(ScaffoldingBlock.DISTANCE, distance), Block.UPDATE_ALL)
-                ? dependents : List.of();
+    boolean breaking() {
+        return pending != null;
     }
 
     static void secondaryDrops(BlockDropsEvent event) {
@@ -143,7 +132,9 @@ class SiegeWalls implements Breach.World {
     }
 
     void onDrops(BlockDropsEvent event) {
-        // A neighbor update can break the other half of a door with drops enabled.
-        if (breaking) event.setCanceled(true);
+        if (!breaking()) return;
+        // A piston head can destroy its base. The drops event precedes removal of the base.
+        checkNeighbors(event.getPos());
+        event.setCanceled(true);
     }
 }

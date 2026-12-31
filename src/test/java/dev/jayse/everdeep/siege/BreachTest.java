@@ -209,6 +209,23 @@ class BreachTest {
                 (dx, dz) -> List.of(box(side), box(behind)), world).orElseThrow().part());
     }
 
+    @ParameterizedTest
+    @CsvSource({"2,4", "8,14"})
+    void aWideSpiderCannotStrikeBeyondTheFirstCollisionEvenIfTheNearCornerIsOutOfReach(int coreX, int coreZ) {
+        var spider = new Assault(enemies.getFirst(), 0.35, 70, 0.90);
+        var aim = new Assault.Aim(spider, new Cell(coreX, 70, coreZ), null);
+        var bedrock = new Cell(0, 70, 3);
+        var stone = new Cell(2, 70, 2);
+        var world = new Wall(Breach.Block.of("minecraft:stone", 1.5F)) {
+            public Breach.Block block(Cell pos) {
+                if (pos.equals(bedrock)) return Breach.Block.of("minecraft:bedrock", -1);
+                return super.block(pos);
+            }
+        };
+        assertTrue(aim.obstacle(1.4, 0.9, (x, z) -> List.of(box(stone), box(bedrock)), world).isEmpty());
+        assertEquals(stone, aim.obstacle(1.4, 0.9, (x, z) -> List.of(box(stone)), world).orElseThrow().part());
+    }
+
     static class Wall implements Breach.World {
         private Breach.Block block;
         private int openings;

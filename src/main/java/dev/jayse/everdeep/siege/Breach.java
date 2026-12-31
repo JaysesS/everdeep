@@ -12,12 +12,15 @@ public final class Breach {
     public record Blow(UUID enemy, Cell part) {}
 
     public record Shape(Cell part, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        private double distance(Assault mob) {
+            double gapX = mob.x() - Math.clamp(mob.x(), minX, maxX);
+            double gapZ = mob.z() - Math.clamp(mob.z(), minZ, maxZ);
+            return Math.hypot(gapX, gapZ);
+        }
+
         // Sweep the body horizontally. Contact on both axes must overlap in time.
         private double contact(Assault mob, double radius, double height, double dx, double dz) {
             if (maxY <= mob.y() || minY >= mob.y() + height) return Double.POSITIVE_INFINITY;
-            double gapX = mob.x() - Math.clamp(mob.x(), minX, maxX);
-            double gapZ = mob.z() - Math.clamp(mob.z(), minZ, maxZ);
-            if (Math.hypot(gapX, gapZ) > CoreAttack.REACH) return Double.POSITIVE_INFINITY;
             double x0 = minX - radius - mob.x(), x1 = maxX + radius - mob.x();
             double z0 = minZ - radius - mob.z(), z1 = maxZ + radius - mob.z();
             if (dx == 0 && (x0 >= 0 || x1 <= 0) || dz == 0 && (z0 >= 0 || z1 <= 0)) return Double.POSITIVE_INFINITY;
@@ -48,18 +51,18 @@ public final class Breach {
         dx *= scale;
         dz *= scale;
         double first = Double.POSITIVE_INFINITY;
-        Cell nearest = null;
+        Shape nearest = null;
         for (var shape : trace.collisions(dx, dz)) {
             double contact = shape.contact(mob, width / 2, height, dx, dz);
-            if (contact < first) {
+            if (contact < first || contact == first && nearest != null && shape.distance(mob) < nearest.distance(mob)) {
                 first = contact;
-                nearest = shape.part;
+                nearest = shape;
             }
         }
-        if (nearest == null) return Optional.empty();
-        var block = world.block(nearest);
+        if (nearest == null || nearest.distance(mob) > CoreAttack.REACH) return Optional.empty();
+        var block = world.block(nearest.part);
         if (block == null || block.strength == 0) return Optional.empty();
-        return Optional.of(new Blow(mob.enemy(), nearest));
+        return Optional.of(new Blow(mob.enemy(), nearest.part));
     }
 
     public record Block(String id, int strength) {

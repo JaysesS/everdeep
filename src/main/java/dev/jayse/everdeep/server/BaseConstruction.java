@@ -112,6 +112,8 @@ public final class BaseConstruction {
 
     public static void falling(FallingBlockEntity entity, BlockState state) {
         if (!(entity.level() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return;
+        if (world.getServer().isSameThread() && world.getServer().overworld() == world
+                && SiegeData.get(world.getServer()).walls(world).breaking()) entity.dropItem = false;
         var pos = entity.blockPosition();
         var chunk = world.getChunkAt(pos);
         if (!chunk.hasData(PLACED)) return;
