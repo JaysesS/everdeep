@@ -26,7 +26,7 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
         var column = new Cell(x, 0, z);
         if (!AutoDrillBlock.holdChunks(level, column, column)) return Unavailable.LOADING;
         var pos = SafeTravel.top(level, SiegeData.pos(column), Heightmap.Types.MOTION_BLOCKING);
-        if (!supported(pos) || !free(pos)) return Unavailable.BLOCKED;
+        if (!canPlace(pos)) return Unavailable.BLOCKED;
         return new Place(SiegeData.cell(pos));
     }
 
@@ -38,7 +38,8 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
         return floor.getFluidState().isEmpty() && floor.isFaceSturdy(level, below, Direction.UP);
     }
 
-    private boolean free(BlockPos pos) {
+    private boolean canPlace(BlockPos pos) {
+        if (!supported(pos)) return false;
         var space = level.getBlockState(pos);
         return space.getFluidState().isEmpty() && !space.hasBlockEntity() && space.canBeReplaced();
     }
@@ -59,7 +60,7 @@ record DrillSite(ServerLevel level, SiegeData data) implements DrillRelocation.S
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
             return level.getBlockState(pos).is(block) ? Installation.WAITING : Installation.UNSUITABLE;
         }
-        if (!supported(pos) || !free(pos)) return Installation.UNSUITABLE;
+        if (!canPlace(pos)) return Installation.UNSUITABLE;
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         return level.getBlockState(pos).is(block) ? Installation.INSTALLED : Installation.WAITING;
     }

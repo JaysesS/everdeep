@@ -30,7 +30,6 @@ public final class DrillRelocation {
 
     private boolean planned;
     private Search search;
-    private final Set<Cell> displaced = new HashSet<>();
 
     DrillRelocation(boolean planned) { this.planned = planned; }
 
@@ -40,38 +39,48 @@ public final class DrillRelocation {
         if (machines.isEmpty()) return true;
         var site = platform.drills();
         if (site == null) return false;
-        if (!planned || !displaced.isEmpty()) {
-            var bounds = site.bounds();
-            if (search == null || !search.bounds.equals(bounds)) {
-                search = new Search(machines, platform.exit(), bounds, displaced);
-            }
-            if (!search.find(site)) return false;
-            var relocated = new LinkedHashMap<Cell, AutoDrill>();
-            machines.forEach((from, drill) -> relocated.put(search.places.get(from), drill.relocated()));
-            machines.clear();
-            machines.putAll(relocated);
-            search = null;
-            boolean revised = planned;
-            displaced.clear();
-            planned = true;
-            // A partial installation must never become the next attempt's terrain.
-            site.checkpoint(revised);
-        }
+        boolean initial = !planned;
+        if (initial && !plan(machines, platform, Set.of())) return false;
+
+        // Keep requesting waiting chunks even while another drill needs a long search.
+        var displaced = new HashSet<Cell>();
         boolean ready = true;
         for (var pos : machines.keySet()) {
             var result = site.ensureDrill(pos);
             if (result == Installation.UNSUITABLE) displaced.add(pos);
             if (result != Installation.INSTALLED) ready = false;
         }
+        if (displaced.isEmpty()) search = null;
+        else if (!initial) plan(machines, platform, displaced);
         return ready;
+    }
+
+    private boolean plan(Map<Cell, AutoDrill> machines, MiningPortals.Platform platform, Set<Cell> retry) {
+        var site = platform.drills();
+        var bounds = site.bounds();
+        if (search == null || !search.bounds.equals(bounds) || !search.retry.equals(retry)) {
+            search = new Search(machines, platform.exit(), bounds, retry);
+        }
+        if (!search.find(site)) return false;
+        var relocated = new LinkedHashMap<Cell, AutoDrill>();
+        machines.forEach((from, drill) -> relocated.put(search.places.get(from), drill.relocated()));
+        machines.clear();
+        machines.putAll(relocated);
+        search = null;
+        boolean revised = planned;
+        planned = true;
+        // A partial installation must never become the next attempt's terrain.
+        site.checkpoint(revised);
+        return true;
     }
 
     private static final class Search {
         private final Map<Cell, AutoDrill> machines;
         private final Cell exit;
         private final Bounds bounds;
+        private final Set<Cell> retry;
         private final Map<Cell, Cell> places = new LinkedHashMap<>();
-        private final ArrayDeque<Cell> originals;
+        private final ArrayDeque<Cell> originals = new ArrayDeque<>();
         private final ArrayDeque<Cell> displaced = new ArrayDeque<>();
         private final PriorityQueue<Column> nearest = new PriorityQueue<>(Comparator
                 .comparingLong(Column::distance).thenComparingInt(Column::x).thenComparingInt(Column::z));
@@ -80,7 +89,15 @@ public final class DrillRelocation {
             this.machines = machines;
             this.exit = exit;
             this.bounds = bounds;
-            originals = new ArrayDeque<>();
+            this.retry = retry;
+            restart();
+        }
+
+        private void restart() {
+            places.clear();
+            originals.clear();
+            displaced.clear();
+            nearest.clear();
             for (var pos : machines.keySet()) {
                 // A waiting chunk can already contain the saved machine.
                 if (retry.isEmpty() || retry.contains(pos)) originals.add(pos);
@@ -112,7 +129,11 @@ public final class DrillRelocation {
                         nearest.clear();
                     } else {
                         expand(from, nearest.remove());
-                        if (nearest.isEmpty()) return false;
+                        if (nearest.isEmpty()) {
+                            // Previously reserved terrain may have changed during the scan.
+                            restart();
+                            return false;
+                        }
                     }
                 } else return true;
             }

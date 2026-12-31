@@ -2,11 +2,55 @@ package dev.jayse.everdeep.siege;
 
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.MINING;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillLandingTest extends TestDrillSite {
+    @Test
+    void anExhaustedSearchReleasesAnOriginalThatLostSupportBeforeThePlanWasSaved() {
+        install(first, GearRarity.RARE);
+        install(second, GearRarity.COMMON);
+        bounds = new DrillRelocation.Bounds(-10, 30, -10, 10);
+        supported = (x, z) -> x == 25 && z == -8;
+        win();
+        assertFalse(renew());
+        assertEquals(0, plans);
+        supported = (x, z) -> x == 25 && (z == -10 || z == -6);
+        for (int tick = 0; tick < 12 && siege.expeditions().changing(); tick++) renew();
+        assertFalse(siege.expeditions().changing());
+        assertEquals(Set.of(new Cell(25, 80, -10), new Cell(25, 80, -6)), placed);
+        assertEquals(1, plans);
+        assertEquals(2, writes);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aLateChunkCannotKeepReservingAnInvalidSiteDuringAnotherDrillsSearch(boolean late) {
+        install(first, GearRarity.RARE);
+        install(second, GearRarity.COMMON);
+        supported = (x, z) -> x == 25 && z == -8 || x == -22 && z == 19 || x == -21 && (z == 16 || z == 20);
+        win();
+        interrupted = new Cell(-22, 72, 19);
+        assertFalse(renew());
+        assertEquals(Set.of(new Cell(25, 80, -8)), placed);
+        bounds = new DrillRelocation.Bounds(-21, 20, -21, 20);
+        if (!late) interrupted = null;
+        assertFalse(renew());
+        interrupted = null;
+        for (int tick = 0; tick < 20 && siege.expeditions().changing(); tick++) renew();
+        assertFalse(siege.expeditions().changing());
+        var nearFirst = new Cell(-21, 72, 16);
+        var nearSecond = new Cell(-21, 72, 20);
+        assertEquals(Set.of(nearFirst, nearSecond), placed);
+        assertEquals(2, plans);
+        assertEquals(3, writes);
+        assertEquals(GearRarity.RARE, siege.drillAt(nearFirst).orElseThrow().rarity());
+        assertEquals(GearRarity.COMMON, siege.drillAt(nearSecond).orElseThrow().rarity());
+    }
+
     @Test
     void aShaftTouchingTheEndPortalMovesToTheNearestClearColumn() {
         var near = new Cell(9, 30, 0);
