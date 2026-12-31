@@ -18,6 +18,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.TooltipFlag;
@@ -27,7 +28,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class HandDrillItem extends GearItem {
+public final class HandDrillItem extends Item implements GearItem {
     private static final HandDrill COMMON = new HandDrill(GearRarity.COMMON, 0);
 
     public HandDrillItem(Properties properties) {
@@ -52,12 +53,12 @@ public final class HandDrillItem extends GearItem {
     }
 
     public static HandDrill read(ItemStack stack) {
-        return new HandDrill(rarity(stack), stack.getDamageValue());
+        return new HandDrill(GearItem.rarity(stack), stack.getDamageValue());
     }
 
     @Override
-    protected void setRarity(ItemStack stack, GearRarity rarity) {
-        super.setRarity(stack, rarity);
+    public void setRarity(ItemStack stack, GearRarity rarity) {
+        GearItem.super.setRarity(stack, rarity);
         var drill = read(stack);
         stack.set(DataComponents.MAX_DAMAGE, drill.durability());
         stack.set(DataComponents.TOOL, tool(drill));
@@ -83,12 +84,12 @@ public final class HandDrillItem extends GearItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var drill = read(stack);
-        lines.add(rarityName(drill.rarity()));
+        lines.add(GearItem.rarityName(drill.rarity()));
         lines.add(Component.translatable("everdeep.hand_drill.use"));
         var speed = BigDecimal.valueOf(drill.speedMultiplier()).stripTrailingZeros().toPlainString();
         var tier = tier(drill) == Tiers.IRON ? "item.minecraft.iron_pickaxe" : "item.minecraft.diamond_pickaxe";
         lines.add(Component.translatable("everdeep.hand_drill.speed", speed, Component.translatable(tier)));
         lines.add(Component.translatable("everdeep.hand_drill.durability", drill.remaining(), drill.durability()));
-        upgradeHint(drill.rarity(), lines);
+        GearItem.upgradeHint(drill.rarity(), lines);
     }
 }

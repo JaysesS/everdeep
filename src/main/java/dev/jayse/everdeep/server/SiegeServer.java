@@ -98,6 +98,8 @@ public final class SiegeServer {
             WaveAttack.loadPreviousBattle(server.overworld(), data, view);
             return;
         }
+        AutoDrillBlock.tick(server, data, online);
+        view = siege.view().orElseThrow();
         if (view.stage() == Siege.Stage.PREPARATION) {
             if (view.wave().portal() != null && level.getGameTime() % 20 == 0) {
                 WaveAttack.showPortal(level, view.center(), view.wave().portal());

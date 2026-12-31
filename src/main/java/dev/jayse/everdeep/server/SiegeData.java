@@ -1,11 +1,13 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.AutoDrill;
 import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Builder;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Expeditions;
+import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
@@ -41,7 +43,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final int FORMAT = 10;
+    static final int FORMAT = 11;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -235,6 +237,12 @@ public final class SiegeData extends SavedData {
             long next = Math.max(generation, tag.getLong("nextMiningGeneration"));
             Cell planned = tag.contains("miningNextExit", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("miningNextExit"))) : null;
             data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries, planned));
+        }
+        for (var item : tag.getList("autoDrills", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            var saved = new AutoDrill.State(GearRarity.valueOf(entry.getString("rarity")), entry.getLong("fuel"),
+                    entry.getInt("depth"), entry.getInt("progress"), entry.getInt("next"));
+            data.siege.restoreDrill(cell(BlockPos.of(entry.getLong("pos"))), saved);
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
@@ -647,6 +655,19 @@ public final class SiegeData extends SavedData {
             });
             tag.put("miningEntrances", entries);
         }
+        var machines = new ListTag();
+        for (var cell : siege.installedDrills()) {
+            var drill = siege.drillAt(cell).orElseThrow();
+            var entry = new CompoundTag();
+            entry.putLong("pos", pos(cell).asLong());
+            entry.putString("rarity", drill.rarity().name());
+            entry.putLong("fuel", drill.fuel());
+            entry.putInt("depth", drill.depth());
+            entry.putInt("progress", drill.progress());
+            entry.putInt("next", drill.next());
+            machines.add(entry);
+        }
+        tag.put("autoDrills", machines);
         tag.put("returns", writeIds(siege.pendingReturns()));
         tag.put("siegeMembers", writeIds(siege.siegeMembers()));
         tag.put("inventoryLosses", writeSequences(siege.inventoryLosses()));

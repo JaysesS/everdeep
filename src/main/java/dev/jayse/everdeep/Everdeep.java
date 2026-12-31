@@ -2,6 +2,7 @@ package dev.jayse.everdeep;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
+import dev.jayse.everdeep.gear.AutoDrillItem;
 import dev.jayse.everdeep.gear.BagItem;
 import dev.jayse.everdeep.gear.BagMenu;
 import dev.jayse.everdeep.gear.GearItem;
@@ -10,6 +11,7 @@ import dev.jayse.everdeep.gear.HandDrillItem;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.StoragePackets;
+import dev.jayse.everdeep.server.AutoDrillBlock;
 import dev.jayse.everdeep.server.BaseConstruction;
 import dev.jayse.everdeep.server.CoreStorage;
 import dev.jayse.everdeep.server.MiningGate;
@@ -70,6 +72,10 @@ public final class Everdeep {
     public static final DeferredBlock<Block> SIEGE_SUPPORT = BLOCKS.registerBlock("siege_support", Block::new,
             BlockBehaviour.Properties.of().strength(1, 4).noLootTable().pushReaction(PushReaction.BLOCK));
 
+    private static final DeferredBlock<AutoDrillBlock> AUTO_DRILL = BLOCKS.registerBlock("auto_drill",
+            AutoDrillBlock::new, BlockBehaviour.Properties.of().strength(3.5f, 6).noLootTable()
+                    .pushReaction(PushReaction.BLOCK));
+
     private static final DeferredBlock<MiningGate> MINING_GATE = BLOCKS.registerBlock("mining_gate",
             MiningGate::new, BlockBehaviour.Properties.of().strength(2.5f, 6).lightLevel(state -> 6));
     public static final DeferredBlock<MiningGate> RETURN_GATE = BLOCKS.registerBlock("return_gate",
@@ -96,6 +102,7 @@ public final class Everdeep {
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
         ITEMS.registerItem("hand_drill", HandDrillItem::new);
+        ITEMS.registerItem("auto_drill", properties -> new AutoDrillItem(AUTO_DRILL.get(), properties));
         for (var kind : Bag.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
         }

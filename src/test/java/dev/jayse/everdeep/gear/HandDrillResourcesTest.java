@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.HolderSet;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
 import org.junit.jupiter.api.Test;
@@ -71,18 +70,7 @@ class HandDrillResourcesTest {
 
     @Test
     void firstModelUpgradesKeepTheWearAndNameAndNeverRepairTheTool() {
-        var table = new GearRarity.Crafting<CompoundTag>() {
-            public GearRarity rarity(CompoundTag stack) {
-                if (!id(stack).equals("everdeep:hand_drill")) return null;
-                if (!stack.contains("everdeep:gear_rarity")) return GearRarity.COMMON;
-                return GearItem.RARITY.parse(NbtOps.INSTANCE, stack.get("everdeep:gear_rarity")).getOrThrow();
-            }
-            public String id(CompoundTag stack) { return stack.getString("id"); }
-            public CompoundTag copy(CompoundTag stack) { return stack.copy(); }
-            public void setRarity(CompoundTag stack, GearRarity value) {
-                stack.put("everdeep:gear_rarity", GearItem.RARITY.encodeStart(NbtOps.INSTANCE, value).getOrThrow());
-            }
-        };
+        var table = GearResources.tableFor("everdeep:hand_drill");
         var tool = new CompoundTag();
         tool.putString("id", "everdeep:hand_drill");
         tool.putInt("minecraft:damage", 599);

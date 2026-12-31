@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "everdeep:block/auto_drill_top",
+    "side": "everdeep:block/auto_drill_side",
+    "bottom": "everdeep:block/auto_drill_bottom"
+  }
+}

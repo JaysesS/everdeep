@@ -9,6 +9,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
@@ -232,6 +234,7 @@ public final class Siege {
     private final Map<UUID, Long> receiptsOnPause = new HashMap<>();
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
+    private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
@@ -686,6 +689,42 @@ public final class Siege {
         current = new View(current.center, health, current.wave, current.ticksLeft, current.stage, current.defenders,
                 current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets, current.revivals);
         online.forEach(member -> member.send(current, false));
+    }
+
+    public boolean installDrill(Dimension dimension, Cell pos, GearRarity rarity, BooleanSupplier place) {
+        if (dimension != Dimension.MINING || paused || !canStayInMine(expeditions.generation())) return false;
+        var machine = new AutoDrill(AutoDrill.State.empty(rarity));
+        if (machines.putIfAbsent(pos, machine) != null) return false;
+        if (place.getAsBoolean()) return true;
+        machines.remove(pos, machine);
+        return false;
+    }
+
+    public Optional<AutoDrill.State> drillAt(Cell pos) {
+        return Optional.ofNullable(machines.get(pos)).map(AutoDrill::state);
+    }
+
+    public List<Cell> installedDrills() {
+        return List.copyOf(machines.keySet());
+    }
+
+    public void restoreDrill(Cell pos, AutoDrill.State saved) {
+        machines.putIfAbsent(pos, new AutoDrill(saved));
+    }
+
+    public boolean removeDrill(Cell pos) {
+        return machines.remove(pos) != null;
+    }
+
+    public int fuelDrill(Cell pos, int coal) {
+        var machine = machines.get(pos);
+        return machine == null || paused || expeditions.changing() ? 0 : machine.fuel(coal);
+    }
+
+    public boolean runDrill(Cell pos, AutoDrill.Ground ground, List<Participant> online) {
+        if (current == null || paused || current.defeatPending() || expeditions.changing()) return false;
+        var machine = machines.get(pos);
+        return machine != null && machine.advance(pos, ground, (item, count) -> deliver(item, count, online));
     }
 
     public boolean deliver(String item, int count, List<Participant> online) {
@@ -1240,6 +1279,7 @@ public final class Siege {
             receiptsOnPause.clear();
             storage.clear();
             lastDefeat = defeat;
+            machines.clear();
             completedRevivals.clear();
             current = null;
             expeditions.closeAfter(battleId++);

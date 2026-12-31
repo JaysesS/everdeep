@@ -14,13 +14,14 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
 
-public final class BagItem extends GearItem {
+public final class BagItem extends Item implements GearItem {
     private final Bag.Kind kind;
 
     public BagItem(Properties properties, Bag.Kind kind) {
@@ -30,7 +31,7 @@ public final class BagItem extends GearItem {
 
     static Bag read(ItemStack stack) {
         if (!(stack.getItem() instanceof BagItem item)) return null;
-        return new Bag(item.kind, rarity(stack));
+        return new Bag(item.kind, GearItem.rarity(stack));
     }
 
     static ItemContainerContents contents(ItemStack stack) {
@@ -68,10 +69,10 @@ public final class BagItem extends GearItem {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var bag = read(stack);
         var contents = contents(stack);
-        lines.add(rarityName(bag.rarity()));
+        lines.add(GearItem.rarityName(bag.rarity()));
         lines.add(Component.translatable("everdeep.bag.fill", contents.nonEmptyStream().count(), bag.slots()));
         if (kind == Bag.Kind.MINERS_BAG) lines.add(Component.translatable("everdeep.bag.minerals"));
         lines.add(Component.translatable("everdeep.bag.no_storage"));
-        upgradeHint(bag.rarity(), lines);
+        GearItem.upgradeHint(bag.rarity(), lines);
     }
 }
