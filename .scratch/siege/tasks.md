@@ -117,7 +117,7 @@
 ### 07 · [Снаряжение для вылазок](../expedition-gear/spec.md)
 
 - [x] [07.01 · Изготовить и улучшить две сумки](../expedition-gear/issues/01-bags.md) · [№27](../expedition-gear/spec.md#testing-decisions) · без блокировок
-- [ ] [07.02 · Распределить добычу между сумками и инвентарём](../expedition-gear/issues/02-pickup.md) · [№28](../expedition-gear/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md)
+- [x] [07.02 · Распределить добычу между сумками и инвентарём](../expedition-gear/issues/02-pickup.md) · [№28](../expedition-gear/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md)
 - [ ] [07.03 · Вернуть или потерять заполненные сумки](../expedition-gear/issues/03-bag-fate.md) · [№28](../expedition-gear/spec.md#testing-decisions), [№17](../defeat/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md), [01.01](../worlds/issues/01-expedition.md), [04.02](../defeat/issues/02-observer.md), [04.06](../defeat/issues/06-inventory-loss.md)
 - [ ] [07.04 · Пройти ручным буром камень и руду за цикл](../expedition-gear/issues/04-hand-drill.md) · [№29](../expedition-gear/spec.md#testing-decisions) · без блокировок
 - [ ] [07.05 · Заправить автоматический бур и получить первый слой](../expedition-gear/issues/05-auto-drill.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [02.05](../core/issues/05-storage.md)
@@ -307,6 +307,8 @@
 - [06.07](../assault/issues/07-stranded.md) · Перед недоступным ядром враг ждёт и пересматривает путь. Из замкнутой полости возвращается к выходу с прежним здоровьем без выплаты и ложной победы. Путь в свою клетку на крыше ядра больше не мешает возвращению. Проверили остановку навигации после возврата и выбор доступного обхода через общую регистрацию приказов.
 
 - [07.01](../expedition-gear/issues/01-bags.md) · Две сумки открываются из обеих рук. Четыре улучшения расширяют каждую на 36 ячеек с сохранением содержимого. Вложение хранилищ запрещено. Выдача обоих рецептов с первого тика работает по условию скрытого достижения. Повторное открытие проверено из двух слотов владельца.
+
+- [07.02](../expedition-gear/issues/02-pickup.md) · Уголь, рудное сырьё и самоцветы идут в шахтёрские сумки по порядку слотов, затем в инвентарь. Остаток остаётся на земле. Открытая сумка получает добычу в свои текущие ячейки.
 
 ### История обсуждений
 

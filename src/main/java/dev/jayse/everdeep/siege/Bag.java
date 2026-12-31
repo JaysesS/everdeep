@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 
 public record Bag(Kind kind, GearRarity rarity) {
     public enum Kind {
@@ -13,7 +14,26 @@ public record Bag(Kind kind, GearRarity rarity) {
         public String path() { return name().toLowerCase(Locale.ROOT); }
     }
 
-    public enum Cargo { MINERAL, ARTIFACT, STORAGE, OTHER }
+    public enum Cargo {
+        MINERAL, ARTIFACT, STORAGE, OTHER;
+
+        public static Cargo of(String id, boolean portable, Predicate<String> tagged) {
+            if (portable) return STORAGE;
+            if (id.equals("minecraft:redstone")) return OTHER;
+            if (tagged.test("everdeep:artifacts")) return ARTIFACT;
+            if (id.equals("minecraft:coal") || tagged.test("c:raw_materials") || tagged.test("c:gems")) return MINERAL;
+            return OTHER;
+        }
+    }
+
+    public interface Pickup<T> {
+        int count();
+        int slots();
+        Session<T> active();
+        void pack(Session<T> bag);
+        boolean addToInventory();
+        void showRemainder();
+    }
 
     public int slots() {
         return 9 * (rarity.ordinal() + (kind == Kind.MINERS_BAG ? 1 : 2));

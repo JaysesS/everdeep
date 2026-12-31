@@ -281,6 +281,26 @@ public final class Siege {
         return dimension != Dimension.MINING;
     }
 
+    public static <T> boolean pickUp(Bag.Cargo cargo, Bag.Owner<T> owner, Bag.Pickup<T> drop) {
+        int before = drop.count();
+        if (before == 0) return false;
+        if (cargo == Bag.Cargo.MINERAL) {
+            var active = drop.active();
+            for (int slot = 0; slot < drop.slots(); slot++) {
+                var session = openBag(owner, slot).orElse(null);
+                if (session == null || session.open().bag().kind() != Bag.Kind.MINERS_BAG) continue;
+                // A later click in the same menu must not overwrite newly collected items.
+                if (active != null && active.source() == session.source() && active.valid()) session = active;
+                drop.pack(session);
+                if (drop.count() == 0) return true;
+            }
+        }
+        boolean accepted = drop.addToInventory();
+        int after = drop.count();
+        if (after > 0 && after < before) drop.showRemainder();
+        return accepted || after < before;
+    }
+
     public static <T> Optional<Bag.Session<T>> openBag(Bag.Owner<T> owner, int held) {
         var source = owner.item(held);
         var bag = owner.bag(source);

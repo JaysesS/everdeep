@@ -25,9 +25,11 @@ public final class BagMenu extends ChestMenu {
     private static final class Contents extends SimpleContainer {
         final Bag.Open open;
 
-        Contents(Bag.Open open) {
+        Contents(Bag.Open open, Bag.Session<ItemStack> session) {
             super(open.bag().slots());
             this.open = open;
+            // Only the server edits the item. On the client the menu receives ordinary slot updates.
+            if (session != null) session.bind(getItems(), notify -> addListener(changed -> notify.run()));
         }
 
         boolean accepts(ItemStack stack) {
@@ -42,13 +44,17 @@ public final class BagMenu extends ChestMenu {
     }
 
     BagMenu(int id, Inventory inventory, Bag.Open open, Bag.Session<ItemStack> session) {
-        super(Everdeep.BAG_MENU.get(), id, inventory, new Contents(open), open.bag().slots() / 9);
+        super(Everdeep.BAG_MENU.get(), id, inventory, new Contents(open, session), open.bag().slots() / 9);
         this.session = session;
-        // Only the server edits the item. On the client the menu receives ordinary slot updates.
-        if (session != null) {
-            var storage = contents();
-            session.bind(storage.getItems(), notify -> storage.addListener(changed -> notify.run()));
-        }
+    }
+
+    Bag.Session<ItemStack> session() {
+        return session;
+    }
+
+    static SimpleContainer forPickup(Player player, Bag.Session<ItemStack> bag) {
+        if (player.containerMenu instanceof BagMenu menu && menu.session == bag) return menu.contents();
+        return new Contents(bag.open(), bag);
     }
 
     private Contents contents() {

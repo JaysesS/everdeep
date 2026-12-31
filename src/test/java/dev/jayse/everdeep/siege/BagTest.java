@@ -2,82 +2,15 @@ package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import static dev.jayse.everdeep.siege.TestBags.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BagTest {
-    private static final class Stack {
-        final String item;
-        final List<Stack> contents = new ArrayList<>();
-        GearRarity rarity = GearRarity.COMMON;
-
-        Stack(String item) {
-            this.item = item;
-        }
-    }
-
-    private final Bag.Crafting<Stack> table = new Bag.Crafting<>() {
-        public Bag bag(Stack item) {
-            for (var kind : Bag.Kind.values()) {
-                if (kind.path().equals(item.item)) return new Bag(kind, item.rarity);
-            }
-            return null;
-        }
-        public String id(Stack item) { return item.item; }
-        public Stack copy(Stack item) {
-            var result = new Stack(item.item);
-            result.rarity = item.rarity;
-            result.contents.addAll(item.contents);
-            return result;
-        }
-        public void setRarity(Stack item, GearRarity rarity) { item.rarity = rarity; }
-    };
-
-    private static final Stack EMPTY = new Stack("air");
-
-    private final class Player implements Bag.Owner<Stack> {
-        final Map<Integer, Stack> inventory = new HashMap<>();
-        Bag.Session<Stack> menu;
-        List<Stack> slots;
-        Runnable changed;
-
-        public Stack item(int slot) { return inventory.getOrDefault(slot, EMPTY); }
-        public Bag bag(Stack item) { return table.bag(item); }
-        public List<Stack> contents(Stack item) { return List.copyOf(item.contents); }
-        public void save(Stack item, List<Stack> contents) {
-            item.contents.clear();
-            item.contents.addAll(contents);
-        }
-
-        void open(int held) {
-            menu = Siege.openBag(this, held).orElseThrow();
-            slots = new ArrayList<>(Collections.nCopies(menu.open().bag().slots(), EMPTY));
-            changed = null;
-            menu.bind(slots, notify -> changed = notify);
-        }
-
-        void put(int slot, Stack stack) {
-            assertTrue(menu.open().bag().accepts(Bag.Cargo.MINERAL));
-            slots.set(slot, stack);
-            changed.run();
-        }
-
-        void check(Bag.Kind kind, GearRarity rarity, List<Stack> expected, int used) {
-            var bag = menu.open().bag();
-            assertTrue(menu.valid());
-            assertEquals(kind, bag.kind());
-            assertEquals(rarity, bag.rarity());
-            assertEquals(expected, slots);
-            assertEquals(used, bag.occupied(index -> slots.get(index) != EMPTY));
-        }
-    }
-
     @ParameterizedTest
     @EnumSource(Bag.Kind.class)
     void openPackUpgradeAndReopenEachRarityWithTheSamePossessions(Bag.Kind kind) {

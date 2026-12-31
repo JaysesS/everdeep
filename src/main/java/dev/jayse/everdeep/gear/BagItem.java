@@ -20,12 +20,10 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.common.Tags;
 
 public final class BagItem extends Item {
     public static final Codec<GearRarity> RARITY = Codec.STRING.comapFlatMap(id -> {
@@ -34,8 +32,6 @@ public final class BagItem extends Item {
         }
         return DataResult.error(() -> "Unknown gear rarity " + id);
     }, GearRarity::id);
-    private static final TagKey<Item> ARTIFACTS = TagKey.create(Registries.ITEM,
-            ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "artifacts"));
     private final Bag.Kind kind;
 
     public BagItem(Properties properties, Bag.Kind kind) {
@@ -53,16 +49,10 @@ public final class BagItem extends Item {
     }
 
     static Bag.Cargo cargo(ItemStack stack) {
-        if (!stack.canFitInsideContainerItems() || stack.has(DataComponents.BUNDLE_CONTENTS)
-                || contents(stack).getSlots() > 0 || stack.getCapability(Capabilities.ItemHandler.ITEM) != null) {
-            return Bag.Cargo.STORAGE;
-        }
-        if (stack.is(ARTIFACTS)) return Bag.Cargo.ARTIFACT;
-        if (stack.is(Items.REDSTONE)) return Bag.Cargo.OTHER;
-        if (stack.is(Items.COAL) || stack.is(Tags.Items.RAW_MATERIALS) || stack.is(Tags.Items.GEMS)) {
-            return Bag.Cargo.MINERAL;
-        }
-        return Bag.Cargo.OTHER;
+        boolean storage = !stack.canFitInsideContainerItems() || stack.has(DataComponents.BUNDLE_CONTENTS)
+                || contents(stack).getSlots() > 0 || stack.getCapability(Capabilities.ItemHandler.ITEM) != null;
+        return Bag.Cargo.of(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), storage,
+                tag -> stack.is(TagKey.create(Registries.ITEM, ResourceLocation.parse(tag))));
     }
 
     @Override
