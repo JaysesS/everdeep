@@ -94,8 +94,8 @@ public final class SiegeData extends SavedData {
     }
 
     SiegeWalls walls(ServerLevel overworld) {
-        if (walls == null) walls = new SiegeWalls(overworld, packet ->
-                overworld.getServer().getPlayerList().broadcastAll(packet, overworld.dimension()));
+        if (walls == null) walls = new SiegeWalls(overworld, () -> overworld.players().stream()
+                .map(player -> new SiegeWalls.Viewer(player.position(), player.connection::send)).toList());
         return walls;
     }
 

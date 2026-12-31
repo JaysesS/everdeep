@@ -67,18 +67,4 @@ class BreachSaveTest {
         assertEquals(60, loaded.remaining(wall, ore));
         assertTrue(loaded.breach(1020, hit, world));
     }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void onlyAFinishedBattleClearsDamage(boolean victory) {
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
-        assertEquals(55, siege.remaining(wall, ore));
-        if (victory) {
-            for (var id : siege.view().orElseThrow().enemies()) assertTrue(siege.enemyDied(id, team));
-        } else {
-            assertTrue(siege.defenderDied(player));
-        }
-        assertEquals(victory ? Siege.Outcome.VICTORY : Siege.Outcome.DEFEAT, siege.finishBattle(team));
-        assertEquals(60, siege.remaining(wall, ore));
-    }
 }

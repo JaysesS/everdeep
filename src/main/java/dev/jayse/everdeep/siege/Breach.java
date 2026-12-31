@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,8 +11,32 @@ public final class Breach {
 
     public record Blow(UUID enemy, Cell part) {}
 
+    public record Shape(Cell part, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        // Sweep the body horizontally. Contact on both axes must overlap in time.
+        private double contact(Assault mob, double radius, double height, double dx, double dz) {
+            if (maxY <= mob.y() || minY >= mob.y() + height) return Double.POSITIVE_INFINITY;
+            double gapX = mob.x() - Math.clamp(mob.x(), minX, maxX);
+            double gapZ = mob.z() - Math.clamp(mob.z(), minZ, maxZ);
+            if (Math.hypot(gapX, gapZ) > CoreAttack.REACH) return Double.POSITIVE_INFINITY;
+            double x0 = minX - radius - mob.x(), x1 = maxX + radius - mob.x();
+            double z0 = minZ - radius - mob.z(), z1 = maxZ + radius - mob.z();
+            if (dx == 0 && (x0 >= 0 || x1 <= 0) || dz == 0 && (z0 >= 0 || z1 <= 0)) return Double.POSITIVE_INFINITY;
+            double start = 0;
+            double end = 1;
+            if (dx != 0) {
+                start = Math.max(start, (dx > 0 ? x0 : x1) / dx);
+                end = Math.min(end, (dx > 0 ? x1 : x0) / dx);
+            }
+            if (dz != 0) {
+                start = Math.max(start, (dz > 0 ? z0 : z1) / dz);
+                end = Math.min(end, (dz > 0 ? z1 : z0) / dz);
+            }
+            return start < end ? start : Double.POSITIVE_INFINITY;
+        }
+    }
+
     public interface Trace {
-        Cell first(double x, double y, double z, double endX, double endZ);
+        List<Shape> collisions(double dx, double dz);
     }
 
     static Optional<Blow> obstacle(Assault mob, Cell goal, double width, double height, Trace trace, World world) {
@@ -19,23 +44,22 @@ public final class Breach {
         double dz = goal.z() + 0.5 - mob.z();
         double distance = Math.hypot(dx, dz);
         if (distance == 0) return Optional.empty();
-        double reach = Math.min(distance, CoreAttack.REACH);
-        double edge = width / 2 - 0.001;
-        // Check the center first so a group facing a wall concentrates on the same opening.
-        for (double offset : new double[]{0, -edge, edge}) {
-            double x = mob.x() - offset * dz / distance;
-            double z = mob.z() + offset * dx / distance;
-            int slices = (int) Math.ceil(height * 2);
-            for (int i = 0; i <= slices; i++) {
-                double y = mob.y() + 0.001 + (height - 0.002) * i / slices;
-                var part = trace.first(x, y, z, x + reach * dx / distance, z + reach * dz / distance);
-                if (part == null) continue;
-                var block = world.block(part);
-                if (block == null || block.strength == 0) return Optional.empty();
-                return Optional.of(new Blow(mob.enemy(), part));
+        double scale = Math.min(1, CoreAttack.REACH / distance);
+        dx *= scale;
+        dz *= scale;
+        double first = Double.POSITIVE_INFINITY;
+        Cell nearest = null;
+        for (var shape : trace.collisions(dx, dz)) {
+            double contact = shape.contact(mob, width / 2, height, dx, dz);
+            if (contact < first) {
+                first = contact;
+                nearest = shape.part;
             }
         }
-        return Optional.empty();
+        if (nearest == null) return Optional.empty();
+        var block = world.block(nearest);
+        if (block == null || block.strength == 0) return Optional.empty();
+        return Optional.of(new Blow(mob.enemy(), nearest));
     }
 
     public record Block(String id, int strength) {
@@ -48,15 +72,12 @@ public final class Breach {
 
     public interface World {
         Block block(Cell part);
-        void cracks(Cell part, int stage);
+        void damaged(Cell part, Damage damage);
+        void clearDamage(Cell part);
         boolean removeWithoutDrops(Cell part);
     }
 
-    public record Damage(Block block, int remaining) {
-        public int stage() {
-            return (int) (10L * (block.strength - remaining) / block.strength);
-        }
-    }
+    public record Damage(Block block, int remaining) {}
 
     private final Map<Cell, Damage> damaged = new HashMap<>();
 
@@ -81,7 +102,7 @@ public final class Breach {
 
     boolean replaced(Cell part, World world) {
         if (damaged.remove(part) == null) return false;
-        world.cracks(part, -1);
+        world.clearDamage(part);
         return true;
     }
 
@@ -94,6 +115,6 @@ public final class Breach {
         }
         var result = new Damage(block, left);
         damaged.put(part, result);
-        world.cracks(part, result.stage());
+        world.damaged(part, result);
     }
 }

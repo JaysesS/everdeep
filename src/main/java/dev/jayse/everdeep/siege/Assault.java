@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
@@ -29,10 +30,18 @@ public record Assault(UUID enemy, double x, double y, double z) {
     }
 
     public enum Action { ADVANCE, SEEK_SHOT, MELEE, SHOOT, HIT_CORE }
+    public enum Movement { STOP, POSITIONED, TO_CORE, PURSUE }
 
     public record Order(Action action, CoreAttack attack) {
         public UUID defender() {
             return attack.target();
+        }
+
+        public Movement move(BooleanSupplier takePosition, BooleanSupplier attackObstacle) {
+            if (action != Action.ADVANCE && action != Action.SEEK_SHOT) return Movement.STOP;
+            if (action == Action.SEEK_SHOT && takePosition.getAsBoolean()) return Movement.POSITIONED;
+            if (defender() != null) return Movement.PURSUE;
+            return attackObstacle.getAsBoolean() ? Movement.STOP : Movement.TO_CORE;
         }
     }
 

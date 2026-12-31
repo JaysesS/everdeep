@@ -10,6 +10,7 @@ import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.BlockHitResult;
@@ -86,7 +88,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
     }
 
     private boolean attackObstacle(List<Breach.Blow> blows, SiegeWalls walls) {
-        var obstacle = aim.obstacle(mob.getBbWidth(), mob.getBbHeight(), this::obstruction, walls);
+        var obstacle = aim.obstacle(mob.getBbWidth(), mob.getBbHeight(), this::collisions, walls);
         if (obstacle.isEmpty()) return false;
         var blow = obstacle.get();
         blows.add(blow);
@@ -96,24 +98,34 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         return true;
     }
 
-    private Cell obstruction(double x, double y, double z, double endX, double endZ) {
-        var hit = ray(new Vec3(x, y, z), new Vec3(endX, y, endZ));
-        return hit.getType() == HitResult.Type.BLOCK ? SiegeData.cell(hit.getBlockPos()) : null;
+    private List<Breach.Shape> collisions(double dx, double dz) {
+        var shapes = new ArrayList<Breach.Shape>();
+        var area = mob.getBoundingBox().expandTowards(dx, 0, dz);
+        var blocks = new BlockCollisions<>(level, mob, area, false,
+                (pos, shape) -> Map.entry(SiegeData.cell(pos), shape));
+        while (blocks.hasNext()) {
+            var block = blocks.next();
+            var part = block.getKey();
+            block.getValue().forAllBoxes((x0, y0, z0, x1, y1, z1) ->
+                    shapes.add(new Breach.Shape(part, x0, y0, z0, x1, y1, z1)));
+        }
+        return shapes;
     }
 
     static void navigate(PathNavigation navigation, Assault.Order order, boolean switched,
                          Vec3 destination, BooleanSupplier takePosition, BooleanSupplier attackObstacle) {
-        if (order.action() != Assault.Action.ADVANCE && order.action() != Assault.Action.SEEK_SHOT) {
-            stop(navigation);
-            return;
-        }
         if (switched) stop(navigation);
-        if (order.action() == Assault.Action.SEEK_SHOT && takePosition.getAsBoolean()) return;
-        if (order.defender() == null) {
-            if (attackObstacle.getAsBoolean()) stop(navigation);
-            else if (navigation.isDone()) navigation.moveTo(destination.x, destination.y, destination.z, 1);
-            return;
+        switch (order.move(takePosition, attackObstacle)) {
+            case STOP -> stop(navigation);
+            case POSITIONED -> {}
+            case TO_CORE -> {
+                if (navigation.isDone()) navigation.moveTo(destination.x, destination.y, destination.z, 1);
+            }
+            case PURSUE -> pursue(navigation, destination);
         }
+    }
+
+    private static void pursue(PathNavigation navigation, Vec3 destination) {
         // The next siege order refreshes the chase. A block update between orders could
         // otherwise force a recalculation in midair, discarding a still usable path.
         var path = navigation.createPath(destination.x, destination.y, destination.z, 0);
