@@ -4,7 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-public record CoreAttack(UUID enemy, UUID target, double eyeX, double eyeY, double eyeZ, Predicate<Cell> visible) {
+public record CoreAttack(UUID enemy, UUID target, double eyeX, double eyeY, double eyeZ,
+                         Predicate<Cell> visible, boolean ranged) {
     public static final int INTERVAL = 20;
     public static final long NEVER_HIT = -1L;
     static final int DAMAGE = 5;
@@ -14,9 +15,14 @@ public record CoreAttack(UUID enemy, UUID target, double eyeX, double eyeY, doub
         this(enemy, null, eyeX, eyeY, eyeZ, visible);
     }
 
-    Optional<Cell> nearestPart(Cell center) {
+    public CoreAttack(UUID enemy, UUID target, double eyeX, double eyeY, double eyeZ, Predicate<Cell> visible) {
+        this(enemy, target, eyeX, eyeY, eyeZ, visible, false);
+    }
+
+    public Optional<Cell> nearestPart(Cell center) {
         Cell nearest = null;
-        double best = REACH * REACH;
+        double reach = ranged ? Assault.BOW_RANGE : REACH;
+        double best = reach * reach;
         for (int x = center.x() - 1; x <= center.x() + 1; x++) {
             for (int z = center.z() - 1; z <= center.z() + 1; z++) {
                 double distance = squaredGap(eyeX, x) + squaredGap(eyeY, center.y()) + squaredGap(eyeZ, z);

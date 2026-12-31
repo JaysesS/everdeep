@@ -977,6 +977,15 @@ public final class Siege {
         return golem != null && !paused && current.livingDefender(player) && golem.warned().contains(player);
     }
 
+    public Optional<Assault.Aim> aim(long tick, Assault enemy, List<Assault.Defender> players) {
+        if (tick % CoreAttack.INTERVAL != 0 || !active(battleId, Stage.BATTLE)
+                || !current.canAttackCore(enemy.enemy(), null)) {
+            return Optional.empty();
+        }
+        return Optional.of(enemy.aim(current.center, players, id -> current.livingDefender(id)
+                && !offlineDefenders.contains(id) && !awaitingSafeReturn(id)));
+    }
+
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online) {
         return strikeCore(tick, attacks, online, () -> {});
     }

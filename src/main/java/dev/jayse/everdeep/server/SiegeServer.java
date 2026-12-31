@@ -79,7 +79,7 @@ public final class SiegeServer {
         var level = server.overworld();
         boolean attackDue = !data.awaitingEnemies() && level.getGameTime() % CoreAttack.INTERVAL == 0;
         Runnable attacks = () -> {
-            if (attackDue) WaveAttack.approach(level, data, online);
+            if (attackDue) WaveAssault.approach(level, data, online);
         };
         boolean justPaused = siege.pauseAfterCombat(online, attacks);
         SiegePause.syncAfterCheck(server, data, justPaused);

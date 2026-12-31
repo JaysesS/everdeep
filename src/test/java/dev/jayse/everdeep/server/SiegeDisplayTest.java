@@ -24,6 +24,24 @@ import static dev.jayse.everdeep.siege.TestWaves.dryGround;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SiegeDisplayTest {
+    @Test
+    void bothDefendersReadOneSharedTargetWithoutNestingThePreviousName() {
+        var enemy = SiegeMessages.enemy(new Wave.Group(Wave.Enemy.SKELETON, 1, Wave.From.NORTH), 6);
+        var first = Component.literal("Alexis");
+        var second = Component.literal("Sam");
+        var pursuing = SiegeMessages.target(enemy, first);
+        var switched = SiegeMessages.target(pursuing, second);
+        var copy = SiegeMessages.target(enemy, second);
+        assertEquals(copy, switched);
+        assertEquals(copy, SiegeMessages.target(switched, second));
+        var label = assertInstanceOf(TranslatableContents.class, switched.getContents());
+        assertEquals("everdeep.siege.target", label.getKey());
+        assertArrayEquals(new Object[]{enemy, second}, label.getArgs());
+        var core = SiegeMessages.target(switched, null);
+        var current = assertInstanceOf(TranslatableContents.class, core.getContents());
+        assertArrayEquals(new Object[]{enemy, Component.translatable("block.everdeep.base_core")}, current.getArgs());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void heartAndResultReachEachDefenderBeforeThePortalLoads(boolean timedOut) {

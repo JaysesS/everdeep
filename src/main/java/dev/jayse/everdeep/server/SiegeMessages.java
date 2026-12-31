@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 final class SiegeMessages {
     static String admissionKey(Siege.View view, UUID player) {
@@ -89,6 +90,15 @@ final class SiegeMessages {
 
     static Component enemy(Wave.Group group, int wave) {
         return Component.translatable("everdeep.siege.enemy", name(group), wave);
+    }
+
+    static Component target(Component enemy, Component player) {
+        var key = "everdeep.siege.target";
+        if (enemy.getContents() instanceof TranslatableContents label && key.equals(label.getKey())
+                && label.getArgs().length == 2 && label.getArgs()[0] instanceof Component original) {
+            enemy = original;
+        }
+        return Component.translatable(key, enemy, player == null ? Component.translatable("block.everdeep.base_core") : player);
     }
 
     static Component group(Wave.Group group) {
