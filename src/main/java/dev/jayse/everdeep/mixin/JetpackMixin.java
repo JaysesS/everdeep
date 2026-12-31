@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.mixin;
 
+import dev.jayse.everdeep.gear.WindRing;
 import dev.jayse.everdeep.network.JetpackPackets;
 import dev.jayse.everdeep.server.JetpackFlight;
 import dev.jayse.everdeep.server.JetpackPilot;
@@ -36,6 +37,12 @@ abstract class JetpackMixin implements JetpackFlight.Controls {
     private void everdeep$lift(CallbackInfo callback) {
         everdeep$flight.tick(new JetpackPilot(player), awaitingPositionFromClient != null);
         if (everdeep$flight.lifting()) clientIsFloating = false;
+    }
+
+    // The jetpack moves the player without setting creative flight or elytra flags.
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void everdeep$updateWindRing(CallbackInfo callback) {
+        WindRing.onTick(player, everdeep$flight.lifting());
     }
 
     // Vanilla has validated all coordinates and switched to the server thread.

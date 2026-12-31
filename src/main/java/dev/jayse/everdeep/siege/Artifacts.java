@@ -147,9 +147,9 @@ public final class Artifacts {
         return kind == null || worn.putIfAbsent(kind, player.rarity(item)) == null && player.count(item) == 1;
     }
 
-    public int windPercent(boolean onFoot) {
+    public int windPercent(boolean onFoot, boolean jetpackThrust) {
         var rarity = worn.get(Kind.WIND_RING);
-        return onFoot && rarity != null ? Kind.WIND_RING.bonus(rarity) : 0;
+        return onFoot && !jetpackThrust && rarity != null ? Kind.WIND_RING.bonus(rarity) : 0;
     }
 
     public float damage(Harm source, float amount) {

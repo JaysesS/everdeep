@@ -7,17 +7,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 public final class WindRing {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "wind_ring");
 
-    public static void onTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+    public static void onTick(ServerPlayer player, boolean jetpackThrust) {
         boolean onFoot = player.isAlive() && !player.isSpectator() && !player.isPassenger() && !player.isSleeping()
                 && !player.getAbilities().flying && !player.isFallFlying() && !player.isInWater() && !player.isInLava();
         var effects = Siege.artifacts(new CarriedArtifacts(player.getInventory()));
-        update(player.getAttribute(Attributes.MOVEMENT_SPEED), effects.windPercent(onFoot));
+        update(player.getAttribute(Attributes.MOVEMENT_SPEED), effects.windPercent(onFoot, jetpackThrust));
     }
 
     static void update(AttributeInstance speed, int percent) {

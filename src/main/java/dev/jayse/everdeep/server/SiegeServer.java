@@ -3,7 +3,6 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.gear.CarriedArtifacts;
 import dev.jayse.everdeep.gear.CreativeInventory;
-import dev.jayse.everdeep.gear.WindRing;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
@@ -51,7 +50,6 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(WaveAttack::onDamage);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, CarriedArtifacts::onDamage);
         NeoForge.EVENT_BUS.addListener(CreativeInventory::closed);
-        NeoForge.EVENT_BUS.addListener(WindRing::onTick);
         NeoForge.EVENT_BUS.addListener(WaveAttack::onConversion);
         NeoForge.EVENT_BUS.addListener(this::tick);
     }
