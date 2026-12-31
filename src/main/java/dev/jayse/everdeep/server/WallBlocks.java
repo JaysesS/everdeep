@@ -13,7 +13,17 @@ import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 
 interface WallBlocks {
-    record Support(boolean survives, boolean falling, int distance, int requiredDistance) {}
+    record Support(Class<? extends Block> type, boolean survives, boolean freeBelow, Direction tip,
+                   int distance, boolean grounded) {
+        boolean scaffold() {
+            return ScaffoldingBlock.class.isAssignableFrom(type);
+        }
+
+        boolean falling() {
+            if (PointedDripstoneBlock.class.isAssignableFrom(type)) return tip == Direction.DOWN && !survives;
+            return freeBelow && (FallingBlock.class.isAssignableFrom(type) || BrushableBlock.class.isAssignableFrom(type));
+        }
+    }
 
     Breach.Block material(BlockPos pos);
     Support support(BlockPos pos);
@@ -21,11 +31,6 @@ interface WallBlocks {
     void setDistance(BlockPos pos, int distance);
 
     record Loaded(ServerLevel level) implements WallBlocks {
-        static boolean falls(Class<? extends Block> type, boolean freeBelow, Direction tip, boolean survives) {
-            if (PointedDripstoneBlock.class.isAssignableFrom(type)) return tip == Direction.DOWN && !survives;
-            return freeBelow && (FallingBlock.class.isAssignableFrom(type) || BrushableBlock.class.isAssignableFrom(type));
-        }
-
         public Breach.Block material(BlockPos pos) {
             var state = level.getBlockState(pos);
             if (state.isAir() || state.getBlock() instanceof CoreBlock) return null;
@@ -37,14 +42,14 @@ interface WallBlocks {
             if (!level.isLoaded(pos)) return null;
             var state = level.getBlockState(pos);
             if (state.isAir() || state.getBlock() instanceof CoreBlock || state.getDestroySpeed(level, pos) < 0) return null;
-            boolean survives = state.canSurvive(level, pos);
-            Direction tip = state.getBlock() instanceof PointedDripstoneBlock
-                    ? state.getValue(PointedDripstoneBlock.TIP_DIRECTION) : null;
-            boolean falling = falls(state.getBlock().getClass(), FallingBlock.isFree(level.getBlockState(pos.below())), tip, survives);
+            var below = level.getBlockState(pos.below());
             boolean scaffold = state.getBlock() instanceof ScaffoldingBlock;
-            return new Support(survives, falling,
+            return new Support(state.getBlock().getClass(), !scaffold && state.canSurvive(level, pos),
+                    FallingBlock.isFree(below), state.getBlock() instanceof PointedDripstoneBlock
+                            ? state.getValue(PointedDripstoneBlock.TIP_DIRECTION) : null,
                     scaffold ? state.getValue(ScaffoldingBlock.DISTANCE) : 0,
-                    scaffold ? ScaffoldingBlock.getDistance(level, pos) : 0);
+                    scaffold && !(below.getBlock() instanceof ScaffoldingBlock)
+                            && below.isFaceSturdy(level, pos.below(), Direction.UP));
         }
 
         public void fall(BlockPos pos) {

@@ -20,17 +20,19 @@ final class SiegeWalls implements Breach.World {
     private static final int DISPLAY_RADIUS = 32;
 
     record Viewer(Vec3 position, Consumer<ClientboundBlockDestructionPacket> send) {}
-    private record Check(BlockPos pos, int requiredDistance) {}
 
     private final Level level;
     private final WallBlocks blocks;
     private final Supplier<List<Viewer>> viewers;
     private final Map<Cell, Integer> cracks = new HashMap<>();
     private int nextId = -1;
-    private ArrayDeque<Check> pending;
+    private final ScaffoldSupports scaffolds;
+    private final Map<BlockPos, Integer> previousSupports = new HashMap<>();
+    private ArrayDeque<BlockPos> pending;
 
     SiegeWalls(Level level, WallBlocks blocks, Supplier<List<Viewer>> viewers) {
         this.blocks = blocks;
+        this.scaffolds = new ScaffoldSupports(blocks);
         this.level = level;
         this.viewers = viewers;
     }
@@ -88,14 +90,23 @@ final class SiegeWalls implements Breach.World {
             var target = SiegeData.pos(part);
             checkNeighbors(target);
             if (!level.destroyBlock(target, false)) return false;
-            while (!pending.isEmpty()) settle(pending.remove());
+            while (!pending.isEmpty() || !previousSupports.isEmpty()) {
+                while (!pending.isEmpty()) settle(pending.remove());
+                if (!previousSupports.isEmpty()) settleScaffolds();
+            }
             return true;
         } finally {
             pending = null;
+            previousSupports.clear();
         }
     }
 
     private void checkNeighbors(BlockPos pos) {
+        scaffolds.above(pos).forEach(previousSupports::putIfAbsent);
+        checkAttachments(pos);
+    }
+
+    private void checkAttachments(BlockPos pos) {
         for (var direction : Direction.values()) checkSupport(pos.relative(direction));
         // A chorus branch checks the block below the adjoining stem.
         for (var direction : Direction.Plane.HORIZONTAL) checkSupport(pos.above().relative(direction));
@@ -103,25 +114,36 @@ final class SiegeWalls implements Breach.World {
 
     private void checkSupport(BlockPos neighbor) {
         var before = blocks.support(neighbor);
-        if (before != null && before.survives() && !before.falling()) {
-            pending.add(new Check(neighbor, before.requiredDistance()));
-        }
+        if (before != null && !before.scaffold() && before.survives() && !before.falling()) pending.add(neighbor);
     }
 
-    private void settle(Check check) {
-        var pos = check.pos();
+    private void settle(BlockPos pos) {
         var after = blocks.support(pos);
-        if (after == null) return;
+        if (after == null || after.scaffold()) return;
         if (after.falling()) {
             checkNeighbors(pos);
             blocks.fall(pos);
         } else if (!after.survives()) {
             checkNeighbors(pos);
             level.destroyBlock(pos, false);
-        } else if (after.requiredDistance() > Math.max(after.distance(), check.requiredDistance())) {
-            checkNeighbors(pos);
-            blocks.setDistance(pos, after.requiredDistance());
         }
+    }
+
+    private void settleScaffolds() {
+        var before = Map.copyOf(previousSupports);
+        previousSupports.clear();
+        var remaining = scaffolds.distances(before.keySet());
+        before.forEach((pos, oldDistance) -> {
+            var state = blocks.support(pos);
+            if (state == null || !state.scaffold()) return;
+            var distance = remaining.get(pos);
+            if (distance == null) {
+                checkAttachments(pos);
+                level.destroyBlock(pos, false);
+            } else if (distance > oldDistance && distance != state.distance()) {
+                blocks.setDistance(pos, distance);
+            }
+        });
     }
 
     void onFall(Consumer<Boolean> dropItem) {
