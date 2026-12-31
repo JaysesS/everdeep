@@ -97,7 +97,7 @@
 - [x] [05.04 · Провести бой с первым боссом Everdeep](../waves/issues/04-boss.md) · [№4](../waves/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md)
 - [x] [05.05 · Учесть лавовый ров до первой волны](../waves/issues/05-adapt.md) · [№5](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [x] [05.06 · Отразить «Стремительный штурм»](../waves/issues/06-rush.md) · [№38](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
-- [ ] [05.07 · Вывести резерв без превышения ста живых](../waves/issues/07-reinforcements.md) · [№22](../waves/spec.md#testing-decisions) · после [05.02](../waves/issues/02-invasion.md), [03.03](../siege-cycle/issues/03-clear.md)
+- [x] [05.07 · Вывести резерв без превышения ста живых](../waves/issues/07-reinforcements.md) · [№22](../waves/spec.md#testing-decisions) · после [05.02](../waves/issues/02-invasion.md), [03.03](../siege-cycle/issues/03-clear.md)
 - [ ] [05.08 · Восстановить незавершённый выход подкрепления](../waves/issues/08-resume-reserve.md) · [№22](../waves/spec.md#testing-decisions) · после [05.07](../waves/issues/07-reinforcements.md), [03.04](../siege-cycle/issues/04-pause.md)
 
 <a id="assault"></a>
@@ -287,6 +287,8 @@
 - [05.05](../waves/issues/05-adapt.md) · Ров на объявляемом подходе повышает шанс огнестойкого зомби до 40%. Изменения после объявления влияют на следующий подбор. Подтверждённое пересечение учитывается и при неполной загрузке остальных участков. У границы радиуса учитываем, поместятся ли оба источника. Повторный подбор после голосования следует тому же правилу.
 
 - [05.06](../waves/issues/06-rush.md) · «Стремительный штурм» объявляется с обычной волной. Выпавшие +20% к скорости сохраняются при перезаходе и распространяются на подкрепления.
+
+- [05.07](../waves/issues/07-reinforcements.md) · На волне 48 выходят 100 из 102, каждую потерю до конца резерва пополняем на ближайшем активном тике. Учитываем гибель во время выхода, паузу и повторные события. Победа после зачистки всей волны.
 
 ### История обсуждений
 

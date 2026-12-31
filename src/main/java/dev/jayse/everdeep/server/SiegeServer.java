@@ -165,9 +165,8 @@ public final class SiegeServer {
     }
 
     private static void deploy(ServerLevel level, SiegeData data, Siege.View battle) {
-        if (battle.deployed() < battle.wave().count()
-                && data.siege().deploy(feet -> WaveAttack.showPortal(level, battle.center(), feet),
-                        (group, feet) -> WaveAttack.spawn(level, battle, group, feet, data.siege().battleId()))) {
+        if (data.siege().deploy(feet -> WaveAttack.showPortal(level, battle.center(), feet),
+                (group, feet) -> WaveAttack.spawn(level, battle, group, feet, data.siege().battleId()))) {
             data.setDirty();
         }
     }

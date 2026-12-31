@@ -31,6 +31,7 @@ public final class Siege {
     public static final long FIRST_BATTLE = 1;
     public static final float OBSERVER_HEALTH = 1;
     private static final int CORE_HEALTH = 1000;
+    private static final int LIVE_ENEMY_LIMIT = 100;
 
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {
         static DefenceArea around(Cell center, int radius) {
@@ -183,8 +184,18 @@ public final class Siege {
             return CORE_HEALTH + rewards.count(WaveRewards.Bonus.CORE) * (CORE_HEALTH / 10.0);
         }
 
+        private int reserve() {
+            return wave.count() - deployed;
+        }
+
         public int remaining() {
-            return wave.count() - deployed + lastCoreHits.size();
+            return reserve() + enemies().size();
+        }
+
+        private View admitEnemy(UUID enemy) {
+            var hits = new HashMap<>(lastCoreHits);
+            hits.put(enemy, CoreAttack.NEVER_HIT);
+            return combat(health, fallen, deployed + 1, hits);
         }
 
         public DefenceArea defenceArea() {
@@ -212,6 +223,7 @@ public final class Siege {
     private GolemCombat golem;
     private boolean paused;
     private boolean pauseAfterFall;
+    private boolean deploying;
     private final Set<UUID> offlineDefenders = new HashSet<>();
     private final Set<UUID> siegeMembers = new HashSet<>();
     private final Map<UUID, Long> inventoryLosses = new HashMap<>();
@@ -884,32 +896,49 @@ public final class Siege {
     }
 
     public boolean deploy(Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
-        if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
-        if (!InvasionPortal.approachesLoaded(current.center, planner)) return false;
-        var exits = new EnumMap<Wave.From, Iterator<Cell>>(Wave.From.class);
-        var enemies = new HashMap<>(current.lastCoreHits);
-        int alreadyDeployed = current.deployed;
-        int deployed = 0;
-        outer: for (var group : current.wave.groups()) {
-            for (int i = 0; i < group.count(); i++) {
-                if (deployed >= alreadyDeployed) {
-                    if (enemies.size() >= 100) break outer;
-                    boolean first = !exits.containsKey(group.direction());
-                    var positions = exits.computeIfAbsent(group.direction(), side ->
-                            new InvasionPortal(side, current.wave.portal()).exits(current.center, planner.surface()));
-                    if (!positions.hasNext()) break outer;
-                    var feet = positions.next();
-                    UUID enemy = spawnOne.apply(group, feet);
-                    if (enemy == null || enemies.putIfAbsent(enemy, CoreAttack.NEVER_HIT) != null) break outer;
-                    if (group.enemy() == Wave.Enemy.BREACH_GOLEM) golem = new GolemCombat(enemy);
-                    if (first) open.accept(feet);
-                }
-                deployed++;
-            }
+        if (deploying || !canDeploy(battleId)) return false;
+        int places = Math.min(current.reserve(), LIVE_ENEMY_LIMIT - current.enemies().size());
+        if (places <= 0 || !InvasionPortal.approachesLoaded(current.center, planner)) return false;
+        deploying = true;
+        try {
+            return fillPlaces(battleId, places, open, spawnOne);
+        } finally {
+            deploying = false;
         }
-        if (deployed == alreadyDeployed) return false;
-        current = current.combat(current.health, current.fallen, deployed, enemies);
-        return true;
+    }
+
+    private boolean canDeploy(long battle) {
+        return active(battle, Stage.BATTLE) && !pauseAfterFall && !current.defeatPending();
+    }
+
+    private boolean fillPlaces(long battle, int places, Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
+        var exits = new EnumMap<Wave.From, Iterator<Cell>>(Wave.From.class);
+        int skip = current.deployed;
+        boolean changed = false;
+        for (var group : current.wave.groups()) {
+            if (skip >= group.count()) {
+                skip -= group.count();
+                continue;
+            }
+            boolean first = !exits.containsKey(group.direction());
+            var positions = exits.computeIfAbsent(group.direction(), side ->
+                    new InvasionPortal(side, current.wave.portal()).exits(current.center, planner.surface()));
+            for (int i = skip; i < group.count(); i++) {
+                if (!canDeploy(battle) || !positions.hasNext()) return changed;
+                var feet = positions.next();
+                UUID enemy = spawnOne.apply(group, feet);
+                if (enemy == null || battle != battleId || current.enemies().contains(enemy)) return changed;
+                // Spawning can trigger another enemy's death. Keep the latest combat state.
+                current = current.admitEnemy(enemy);
+                changed = true;
+                if (group.enemy() == Wave.Enemy.BREACH_GOLEM) golem = new GolemCombat(enemy);
+                if (first) open.accept(feet);
+                first = false;
+                if (--places == 0) return true;
+            }
+            skip = 0;
+        }
+        return changed;
     }
 
     public Optional<GolemCombat> golem() {
