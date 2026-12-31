@@ -370,6 +370,7 @@ class SiegeSaveTest {
         var saved = SiegeData.load(data.save(new CompoundTag(), null), null);
         var persisted = new CompoundTag();
         var restored = MiningWorlds.login(playerTag.copy(), saved, DEFENDER, persisted);
+        assertFalse(saved.applyInventoryLoss(DEFENDER, persisted, () -> fail("ordinary respawn")));
         saved.onJoin(alive);
         assertTrue(notices.getLast().paused());
         assertTrue(saved.siege().resume(DEFENDER, siege.battleId(), List.of(alive)));

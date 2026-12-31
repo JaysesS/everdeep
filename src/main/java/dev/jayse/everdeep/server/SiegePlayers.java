@@ -73,7 +73,7 @@ public final class SiegePlayers {
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
         var remaining = online(player.server).stream().filter(p -> !p.id().equals(player.getUUID())).toList();
-        boolean justPaused = data.siege().disconnected(member(player), remaining);
+        boolean justPaused = data.onLogout(member(player), remaining, () -> data.checkpoint(player.server));
         SiegePause.syncAfterCheck(player.server, data, justPaused);
     }
 
@@ -99,6 +99,7 @@ public final class SiegePlayers {
     }
 
     private static void restoreCondition(ServerPlayer player, SiegeData data) {
+        InventoryLoss.apply(player, data);
         data.restoreCondition(player.getUUID(), player.getPersistentData(), player::getHealth, player::setHealth,
                 () -> ObserverReturn.resetCondition(player));
     }
@@ -112,7 +113,8 @@ public final class SiegePlayers {
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
         WaitingMode.apply(player, data.siege());
-        if (data.siege().respawn(member(player), online(player.server))) data.setDirty();
+        data.siege().respawn(member(player), online(player.server));
+        if (data.siege().view().isPresent()) data.setDirty();
     }
 
     static Participant member(ServerPlayer player) {

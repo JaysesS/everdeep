@@ -47,6 +47,7 @@ public final class SiegeData extends SavedData {
     private static final String REVIVED_HEALTH = "everdeep_health_after_revival";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private static final String RETURN_PENDING = "everdeep_pending_after_defeat";
+    private static final String INVENTORY_LOSS = "everdeep_inventory_loss";
     private boolean awaitingEnemies;
     private Siege siege = new Siege();
     private CompoundTag unsupported;
@@ -129,6 +130,17 @@ public final class SiegeData extends SavedData {
             data.siege = new Siege(last, battleId, history, awaitingReturn, returns);
         }
         data.siege.restoreRevivals(readRevivals(tag, "completedRevivals"));
+        var members = readIds(tag, "siegeMembers");
+        if (!tag.contains("siegeMembers")) {
+            data.siege.view().ifPresent(view -> members.addAll(view.revivals().keySet()));
+            members.addAll(data.siege.completedRevivals().keySet());
+        }
+        var losses = new HashMap<UUID, Long>();
+        for (var item : tag.getList("inventoryLosses", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            losses.put(entry.getUUID("player"), entry.getLong("sequence"));
+        }
+        data.siege.restoreInventoryLosses(members, losses);
         data.siege.restoreObserverOutcomes(readObserverOutcomes(tag, returns));
         for (var item : tag.getList("lossesBeforeDeath", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
@@ -232,6 +244,18 @@ public final class SiegeData extends SavedData {
                 : Math.max(saved.getInt(OBSERVED_DEFEATS), saved.getInt(RETURNED));
     }
 
+    boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS));
+        if (loss.changed()) setDirty();
+        if (!loss.discard()) return false;
+        discardInventory.run();
+        ObserverItems.discard(saved);
+        saved.putLong(INVENTORY_LOSS, loss.sequence());
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+        return true;
+    }
+
     void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth, Runnable respawn) {
         // A replay can finish with the player still online, without another login.
         reconcileReturn(id, player);
@@ -333,7 +357,14 @@ public final class SiegeData extends SavedData {
     }
 
     void onJoin(Participant member) {
-        siege.onJoin(member);
+        if (siege.onJoin(member)) setDirty();
+    }
+
+    boolean onLogout(Participant member, List<Participant> remaining, Runnable checkpoint) {
+        boolean paused = siege.disconnected(member, remaining);
+        // PlayerList saves the departing player's inventory immediately after this event.
+        if (isDirty() && siege.siegeMembers().contains(member.id())) checkpoint.run();
+        return paused;
     }
 
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
@@ -475,6 +506,15 @@ public final class SiegeData extends SavedData {
             tag.put("miningEntrances", entries);
         }
         tag.put("returns", writeIds(siege.pendingReturns()));
+        tag.put("siegeMembers", writeIds(siege.siegeMembers()));
+        var losses = new ListTag();
+        siege.inventoryLosses().forEach((id, sequence) -> {
+            var entry = new CompoundTag();
+            entry.putUUID("player", id);
+            entry.putLong("sequence", sequence);
+            losses.add(entry);
+        });
+        tag.put("inventoryLosses", losses);
         var outcomes = new ListTag();
         siege.observerOutcomes().forEach((id, outcome) -> {
             var entry = writeRevival(id, outcome.lastReturn());

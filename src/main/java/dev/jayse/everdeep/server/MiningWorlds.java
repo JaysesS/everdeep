@@ -82,6 +82,10 @@ public final class MiningWorlds {
     // PlayerList.load has already restored the inventory, but has not selected a level yet.
     public static CompoundTag redirect(ServerPlayer player, CompoundTag tag, Vec3 spawn) {
         var data = SiegeData.get(player.server);
+        if (data.readable()) {
+            // Before the first inventory sync, with no open menu or network connection yet.
+            data.applyInventoryLoss(player.getUUID(), player.getPersistentData(), player.getInventory()::clearContent);
+        }
         var result = login(tag, data, player.getUUID(), player.getPersistentData());
         if (result == tag) return tag;
         player.moveTo(spawn, player.getYRot(), player.getXRot());

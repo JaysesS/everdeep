@@ -189,6 +189,8 @@ public final class Siege {
     private boolean paused;
     private boolean pauseAfterFall;
     private final Set<UUID> offlineDefenders = new HashSet<>();
+    private final Set<UUID> siegeMembers = new HashSet<>();
+    private final Map<UUID, Long> inventoryLosses = new HashMap<>();
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
@@ -223,7 +225,10 @@ public final class Siege {
         if (saved != null && saved.stage == Stage.DEFEAT) {
             lastDefeat = saved;
             rememberObservers(saved, history.defeats, battleId - 1);
-        } else current = saved;
+        } else if (saved != null) {
+            current = saved;
+            siegeMembers.addAll(saved.defenders);
+        }
         returnDefeats.putAll(returns);
         this.battleId = battleId;
         this.history = history;
@@ -296,6 +301,31 @@ public final class Siege {
 
     public Set<UUID> pendingReturns() {
         return Set.copyOf(pendingReturns);
+    }
+
+    public Set<UUID> siegeMembers() {
+        return Set.copyOf(siegeMembers);
+    }
+
+    public Map<UUID, Long> inventoryLosses() {
+        return Map.copyOf(inventoryLosses);
+    }
+
+    public void restoreInventoryLosses(Set<UUID> members, Map<UUID, Long> losses) {
+        if (current != null) siegeMembers.addAll(members);
+        inventoryLosses.putAll(losses);
+    }
+
+    public record InventoryLoss(long sequence, boolean discard, boolean changed) {}
+
+    public InventoryLoss reconcileInventoryLoss(UUID id, long received) {
+        long due = inventoryLosses.getOrDefault(id, 0L);
+        if (received <= due) return new InventoryLoss(due, received < due, false);
+        // A pending defeat can be the very outcome already saved with the player.
+        // After rejoining a playable siege, the next defeat must have a fresh number.
+        if (current != null && current.defeatPending() && siegeMembers.contains(id)) received--;
+        if (received > due) inventoryLosses.put(id, received);
+        return new InventoryLoss(received, false, received > due);
     }
 
     public boolean watchOnly(UUID id) {
@@ -601,6 +631,7 @@ public final class Siege {
         int participants = (int) online.stream().filter(member -> !member.spectator()).count();
         lastDefeat = null;
         current = View.preparation(center, CORE_HEALTH, Wave.announce(1, participants, center));
+        siegeMembers.addAll(livingPlayers(online));
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
     }
@@ -695,12 +726,16 @@ public final class Siege {
         }
     }
 
-    public void onJoin(Participant member) {
+    /** Returns true on first admission to the current siege. */
+    public boolean onJoin(Participant member) {
         offlineDefenders.remove(member.id());
-        if (pauseAfterFall) return;
+        if (pauseAfterFall) return false;
+        boolean admitted = current != null && current.stage == Stage.PREPARATION
+                && canPrepare(member) && siegeMembers.add(member.id());
         if (paused) member.paused(current);
         else if (current != null) notifyPlayers(List.of(member), true);
         else if (lastDefeat != null) member.send(lastDefeat, true);
+        return admitted;
     }
 
     public boolean respawn(Participant member, List<Participant> online) {
@@ -733,9 +768,12 @@ public final class Siege {
         return true;
     }
 
+    private boolean canPrepare(Participant player) {
+        return player.alive() && !player.spectator() && !watchOnly(player.id());
+    }
+
     private Set<UUID> livingPlayers(List<Participant> online) {
-        return online.stream().filter(player -> player.alive() && !player.spectator() && !watchOnly(player.id()))
-                .map(Participant::id).collect(Collectors.toSet());
+        return online.stream().filter(this::canPrepare).map(Participant::id).collect(Collectors.toSet());
     }
 
     public boolean advance(int ticks, List<Participant> online) {
@@ -753,7 +791,10 @@ public final class Siege {
 
     private boolean countdown(int remaining, Set<UUID> living, List<Participant> online, boolean notify) {
         boolean start = !living.isEmpty() && (remaining == 0 || ready.containsAll(living));
-        if (start) ready.clear();
+        if (start) {
+            siegeMembers.addAll(living);
+            ready.clear();
+        }
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(),
                 current.rewards, current.assets, current.revivals);
@@ -875,6 +916,8 @@ public final class Siege {
             rememberObservers(current, history.defeats + 1, battleId);
             current.defenders.forEach(id -> returnDefeats.put(id, observerOutcomes.get(id).sequence));
             history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
+            siegeMembers.forEach(id -> inventoryLosses.merge(id, 1L, Long::sum));
+            siegeMembers.clear();
             storage.clear();
             lastDefeat = defeat;
             completedRevivals.clear();
@@ -1034,6 +1077,7 @@ public final class Siege {
         var next = Wave.announce(current.wave.number() + 1, participants, current.center);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
                 Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
+        siegeMembers.addAll(livingPlayers(online));
         online.forEach(member -> member.send(current, true));
     }
 }
