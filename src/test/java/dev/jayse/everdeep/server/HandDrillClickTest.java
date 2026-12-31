@@ -4,6 +4,7 @@ import dev.jayse.everdeep.client.HandDrillOverlay;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.HandDrill;
+import dev.jayse.everdeep.siege.MiningRings;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -91,7 +92,7 @@ class HandDrillClickTest {
                 }
                 public int applyWear() { wear++; return 1; }
             };
-            var pass = HandDrilling.plan(siege, player, drill, click(face, sneaking), world).orElseThrow();
+            var pass = HandDrilling.plan(siege, player, drill, click(face, sneaking), world, () -> {}).orElseThrow();
             assertTrue(pass.ticks() > 1);
             assertFalse(pass.advance(pass.ticks() - 1, world));
             assertTrue(pass.advance(1, world));
@@ -106,5 +107,29 @@ class HandDrillClickTest {
                 assertTrue(pos.distSqr(center) <= 2);
             }
         }
+    }
+
+    @Test
+    void selectingTheDrillAndClickingInOneTickUsesTheNewToolsEfficiencyInBothDirections() {
+        var siege = new Siege(ZOMBIES);
+        var player = new Participant(new UUID(35, 1), Siege.Dimension.MINING, true, false, notice -> {});
+        var tool = new HandDrill(GearRarity.RARE, 0);
+        var world = new HandDrill.World() {
+            int efficiency;
+
+            public HandDrill.Rock rock(Cell cell) {
+                return new HandDrill.Rock("stone", HandDrill.Level.IRON, 1.5f, false, false, false);
+            }
+            public float speed(Cell cell) {
+                return new MiningRings.Bonus(30).speed(6 * tool.speedMultiplier() + efficiency);
+            }
+            public boolean mine(Cell cell) { return fail(); }
+            public int applyWear() { return fail(); }
+        };
+        var click = click(Direction.UP, false);
+        var enchanted = HandDrilling.plan(siege, player, tool, click, world, () -> world.efficiency = 5);
+        assertEquals(3, enchanted.orElseThrow().ticks());
+        var plain = HandDrilling.plan(siege, player, tool, click, world, () -> world.efficiency = 0);
+        assertEquals(4, plain.orElseThrow().ticks());
     }
 }

@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.gear.HandDrillItem;
+import dev.jayse.everdeep.mixin.EquipmentAccess;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.HandDrill;
 import dev.jayse.everdeep.siege.Participant;
@@ -43,7 +44,8 @@ public final class HandDrilling implements HandDrill.World {
         if (!data.readable() || data.drills.containsKey(player.getUUID()) || SiegePause.restricted(player)) return;
         var action = new HandDrilling(player, context.getClickedPos());
         if (!action.valid()) return;
-        var cycle = plan(data.siege(), SiegePlayers.member(player), action.drill, context, action);
+        var cycle = plan(data.siege(), SiegePlayers.member(player), action.drill, context, action,
+                (EquipmentAccess) player);
         if (cycle.isEmpty()) {
             player.displayClientMessage(Component.translatable("everdeep.hand_drill.blocked"), true);
             return;
@@ -54,7 +56,9 @@ public final class HandDrilling implements HandDrill.World {
     }
 
     static Optional<HandDrill.Pass> plan(Siege siege, Participant miner, HandDrill drill,
-                                         UseOnContext click, HandDrill.World world) {
+                                         UseOnContext click, HandDrill.World world, EquipmentAccess equipment) {
+        // A hotbar switch and use can arrive before the next LivingEntity tick.
+        equipment.everdeep$updateEquipment();
         var axis = switch (click.getClickedFace().getAxis()) {
             case X -> HandDrill.Axis.X;
             case Y -> HandDrill.Axis.Y;

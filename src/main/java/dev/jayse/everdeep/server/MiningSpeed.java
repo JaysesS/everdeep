@@ -4,6 +4,7 @@ import dev.jayse.everdeep.gear.CarriedArtifacts;
 import dev.jayse.everdeep.gear.HandDrillItem;
 import dev.jayse.everdeep.network.MiningSignal;
 import dev.jayse.everdeep.siege.Artifacts;
+import dev.jayse.everdeep.siege.MiningRings;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,13 +21,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class MiningSpeed {
     private final Map<UUID, Integer> shown = new HashMap<>();
 
-    void update(Siege siege, UUID id, Artifacts worn, int blocks, Consumer<MiningSignal> send) {
+    MiningRings.Bonus update(Siege siege, UUID id, Artifacts worn, int blocks, Consumer<MiningSignal> send) {
         if (blocks > 0) siege.mined(id, worn, blocks);
-        int percent = siege.mining(id, worn).percent();
-        if (shown.getOrDefault(id, 0) == percent) return;
+        var bonus = siege.mining(id, worn);
+        int percent = bonus.percent();
+        if (shown.getOrDefault(id, 0) == percent) return bonus;
         if (percent == 0) shown.remove(id);
         else shown.put(id, percent);
         send.accept(new MiningSignal(percent));
+        return bonus;
     }
 
     void logout(UUID player) { shown.remove(player); }
@@ -51,8 +54,12 @@ public final class MiningSpeed {
         if (data.readable()) sync(data, player, 0);
     }
 
-    private static void sync(SiegeData data, ServerPlayer player, int blocks) {
-        data.mining.update(data.siege(), player.getUUID(), worn(player), blocks,
+    static int percent(ServerPlayer player) {
+        return SiegeData.get(player.server).mining.shown.getOrDefault(player.getUUID(), 0);
+    }
+
+    private static MiningRings.Bonus sync(SiegeData data, ServerPlayer player, int blocks) {
+        return data.mining.update(data.siege(), player.getUUID(), worn(player), blocks,
                 signal -> PacketDistributor.sendToPlayer(player, signal));
     }
 
@@ -72,6 +79,6 @@ public final class MiningSpeed {
         if (!(event.getEntity() instanceof ServerPlayer player) || !player.server.isSameThread()) return;
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
-        CarriedArtifacts.accelerate(event, data.siege().mining(player.getUUID(), worn(player)));
+        CarriedArtifacts.accelerate(event, sync(data, player, 0));
     }
 }
