@@ -26,6 +26,10 @@ final class ObserverItems {
 
     static void retainOverflow(ItemTossEvent event, Siege siege, UUID id, CompoundTag player, Supplier<Tag> dropped) {
         // Closing the menu on death can drop crafting inputs when all normal slots are full.
+        if (siege.losingInventory(id)) {
+            event.setCanceled(true);
+            return;
+        }
         if (siege.view().filter(view -> view.admission(id) == Siege.Admission.OBSERVER).isEmpty()) return;
         hold(player.getCompound(Player.PERSISTED_NBT_TAG), dropped.get());
         event.setCanceled(true);

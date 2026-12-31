@@ -312,12 +312,21 @@ public final class Siege {
         return Map.copyOf(inventoryLosses);
     }
 
-    public void restoreInventoryLosses(Set<UUID> members, Map<UUID, Long> losses) {
+    public Map<UUID, Long> receiptsOnPause() {
+        return Map.copyOf(receiptsOnPause);
+    }
+
+    public void restoreInventoryLosses(Set<UUID> members, Map<UUID, Long> losses, Map<UUID, Long> receipts) {
         if (current != null) siegeMembers.addAll(members);
         inventoryLosses.putAll(losses);
+        receiptsOnPause.putAll(receipts);
     }
 
     public record InventoryLoss(long sequence, boolean discard, boolean worldChanged) {}
+
+    public boolean losingInventory(UUID id) {
+        return current != null && current.defeatPending() && siegeMembers.contains(id);
+    }
 
     public InventoryLoss reconcileInventoryLoss(UUID id, long received, long atFall, Observation player) {
         long last = inventoryLosses.getOrDefault(id, 0L);
@@ -327,16 +336,16 @@ public final class Siege {
             last = atFall + 1;
             inventoryLosses.put(id, last);
         }
-        boolean member = siegeMembers.contains(id);
-        boolean pending = member && current.defeatPending();
+        boolean pending = losingInventory(id);
         long due = pending ? last + 1 : last;
         if (received <= due) return new InventoryLoss(due, received < due, recovered);
         // A second player's saved fall can still end a paused battle without a replay.
-        boolean pausedBattle = member && paused && current.stage == Stage.BATTLE;
-        if (pausedBattle) receiptsOnPause.put(id, received);
+        boolean pausedBattle = paused && current.stage == Stage.BATTLE && siegeMembers.contains(id);
+        boolean deferred = pausedBattle && received > receiptsOnPause.getOrDefault(id, 0L);
+        if (deferred) receiptsOnPause.put(id, received);
         long prior = pending || pausedBattle ? received - 1 : received;
         if (prior > last) inventoryLosses.put(id, prior);
-        return new InventoryLoss(received, false, recovered || prior > last);
+        return new InventoryLoss(received, false, deferred || recovered || prior > last);
     }
 
     public boolean watchOnly(UUID id) {
@@ -537,6 +546,7 @@ public final class Siege {
 
     public Optional<Offer> offerRepair(Participant player, Cell part, UUID token, boolean fieldRepair) {
         if (!canUseCore(player, part) || current.stage == Stage.REWARD) return Optional.empty();
+        admit(player);
         var pending = repairs.get(player.id());
         if (pending != null && pending.battle() == battleId && pending.stage() == current.stage) {
             return Optional.of(pending);
@@ -591,6 +601,7 @@ public final class Siege {
 
     public boolean openStorage(Participant player, Cell part, UUID token) {
         if (!canUseCore(player, part)) return false;
+        admit(player);
         storage.put(player.id(), new StorageAccess(part, token, 0));
         return true;
     }
@@ -797,13 +808,14 @@ public final class Siege {
 
     public boolean advance(int ticks, List<Participant> online) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
-        if (paused || current == null || current.stage != Stage.PREPARATION || expeditions.changing()) return false;
+        if (paused || current == null || current.stage != Stage.PREPARATION) return false;
+        online.forEach(this::admit);
+        if (expeditions.changing()) return false;
         if (online.isEmpty()) {
             ready.clear();
             return false;
         }
         int remaining = Math.max(0, current.ticksLeft - ticks);
-        online.forEach(this::admit);
         var living = remaining == 0 || !ready.isEmpty() ? livingPlayers(online) : Set.<UUID>of();
         boolean changed = ready.retainAll(living);
         return countdown(remaining, living, online, changed || remaining % 20 == 0);

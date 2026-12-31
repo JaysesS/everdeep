@@ -136,12 +136,8 @@ public final class SiegeData extends SavedData {
             data.siege.view().ifPresent(view -> members.addAll(view.revivals().keySet()));
             members.addAll(data.siege.completedRevivals().keySet());
         }
-        var losses = new HashMap<UUID, Long>();
-        for (var item : tag.getList("inventoryLosses", Tag.TAG_COMPOUND)) {
-            var entry = (CompoundTag) item;
-            losses.put(entry.getUUID("player"), entry.getLong("sequence"));
-        }
-        data.siege.restoreInventoryLosses(members, losses);
+        data.siege.restoreInventoryLosses(members, readSequences(tag, "inventoryLosses"),
+                readSequences(tag, "receiptsOnPause"));
         data.siege.restoreObserverOutcomes(readObserverOutcomes(tag, returns));
         for (var item : tag.getList("lossesBeforeDeath", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
@@ -451,6 +447,26 @@ public final class SiegeData extends SavedData {
         tag.put("votes", votes);
     }
 
+    private static Map<UUID, Long> readSequences(CompoundTag tag, String key) {
+        var result = new HashMap<UUID, Long>();
+        for (var item : tag.getList(key, Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            result.put(entry.getUUID("player"), entry.getLong("sequence"));
+        }
+        return result;
+    }
+
+    private static ListTag writeSequences(Map<UUID, Long> sequences) {
+        var records = new ListTag();
+        sequences.forEach((id, sequence) -> {
+            var entry = new CompoundTag();
+            entry.putUUID("player", id);
+            entry.putLong("sequence", sequence);
+            records.add(entry);
+        });
+        return records;
+    }
+
     private static Set<UUID> readIds(CompoundTag tag, String key) {
         var ids = new HashSet<UUID>();
         for (var id : tag.getList(key, Tag.TAG_INT_ARRAY)) ids.add(NbtUtils.loadUUID(id));
@@ -514,14 +530,8 @@ public final class SiegeData extends SavedData {
         }
         tag.put("returns", writeIds(siege.pendingReturns()));
         tag.put("siegeMembers", writeIds(siege.siegeMembers()));
-        var losses = new ListTag();
-        siege.inventoryLosses().forEach((id, sequence) -> {
-            var entry = new CompoundTag();
-            entry.putUUID("player", id);
-            entry.putLong("sequence", sequence);
-            losses.add(entry);
-        });
-        tag.put("inventoryLosses", losses);
+        tag.put("inventoryLosses", writeSequences(siege.inventoryLosses()));
+        tag.put("receiptsOnPause", writeSequences(siege.receiptsOnPause()));
         var outcomes = new ListTag();
         siege.observerOutcomes().forEach((id, outcome) -> {
             var entry = writeRevival(id, outcome.lastReturn());
