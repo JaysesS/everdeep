@@ -341,6 +341,13 @@ public final class Siege {
         return tool.use(pos, world);
     }
 
+    public Optional<Jetpack.Thrust> thrust(Participant player, Jetpack chest, boolean jumping, boolean airborne) {
+        if (paused || !canPrepare(player) || chest == null || !jumping || !airborne || chest.remaining() == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(chest.fire());
+    }
+
     public Expeditions expeditions() {
         return expeditions;
     }

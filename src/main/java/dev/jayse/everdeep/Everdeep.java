@@ -8,9 +8,11 @@ import dev.jayse.everdeep.gear.BagMenu;
 import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.gear.GearUpgrade;
 import dev.jayse.everdeep.gear.HandDrillItem;
+import dev.jayse.everdeep.gear.JetpackItem;
 import dev.jayse.everdeep.gear.LavaCoolerItem;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
+import dev.jayse.everdeep.network.JetpackPackets;
 import dev.jayse.everdeep.network.StoragePackets;
 import dev.jayse.everdeep.server.AutoDrillBlock;
 import dev.jayse.everdeep.server.BaseConstruction;
@@ -61,6 +63,8 @@ public final class Everdeep {
             COMPONENTS.registerComponentType("drill_fuel", builder -> builder.persistent(AutoDrillItem.FUEL));
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> COOLER_USES =
             COMPONENTS.registerComponentType("cooler_uses", builder -> builder.persistent(LavaCoolerItem.USES));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> JETPACK_SPENT =
+            COMPONENTS.registerComponentType("jetpack_spent", builder -> builder.persistent(JetpackItem.SPENT));
     public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> BAG_MENU =
             MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
     public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GearUpgrade>> BAG_UPGRADE =
@@ -89,6 +93,9 @@ public final class Everdeep {
 
     public Everdeep(IEventBus bus, Dist dist) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> CreativePickup.register(event));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> JetpackPackets.register(event, y -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.JetpackControls.height(y);
+        }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> GolemSignal.register(event, signal -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.GolemAlert.show(signal);
         }));
@@ -108,6 +115,7 @@ public final class Everdeep {
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
         ITEMS.registerItem("hand_drill", HandDrillItem::new);
         ITEMS.registerItem("lava_cooler", LavaCoolerItem::new);
+        ITEMS.registerItem("jetpack", JetpackItem::new);
         ITEMS.registerItem("auto_drill", properties -> new AutoDrillItem(AUTO_DRILL.get(), properties));
         for (var kind : Bag.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
