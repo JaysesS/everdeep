@@ -28,6 +28,10 @@ class RouteTest {
     private final Map<Cell, Breach.Block> terrain = new HashMap<>();
     private final List<Cell> damaged = new ArrayList<>();
     private final Breach.World world = new Breach.World() {
+        public boolean upperDoor(Cell part) {
+            return part.equals(new Cell(gate.x(), gate.y() + 1, gate.z())) && terrain.containsKey(part);
+        }
+
         public Breach.Block block(Cell part) {
             return terrain.get(part);
         }
@@ -81,6 +85,30 @@ class RouteTest {
         terrain.put(gap, new Breach.Block("test:wall", 80));
         assertEquals(gates, siege.routes(60, List.of(scout(16), blind()), world).get(walker.enemy()));
         assertEquals(List.of(gate), damaged);
+    }
+
+    @Test
+    void blowsToDifferentHalvesOfOneDoorCountTogetherWithoutMovingThePointOfContact() {
+        var upper = new Cell(gate.x(), gate.y() + 1, gate.z());
+        var door = new Breach.Block("minecraft:oak_door", 60);
+        terrain.put(gate, door);
+        terrain.put(upper, door);
+        var higher = new Assault(new UUID(2, 2), 0.5, 71, 10.5);
+        var low = new Route(List.of(), List.of(gate, upper), 9 / 4.6);
+        var high = new Route(List.of(), List.of(upper), Math.sqrt(101) / 4.6);
+        var detour = new Route(List.of(corner), List.of(), 9);
+        assertTrue(siege.breach(20, List.of(high.blow(higher.enemy()).orElseThrow(), low.blow(walker.enemy()).orElseThrow()), world));
+        assertEquals(50, siege.remaining(gate, door));
+        assertEquals(List.of(gate), damaged);
+        var below = new Route.Options(walker, List.of(low, detour), Map.of(), cell -> false);
+        var above = new Route.Options(higher, List.of(high, detour), Map.of(), cell -> false);
+        var routes = siege.routes(40, List.of(above, below), world);
+        assertEquals(low, routes.get(walker.enemy()));
+        assertEquals(high, routes.get(higher.enemy()));
+        assertEquals(upper, routes.get(higher.enemy()).blow(higher.enemy()).orElseThrow().part());
+        assertEquals(detour, siege.routes(40, List.of(above), world).get(higher.enemy()));
+        assertTrue(siege.breach(40, List.of(low.blow(walker.enemy()).orElseThrow(), high.blow(higher.enemy()).orElseThrow()), world));
+        assertEquals(40, siege.remaining(gate, door));
     }
 
     @Test

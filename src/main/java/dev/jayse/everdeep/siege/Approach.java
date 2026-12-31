@@ -43,7 +43,6 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         dx *= scale;
         dz *= scale;
         var parts = new ArrayList<Cell>();
-        parts.add(contact);
         var shapes = trace.collisions(dx, dz);
         double reachedCore = Double.POSITIVE_INFINITY;
         for (var shape : shapes) {
@@ -54,9 +53,11 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         for (var shape : shapes) {
             var part = shape.part();
             if ((alongX ? part.x() : part.z()) != row || parts.contains(part)) continue;
-            if (shape.contact(mob, width / 2, height, dx, dz) < reachedCore) parts.add(part);
+            if (!Breach.before(shape.contact(mob, width / 2, height, dx, dz), reachedCore)) continue;
+            if (part.equals(contact)) parts.addFirst(part);
+            else parts.add(part);
         }
-        return parts;
+        return !parts.isEmpty() && parts.getFirst().equals(contact) ? parts : List.of();
     }
 
     public Route.Options survey(Ground ground, Predicate<Cell> visible) {

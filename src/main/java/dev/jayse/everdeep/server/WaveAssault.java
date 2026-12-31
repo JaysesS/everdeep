@@ -53,6 +53,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         var siege = data.siege();
         var orders = new Orders();
         var walls = data.walls(level);
+        if (siege.restoreDoors(walls)) data.setDirty();
         for (var entity : data.battleEntities.loaded()) {
             if (!(entity instanceof Mob mob) || !mob.isAlive() || mob.level() != level
                     || WaveAttack.battleOf(mob) != siege.battleId() || level.getEntity(mob.getUUID()) != mob

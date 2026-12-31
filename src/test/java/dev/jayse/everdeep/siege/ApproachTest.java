@@ -248,6 +248,65 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void noObstacleIsHitWhenTheFirstContactAlsoReachesTheCore() {
+        var attacker = new Assault(walker.enemy(), 2.9, 70, 3.9);
+        var origin = new Cell(2, 70, 3);
+        var coreCorner = new Breach.Shape(new Cell(1, 70, 1), 1, 70, 1, 2, 71, 2);
+        var lower = new Breach.Shape(new Cell(2, 70, 1), 2, 70, 1, 3, 71, 2);
+        var upper = new Breach.Shape(new Cell(2, 71, 1), 2, 71, 1, 3, 72, 2);
+        terrain.put(lower.part(), new Breach.Block("minecraft:stone", 30));
+        terrain.put(upper.part(), new Breach.Block("minecraft:bedrock", 0));
+        var aim = siege.aim(20, attacker, List.of()).orElseThrow();
+        for (var shapes : List.of(List.of(coreCorner, lower, upper), List.of(coreCorner, upper, lower))) {
+            Breach.Trace trace = (dx, dz) -> shapes;
+            var first = aim.barrier(0.6F, 1.95F, trace).orElseThrow();
+            var approach = new Approach(attacker, core, origin, first, 1);
+            var options = approach.survey(new Approach.Ground() {
+                public List<Cell> steps(Cell from) { return List.of(); }
+                public List<Cell> barriers(Cell from, Cell ahead) {
+                    return approach.barriersFromStart(ahead, 0.6F, 1.95F, trace);
+                }
+            }, cell -> true);
+            assertTrue(siege.routes(20, List.of(options), this).isEmpty());
+        }
+    }
+
+    @Test
+    void aChestReachedTogetherWithTheCoreDoesNotLengthenTheBreach() {
+        double radius = 0.6F / 2;
+        double scale = 1633.0 / 1024;
+        var origin = new Cell(3, 70, 3);
+        var stone = new Cell(1, 70, 2);
+        var chest = new Cell(1, 71, 2);
+        var ore = new Cell(1, 70, 3);
+        var turn = new Cell(2, 70, 3);
+        terrain.put(stone, new Breach.Block("minecraft:stone", 30));
+        terrain.put(chest, new Breach.Block("minecraft:chest", 50));
+        terrain.put(ore, new Breach.Block("minecraft:iron_ore", 60));
+        var shapes = List.of(new Breach.Shape(stone, 1, 70, 2, 2, 71, 3),
+                new Breach.Shape(chest, 1.0625, 71, 2.0625, 1.9375, 71.875, 2.9375),
+                new Breach.Shape(new Cell(1, 70, 1), 1, 70, 1, 2, 71, 2));
+        Breach.Trace trace = (dx, dz) -> shapes;
+        for (double shift : List.of(0.0, 1e-12, -1e-12, -1e-5)) {
+            var attacker = new Assault(walker.enemy(), 0.5 + (1.4375 + radius) * scale + shift,
+                    70, 0.5 + (1.5 + radius) * scale);
+            var aim = siege.aim(20, attacker, List.of()).orElseThrow();
+            var first = aim.barrier(0.6F, 1.95F, trace).orElseThrow();
+            assertEquals(stone, first);
+            var approach = new Approach(attacker, core, origin, first, 4.6);
+            var options = approach.survey(new Approach.Ground() {
+                public List<Cell> steps(Cell from) { return from.equals(origin) ? List.of(turn) : List.of(); }
+                public List<Cell> barriers(Cell from, Cell ahead) {
+                    if (from.equals(turn)) return List.of(ore);
+                    return approach.barriersFromStart(ahead, 0.6F, 1.95F, trace);
+                }
+            }, cell -> true);
+            var choice = siege.routes(20, List.of(options), this).get(attacker.enemy());
+            assertEquals(List.of(shift == -1e-5 ? ore : stone), choice.obstacles());
+        }
+    }
+
+    @Test
     void grazingAnUnbreakableCornerDoesNotPreventTheBreachButEnteringItDoes() {
         var target = new Cell(2, 70, 2);
         var origin = new Cell(-2, 70, 0);

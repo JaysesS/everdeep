@@ -27,6 +27,7 @@ final class SiegeWalls implements Breach.World {
     private final WallBlocks blocks;
     private final Supplier<List<Viewer>> viewers;
     private final Map<Cell, Integer> cracks = new HashMap<>();
+    private final Map<Cell, Cell> doorBases = new HashMap<>();
     private int nextId = -1;
     private final ScaffoldSupports scaffolds;
     private final Set<BlockPos> connected = new HashSet<>();
@@ -46,7 +47,21 @@ final class SiegeWalls implements Breach.World {
     }
 
     @Override
+    public boolean upperDoor(Cell part) {
+        return blocks.upperDoor(SiegeData.pos(part));
+    }
+
+    @Override
     public void damaged(Cell part, Breach.Damage damage) {
+        show(part, damage);
+        var top = new Cell(part.x(), part.y() + 1, part.z());
+        if (upperDoor(top)) {
+            doorBases.put(top, part);
+            show(top, damage);
+        }
+    }
+
+    private void show(Cell part, Breach.Damage damage) {
         // Vanilla indexes crack animations by breaker, including a player's independent mining progress.
         int id = cracks.computeIfAbsent(part, ignored -> nextId--);
         int strength = damage.block().strength();
@@ -59,15 +74,22 @@ final class SiegeWalls implements Breach.World {
 
     @Override
     public void clearDamage(Cell part) {
+        removeCrack(part);
+        var top = new Cell(part.x(), part.y() + 1, part.z());
+        if (doorBases.remove(top, part)) removeCrack(top);
+    }
+
+    private void removeCrack(Cell part) {
         var id = cracks.remove(part);
         if (id != null) clear(part, id);
     }
 
     void changed(SiegeData data, Cell part) {
-        if (data.siege().replaced(part, this)) data.setDirty();
+        if (data.siege().replaced(doorBases.getOrDefault(part, part), this)) data.setDirty();
     }
 
     void refresh(SiegeData data) {
+        if (data.siege().restoreDoors(this)) data.setDirty();
         data.siege().breaches().forEach((part, damage) -> {
             if (!level.isLoaded(SiegeData.pos(part))) return;
             if (damage.block().equals(block(part))) damaged(part, damage);
@@ -78,6 +100,7 @@ final class SiegeWalls implements Breach.World {
     void clear() {
         cracks.forEach(this::clear);
         cracks.clear();
+        doorBases.clear();
     }
 
     private void clear(Cell part, int id) {

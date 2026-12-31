@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,6 +11,10 @@ import java.util.UUID;
 public final class Breach {
     static final int DAMAGE = 5;
     private static final double CONTACT_TOLERANCE = 1.0e-9;
+
+    static boolean before(double contact, double limit) {
+        return contact < limit - CONTACT_TOLERANCE;
+    }
 
     public record Blow(UUID enemy, Cell part) {}
 
@@ -36,7 +41,7 @@ public final class Breach {
                 start = Math.max(start, (dz > 0 ? z0 : z1) / dz);
                 end = Math.min(end, (dz > 0 ? z1 : z0) / dz);
             }
-            return end - start > CONTACT_TOLERANCE ? start : Double.POSITIVE_INFINITY;
+            return before(start, end) ? start : Double.POSITIVE_INFINITY;
         }
     }
 
@@ -58,7 +63,7 @@ public final class Breach {
             double contact = shape.contact(mob, width / 2, height, dx, dz);
             if (!Double.isFinite(contact)) continue;
             boolean tied = Math.abs(contact - first) <= CONTACT_TOLERANCE;
-            if (nearest == null || contact < first - CONTACT_TOLERANCE || tied && shape.distance(mob) < nearest.distance(mob)) {
+            if (nearest == null || before(contact, first) || tied && shape.distance(mob) < nearest.distance(mob)) {
                 first = contact;
                 nearest = shape;
             }
@@ -77,9 +82,14 @@ public final class Breach {
 
     public interface World {
         Block block(Cell part);
+        default boolean upperDoor(Cell part) { return false; }
         void damaged(Cell part, Damage damage);
         void clearDamage(Cell part);
         boolean removeWithoutDrops(Cell part);
+    }
+
+    static Cell base(Cell part, World world) {
+        return world.upperDoor(part) ? new Cell(part.x(), part.y() - 1, part.z()) : part;
     }
 
     public record Damage(Block block, int remaining, long tick, Set<UUID> attackers) {
@@ -89,6 +99,16 @@ public final class Breach {
 
         public Damage(Block block, int remaining) {
             this(block, remaining, CoreAttack.NEVER_HIT, Set.of());
+        }
+
+        private Damage combine(Damage other) {
+            long latest = Math.max(tick, other.tick);
+            var group = new HashSet<UUID>();
+            if (tick == latest) group.addAll(attackers);
+            if (other.tick == latest) group.addAll(other.attackers);
+            // Loading an older game must not destroy a door without a new hit.
+            int left = Math.max(1, remaining - (block.strength - other.remaining));
+            return new Damage(block, left, latest, group);
         }
     }
 
@@ -102,6 +122,21 @@ public final class Breach {
         if (damage.remaining > 0 && damage.remaining < damage.block.strength && !damage.block.id.isBlank()) {
             damaged.put(part, damage);
         }
+    }
+
+    // Older format 9 games could store one damage entry per half of the same door.
+    boolean restoreDoors(World world) {
+        boolean changed = false;
+        for (var upper : damaged.keySet().stream().filter(world::upperDoor).toList()) {
+            var top = damaged.get(upper);
+            if (!top.block.equals(world.block(upper))) continue;
+            var base = base(upper, world);
+            var bottom = damaged.get(base);
+            damaged.remove(upper);
+            damaged.put(base, bottom == null || !top.block.equals(bottom.block) ? top : top.combine(bottom));
+            changed = true;
+        }
+        return changed;
     }
 
     void clear() {

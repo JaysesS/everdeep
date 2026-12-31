@@ -1005,6 +1005,10 @@ public final class Siege {
         return breach.remaining(part, block);
     }
 
+    public boolean restoreDoors(Breach.World world) {
+        return breach.restoreDoors(world);
+    }
+
     public boolean replaced(Cell part, Breach.World world) {
         return breach.replaced(part, world);
     }
@@ -1017,11 +1021,12 @@ public final class Siege {
         for (var blow : blows) {
             var previous = last.get(blow.enemy());
             if (previous == null || previous != CoreAttack.NEVER_HIT && tick - previous < CoreAttack.INTERVAL) continue;
-            if (!canRemoveOrMove(blow.part())) continue;
-            var block = blocks.computeIfAbsent(blow.part(), world::block);
+            var part = Breach.base(blow.part(), world);
+            if (!canRemoveOrMove(part)) continue;
+            var block = blocks.computeIfAbsent(part, world::block);
             if (block == null || block.strength() <= 0) continue;
             last.put(blow.enemy(), tick);
-            attackers.computeIfAbsent(blow.part(), ignored -> new HashSet<>()).add(blow.enemy());
+            attackers.computeIfAbsent(part, ignored -> new HashSet<>()).add(blow.enemy());
         }
         if (attackers.isEmpty()) return false;
         current = current.combat(current.health, current.fallen, current.deployed, last);

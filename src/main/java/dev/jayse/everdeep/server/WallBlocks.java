@@ -6,12 +6,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 interface WallBlocks {
     record Support(Class<? extends Block> type, boolean survives, boolean freeBelow, Direction tip,
@@ -27,12 +30,24 @@ interface WallBlocks {
     }
 
     Breach.Block material(BlockPos pos);
+    boolean upperDoor(BlockPos pos);
     boolean isScaffold(BlockPos pos);
     Support support(BlockPos pos);
     void fall(BlockPos pos);
     void setDistance(BlockPos pos, int distance);
 
+    static boolean upperDoor(BlockGetter level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof DoorBlock) || state.getValue(DoorBlock.HALF) != DoubleBlockHalf.UPPER) return false;
+        var lower = level.getBlockState(pos.below());
+        return lower.is(state.getBlock()) && lower.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
+    }
+
     record Loaded(ServerLevel level) implements WallBlocks {
+        public boolean upperDoor(BlockPos pos) {
+            return level.isLoaded(pos) && WallBlocks.upperDoor(level, pos);
+        }
+
         public Breach.Block material(BlockPos pos) {
             var state = level.getBlockState(pos);
             if (state.isAir() || state.getBlock() instanceof CoreBlock) return null;

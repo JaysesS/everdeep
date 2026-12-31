@@ -39,26 +39,38 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
         }
     }
 
+    // Both halves of a door share one obstacle. Keep the actual impact point on the route.
+    private record Obstacle(Cell base, int remaining, Set<UUID> attackers) {
+        double seconds(UUID id) {
+            if (remaining <= 0) return Double.POSITIVE_INFINITY;
+            int count = attackers.size() + (attackers.contains(id) ? 0 : 1);
+            return (double) remaining / (count * Breach.DAMAGE);
+        }
+    }
+
     static Map<UUID, Route> choose(long tick, List<Options> scouts, Breach breach, Breach.World world) {
         var routes = new HashMap<UUID, List<Route>>();
-        var previous = new TreeMap<UUID, Cell>();
-        var continuing = new HashMap<Cell, Set<UUID>>();
-        var strength = new HashMap<Cell, Integer>();
+        var previous = new TreeMap<UUID, Obstacle>();
+        var obstacles = new HashMap<Cell, Obstacle>();
         for (var scout : scouts) {
             var id = scout.mob.enemy();
             var alternatives = scout.alternatives(scouts);
             routes.put(id, alternatives);
             for (var route : alternatives) {
                 for (var part : route.obstacles) {
-                    strength.computeIfAbsent(part, cell -> {
+                    if (obstacles.containsKey(part)) continue;
+                    var base = Breach.base(part, world);
+                    var obstacle = obstacles.computeIfAbsent(base, cell -> {
                         var block = world.block(cell);
-                        return block == null ? 0 : breach.remaining(cell, block);
+                        return new Obstacle(cell, block == null ? 0 : breach.remaining(cell, block), new HashSet<>());
                     });
+                    obstacles.put(part, obstacle);
                 }
-                route.blow(id).filter(hit -> breach.continuing(hit, tick, world)).ifPresent(hit -> {
-                    previous.put(id, hit.part());
-                    continuing.computeIfAbsent(hit.part(), ignored -> new HashSet<>()).add(id);
-                });
+                var target = obstacles.get(route.target());
+                if (target != null && breach.continuing(new Breach.Blow(id, target.base), tick, world)) {
+                    previous.put(id, target);
+                    target.attackers.add(id);
+                }
             }
         }
         var orders = new HashMap<UUID, Route>();
@@ -68,9 +80,9 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
             boolean changed = false;
             for (var entry : previous.entrySet()) {
                 var id = entry.getKey();
-                var choice = fastest(id, routes.get(id), continuing, strength);
-                var group = continuing.get(entry.getValue());
-                boolean stays = choice != null && entry.getValue().equals(choice.target());
+                var choice = fastest(id, routes.get(id), obstacles);
+                var group = entry.getValue().attackers;
+                boolean stays = choice != null && entry.getValue() == obstacles.get(choice.target());
                 changed |= stays ? group.add(id) : group.remove(id);
                 if (choice != null) orders.put(id, choice);
             }
@@ -78,20 +90,24 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
         }
         routes.forEach((id, alternatives) -> {
             if (previous.containsKey(id)) return;
-            var choice = fastest(id, alternatives, continuing, strength);
+            var choice = fastest(id, alternatives, obstacles);
             if (choice != null) orders.put(id, choice);
         });
         return Map.copyOf(orders);
     }
 
-    private static Route fastest(UUID id, List<Route> alternatives, Map<Cell, Set<UUID>> continuing,
-                                 Map<Cell, Integer> strength) {
+    private static Route fastest(UUID id, List<Route> alternatives, Map<Cell, Obstacle> obstacles) {
         Route detour = null;
         Route breach = null;
         double walking = Double.POSITIVE_INFINITY;
         double breaking = Double.POSITIVE_INFINITY;
         for (var route : alternatives) {
-            double seconds = route.duration(id, continuing, strength);
+            double seconds = route.walkingSeconds;
+            for (var part : route.obstacles) {
+                var obstacle = obstacles.get(part);
+                if (!part.equals(obstacle.base) && route.obstacles.contains(obstacle.base)) continue;
+                seconds += obstacle.seconds(id);
+            }
             if (route.obstacles.isEmpty()) {
                 if (seconds < walking) {
                     walking = seconds;
@@ -103,17 +119,5 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
             }
         }
         return walking <= breaking + TIME_TOLERANCE ? detour : breach;
-    }
-
-    private double duration(UUID id, Map<Cell, Set<UUID>> continuing, Map<Cell, Integer> strength) {
-        double seconds = walkingSeconds;
-        for (var part : obstacles) {
-            int remaining = strength.get(part);
-            if (remaining <= 0) return Double.POSITIVE_INFINITY;
-            var helpers = continuing.getOrDefault(part, Set.of());
-            int attackers = helpers.size() + (helpers.contains(id) ? 0 : 1);
-            seconds += (double) remaining / (attackers * Breach.DAMAGE);
-        }
-        return seconds;
     }
 }

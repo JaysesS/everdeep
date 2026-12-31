@@ -20,8 +20,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.PathNavigationRegion;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -76,11 +74,7 @@ final class AssaultPath {
                 }
 
                 public List<Cell> barriers(Cell from, Cell ahead) {
-                    Function<BlockPos, BlockPos> base = pos -> {
-                        var block = region.getBlockState(pos);
-                        return block.getBlock() instanceof DoorBlock && block.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER
-                                ? pos.below() : pos;
-                    };
+                    Function<BlockPos, BlockPos> base = pos -> WallBlocks.upperDoor(region, pos) ? pos.below() : pos;
                     if (from.equals(start)) {
                         return fromStart(approach, ahead, mob.getBbWidth(), mob.getBbHeight(), trace, base);
                     }

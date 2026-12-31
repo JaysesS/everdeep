@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
@@ -449,6 +450,67 @@ class SiegeWallsTest {
         local.clearDamage(left);
         assertEquals(List.of(5, -1), client);
         assertEquals(List.of(5, 6, -1), ally);
+    }
+
+    @Test
+    void aDoorSharesDamageOnBothHalvesThroughReloadAndClearsBothCracksWhenReplaced() {
+        var base = SiegeData.pos(left);
+        var top = base.above();
+        var upper = SiegeData.cell(top);
+        var door = new Breach.Block("minecraft:oak_door", 60);
+        when(blocks.upperDoor(top)).thenReturn(true);
+        when(blocks.material(top)).thenReturn(door);
+        when(blocks.material(base)).thenReturn(door);
+        when(level.isLoaded(any())).thenReturn(true);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        var first = new Breach.Blow(new UUID(2, 1), left);
+        var second = new Breach.Blow(new UUID(2, 2), upper);
+        assertTrue(siege.breach(20, List.of(first, second), walls));
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        var data = SiegeData.load(saved, ZOMBIES, 20);
+        assertEquals(Set.of(left), data.siege().breaches().keySet());
+        assertEquals(50, data.siege().remaining(left, door));
+        assertEquals(Set.of(first.enemy(), second.enemy()), data.siege().breaches().get(left).attackers());
+        var marks = new HashMap<BlockPos, Integer>();
+        var local = new SiegeWalls(level, blocks, () -> List.of(new SiegeWalls.Viewer(new Vec3(-4, 70, 0),
+                packet -> marks.put(packet.getPos(), packet.getProgress()))));
+        local.refresh(data);
+        assertEquals(Map.of(base, 1, top, 1), marks);
+        when(blocks.upperDoor(top)).thenReturn(false);
+        local.changed(data, upper);
+        assertEquals(Map.of(base, -1, top, -1), marks);
+        assertEquals(60, data.siege().remaining(left, door));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"20,50,15", "40,30,1"})
+    void loadingADoorWithSeparateOldHitsCombinesOnlyItsLatestAttackers(long lowTick, int topLeft, int expected) {
+        var top = SiegeData.pos(left).above();
+        var upper = SiegeData.cell(top);
+        var door = new Breach.Block("minecraft:oak_door", 60);
+        when(blocks.upperDoor(top)).thenReturn(true);
+        when(blocks.material(top)).thenReturn(door);
+        when(blocks.material(SiegeData.pos(left))).thenReturn(door);
+        when(level.isLoaded(any())).thenReturn(true);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        siege.restoreBreach(left, new Breach.Damage(door, 25, lowTick, Set.of(new UUID(2, 1))));
+        siege.restoreBreach(upper, new Breach.Damage(door, topLeft, 40, Set.of(new UUID(2, 2))));
+        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        var data = SiegeData.load(saved, ZOMBIES, 40);
+        walls.refresh(data);
+        walls.refresh(data);
+        var attackers = lowTick == 40 ? Set.of(new UUID(2, 1), new UUID(2, 2)) : Set.of(new UUID(2, 2));
+        assertEquals(Map.of(left, new Breach.Damage(door, expected, 40, attackers)), data.siege().breaches());
+        verify(level, never()).destroyBlock(any(), anyBoolean());
     }
 
     @Test
