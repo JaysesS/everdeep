@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
 public record Assault(UUID enemy, double x, double y, double z) {
-    private static final int DETECTION_RADIUS = 16;
+    public static final int DETECTION_RADIUS = 16;
     static final int BOW_RANGE = 15;
 
     public record Defender(UUID id, double x, double y, double z, boolean visible, boolean alive,
@@ -31,6 +31,10 @@ public record Assault(UUID enemy, double x, double y, double z) {
 
     public enum Action { ADVANCE, SEEK_SHOT, MELEE, SHOOT, HIT_CORE }
     public enum Movement { STOP, POSITIONED, TO_CORE, PURSUE }
+
+    boolean hears(Assault other) {
+        return squared(x - other.x, y - other.y, z - other.z) <= DETECTION_RADIUS * DETECTION_RADIUS;
+    }
 
     public record Order(Action action, CoreAttack attack) {
         public UUID defender() {
@@ -54,9 +58,16 @@ public record Assault(UUID enemy, double x, double y, double z) {
             return atCore() ? null : player.id();
         }
 
-        public Optional<Breach.Blow> obstacle(double width, double height, Breach.Trace trace, Breach.World world) {
+        public Optional<Cell> barrier(double width, double height, Breach.Trace trace) {
             if (!atCore()) return Optional.empty();
-            return Breach.obstacle(attacker, center, width, height, trace, world);
+            return Breach.barrier(attacker, center, width, height, trace);
+        }
+
+        public Optional<Breach.Blow> obstacle(double width, double height, Breach.Trace trace, Breach.World world) {
+            return barrier(width, height, trace).filter(part -> {
+                var block = world.block(part);
+                return block != null && block.strength() > 0;
+            }).map(part -> new Breach.Blow(attacker.enemy(), part));
         }
 
         public boolean canShootPlayer(double x, double y, double z) {

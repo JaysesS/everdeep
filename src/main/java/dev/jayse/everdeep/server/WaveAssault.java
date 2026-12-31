@@ -8,10 +8,14 @@ import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Route;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,10 +41,17 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         stop(mob.getNavigation());
     }
 
+    // Collect the wave's observations before anyone changes a wall.
+    private static final class Orders {
+        final List<CoreAttack> attacks = new ArrayList<>();
+        final List<Breach.Blow> blows = new ArrayList<>();
+        final List<Route.Options> choices = new ArrayList<>();
+        final Map<UUID, Consumer<Route>> walkers = new HashMap<>();
+    }
+
     static void approach(ServerLevel level, SiegeData data, List<Participant> online) {
         var siege = data.siege();
-        var attacks = new ArrayList<CoreAttack>();
-        var blows = new ArrayList<Breach.Blow>();
+        var orders = new Orders();
         var walls = data.walls(level);
         for (var entity : data.battleEntities.loaded()) {
             if (!(entity instanceof Mob mob) || !mob.isAlive() || mob.level() != level
@@ -50,19 +61,21 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
             var players = level.players().stream().map(p -> new Assault.Defender(p.getUUID(), p.getX(), p.getY(), p.getZ(),
                     !p.isInvisible() && mob.hasLineOfSight(p), p.isAlive(), p.isSpectator(), p.isCreative())).toList();
             siege.aim(level.getGameTime(), enemy, players).ifPresent(aim ->
-                    new WaveAssault(level, mob, aim).act(attacks, blows, walls));
+                    new WaveAssault(level, mob, aim).act(orders, walls));
         }
-        var hits = siege.strikeCore(level.getGameTime(), attacks, online);
+        var routes = siege.routes(level.getGameTime(), orders.choices, walls);
+        orders.walkers.forEach((id, follow) -> follow.accept(routes.get(id)));
+        var hits = siege.strikeCore(level.getGameTime(), orders.attacks, online);
         if (!hits.isEmpty()) {
             data.setDirty();
             hits.forEach((id, part) -> {
                 if (level.getEntity(id) instanceof Mob mob) hitCore(level, mob, part);
             });
         }
-        if (siege.breach(level.getGameTime(), blows, walls)) data.setDirty();
+        if (siege.breach(level.getGameTime(), orders.blows, walls)) data.setDirty();
     }
 
-    private void act(List<CoreAttack> attacks, List<Breach.Blow> blows, SiegeWalls walls) {
+    private void act(Orders orders, SiegeWalls walls) {
         var target = aim.atCore() ? null : level.getEntity(aim.defender());
         if (!aim.atCore() && !(target instanceof ServerPlayer)) return;
         var player = (ServerPlayer) target;
@@ -75,10 +88,13 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         if (player != null) mob.getLookControl().setLookAt(player, 30, 30);
         var destination = player == null ? Vec3.atBottomCenterOf(SiegeData.pos(aim.center()).above()) : player.position();
         navigate(mob.getNavigation(), order, switched, destination,
-                () -> new ArcherPath().follow(mob, aim, feet -> clearShot(feet, player)),
-                () -> attackObstacle(blows, walls));
+                () -> new AssaultPath().takePosition(mob, aim, feet -> clearShot(feet, player)),
+                () -> survey(orders, walls, destination));
+        if (!orders.walkers.containsKey(mob.getUUID())) {
+            orders.choices.add(new Route.Options(aim.attacker(), List.of(), Map.of(), this::seesPassage));
+        }
         switch (order.action()) {
-            case HIT_CORE -> attacks.add(order.attack());
+            case HIT_CORE -> orders.attacks.add(order.attack());
             case MELEE -> {
                 mob.swing(InteractionHand.MAIN_HAND);
                 mob.doHurtTarget(player);
@@ -87,15 +103,28 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         }
     }
 
-    private boolean attackObstacle(List<Breach.Blow> blows, SiegeWalls walls) {
-        var obstacle = aim.obstacle(mob.getBbWidth(), mob.getBbHeight(), this::collisions, walls);
-        if (obstacle.isEmpty()) return false;
-        var blow = obstacle.get();
+    private boolean survey(Orders orders, SiegeWalls walls, Vec3 destination) {
+        var obstacle = aim.barrier(mob.getBbWidth(), mob.getBbHeight(), this::collisions);
+        if (obstacle.isEmpty() || walls.block(obstacle.get()) == null) return false;
+        var path = new AssaultPath();
+        orders.choices.add(path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage));
+        orders.walkers.put(mob.getUUID(), route -> {
+            if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
+            if (route == null) mob.getNavigation().moveTo(destination.x, destination.y, destination.z, 1);
+            else path.follow(mob.getNavigation(), mob.getUUID(), route, blow -> attackObstacle(orders.blows, blow));
+        });
+        return true;
+    }
+
+    private boolean seesPassage(Cell feet) {
+        return ray(mob.getEyePosition(), Vec3.atCenterOf(SiegeData.pos(feet))).getType() == HitResult.Type.MISS;
+    }
+
+    private void attackObstacle(List<Breach.Blow> blows, Breach.Blow blow) {
         blows.add(blow);
         var target = Vec3.atCenterOf(SiegeData.pos(blow.part()));
         mob.getLookControl().setLookAt(target.x, target.y, target.z);
         mob.swing(InteractionHand.MAIN_HAND);
-        return true;
     }
 
     private List<Breach.Shape> collisions(double dx, double dz) {

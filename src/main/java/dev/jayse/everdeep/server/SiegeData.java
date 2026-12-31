@@ -161,8 +161,10 @@ public final class SiegeData extends SavedData {
             for (var item : tag.getList("breaches", Tag.TAG_COMPOUND)) {
                 var entry = (CompoundTag) item;
                 var block = new Breach.Block(entry.getString("block"), entry.getInt("strength"));
+                long tick = entry.contains("lastBlow") ? entry.getLong("lastBlow") : CoreAttack.NEVER_HIT;
                 data.siege.restoreBreach(cell(BlockPos.of(entry.getLong("pos"))),
-                        new Breach.Damage(block, entry.getInt("remaining")));
+                        new Breach.Damage(block, entry.getInt("remaining"), tick,
+                                tick <= worldTime ? readIds(entry, "attackers") : Set.of()));
             }
             if (tag.hasUUID("golem")) {
                 // A siege checkpoint can be newer than the overworld clock in level.dat.
@@ -674,6 +676,10 @@ public final class SiegeData extends SavedData {
                 entry.putString("block", damage.block().id());
                 entry.putInt("strength", damage.block().strength());
                 entry.putInt("remaining", damage.remaining());
+                if (!damage.attackers().isEmpty()) {
+                    entry.putLong("lastBlow", damage.tick());
+                    entry.put("attackers", writeIds(damage.attackers()));
+                }
                 breaches.add(entry);
             });
             tag.put("breaches", breaches);

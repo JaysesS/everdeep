@@ -1,0 +1,94 @@
+package dev.jayse.everdeep.siege;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.PriorityQueue;
+import java.util.function.Predicate;
+
+// Compare crossings of the nearest barrier, not every possible breach in the base.
+public record Approach(Assault mob, Cell core, Cell start, Cell first, double speed) {
+    public interface Ground {
+        List<Cell> steps(Cell from);
+        List<Cell> barriers(Cell from, Cell ahead);
+    }
+
+    public Optional<Cell> sideContact(Cell ahead, double width, double height, Breach.Trace trace) {
+        var beyond = new Cell(2 * ahead.x() - start.x(), ahead.y(), 2 * ahead.z() - start.z());
+        return Breach.barrier(mob, beyond, width, height, trace)
+                .filter(hit -> hit.x() == ahead.x() && hit.z() == ahead.z());
+    }
+
+    public Route.Options survey(Ground ground, Predicate<Cell> visible) {
+        var breaks = new ArrayList<Route>();
+        var passages = new LinkedHashMap<Cell, Route>();
+        var direct = ground.barriers(start, first);
+        if (!direct.isEmpty()) breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
+        var pending = new PriorityQueue<>(Comparator.comparingDouble(Step::walked)
+                .thenComparingInt(s -> s.cell.x()).thenComparingInt(s -> s.cell.z()).thenComparingInt(s -> s.cell.y()));
+        var shortest = new HashMap<Cell, Double>();
+        pending.add(new Step(start, 0, null));
+        shortest.put(start, 0.0);
+        while (!pending.isEmpty()) {
+            var step = pending.remove();
+            var here = step.cell;
+            if (step.walked > shortest.get(here)) continue;
+            if (toBarrier(here) <= 0 && step.previous != null) {
+                // A recess in the front face may end at a second wall.
+                for (var exit : ground.steps(here)) {
+                    if (toBarrier(exit) >= toBarrier(here)) continue;
+                    var through = new Step(exit, step.walked + distance(here, exit), step);
+                    double seconds = (through.walked + distance(exit, core)) / speed;
+                    var previous = passages.get(here);
+                    if (previous == null || seconds < previous.walkingSeconds()) {
+                        passages.put(here, new Route(through.path(), List.of(), seconds));
+                    }
+                }
+                continue;
+            }
+            if (toBarrier(here) == 1) {
+                var ahead = alongX() ? new Cell(first.x(), here.y(), here.z()) : new Cell(here.x(), here.y(), first.z());
+                if (ahead.x() != first.x() || ahead.z() != first.z()) {
+                    var blocks = ground.barriers(here, ahead);
+                    if (!blocks.isEmpty()) {
+                        double walking = step.walked + 1 + distance(ahead, core);
+                        breaks.add(new Route(step.path(), blocks, walking / speed));
+                    }
+                }
+            }
+            for (var next : ground.steps(here)) {
+                double walked = step.walked + distance(here, next);
+                if (walked > Assault.DETECTION_RADIUS || walked >= shortest.getOrDefault(next, Double.POSITIVE_INFINITY)) continue;
+                shortest.put(next, walked);
+                pending.add(new Step(next, walked, step));
+            }
+        }
+        return new Route.Options(mob, breaks, passages, visible);
+    }
+
+    public boolean alongX() {
+        return Math.abs(first.x() - start.x()) > Math.abs(first.z() - start.z())
+                || Math.abs(first.x() - start.x()) == Math.abs(first.z() - start.z())
+                    && Math.abs(core.x() - start.x()) > Math.abs(core.z() - start.z());
+    }
+
+    private int toBarrier(Cell from) {
+        if (alongX()) return (first.x() - from.x()) * Integer.signum(core.x() - start.x());
+        return (first.z() - from.z()) * Integer.signum(core.z() - start.z());
+    }
+
+    private static double distance(Cell from, Cell to) {
+        return Math.hypot(Math.hypot(from.x() - to.x(), from.z() - to.z()), from.y() - to.y());
+    }
+
+    private record Step(Cell cell, double walked, Step previous) {
+        List<Cell> path() {
+            var path = new ArrayList<Cell>();
+            for (var step = this; step.previous != null; step = step.previous) path.add(step.cell);
+            return path.reversed();
+        }
+    }
+}

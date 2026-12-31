@@ -1,0 +1,124 @@
+package dev.jayse.everdeep.siege;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ApproachTest implements Approach.Ground, Breach.World {
+    private final Cell core = new Cell(0, 70, 0);
+    private final Cell start = new Cell(0, 70, 9);
+    private final Cell stone = new Cell(0, 70, 8);
+    private final Cell gate = new Cell(1, 70, 8);
+    private final Cell opening = new Cell(-4, 70, 8);
+    private final Wave wave = Wave.announce(1, 1, core, ZOMBIES);
+    private final Siege siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+    private final Assault walker = new Assault(new UUID(2, 1), 0.5, 70, 9.5);
+    private final Map<Cell, Breach.Block> terrain = new HashMap<>();
+
+    @BeforeEach
+    void startWave() {
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        siege.advance(wave.preparationTicks(), List.of(player));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        for (int x = -4; x <= 1; x++) terrain.put(new Cell(x, 70, 8), new Breach.Block("test:stone", 80));
+        terrain.put(gate, new Breach.Block("test:gate", 30));
+    }
+
+    public List<Cell> steps(Cell from) {
+        var cells = new ArrayList<Cell>();
+        if (from.z() == 9) {
+            if (from.x() < 1) cells.add(new Cell(from.x() + 1, 70, 9));
+            if (from.x() > -4) cells.add(new Cell(from.x() - 1, 70, 9));
+        }
+        var ahead = new Cell(from.x(), 70, from.z() - 1);
+        if (!terrain.containsKey(ahead) && ahead.z() >= 0) cells.add(ahead);
+        return cells;
+    }
+
+    public List<Cell> barriers(Cell from, Cell ahead) {
+        return terrain.containsKey(ahead) ? List.of(ahead) : List.of();
+    }
+
+    public Breach.Block block(Cell part) { return terrain.get(part); }
+    public void damaged(Cell part, Breach.Damage damage) { fail(); }
+    public void clearDamage(Cell part) { fail(); }
+    public boolean removeWithoutDrops(Cell part) { return fail(); }
+
+    private Route choice(double speed, boolean scout) {
+        var routes = new ArrayList<Route.Options>();
+        routes.add(new Approach(walker, core, start, stone, speed).survey(this, cell -> false));
+        if (scout) {
+            var ally = new Assault(new UUID(2, 2), -3.5, 70, 8.5);
+            routes.add(new Route.Options(ally, List.of(), Map.of(), opening::equals));
+        }
+        return siege.routes(20, routes, this).get(walker.enemy());
+    }
+
+    @Test
+    void aWalkerMovesToTheWeakerGateButCanAlsoHearAScoutAlreadyInTheGap() {
+        var throughGate = choice(1, false);
+        assertEquals(List.of(gate), throughGate.obstacles());
+        assertEquals(new Cell(1, 70, 9), throughGate.steps().getLast());
+        assertTrue(throughGate.blow(walker.enemy()).isEmpty());
+        terrain.remove(opening);
+        assertEquals(throughGate, choice(1, false));
+        var throughGap = choice(1, true);
+        assertTrue(throughGap.steps().contains(opening));
+        assertTrue(throughGap.obstacles().isEmpty());
+        var slow = choice(0.25, true);
+        assertEquals(throughGate.obstacles(), slow.obstacles());
+        assertEquals(throughGate.walkingSeconds() * 4, slow.walkingSeconds(), 0.001);
+        terrain.put(opening, new Breach.Block("test:bedrock", 0));
+        assertEquals(throughGate, choice(1, true));
+    }
+
+    @Test
+    void aVisibleRecessWithNoExitIsNotAPassage() {
+        terrain.remove(opening);
+        terrain.put(new Cell(-4, 70, 7), new Breach.Block("test:bedrock", 0));
+        assertEquals(List.of(gate), choice(1, true).obstacles());
+    }
+
+    @Test
+    void aThinDoorInTheStartingCellDoesNotTurnEverySideStepIntoAPassage() {
+        terrain.put(start, new Breach.Block("test:door", 30));
+        var routes = new Approach(walker, core, start, start, 1).survey(this, cell -> true);
+        var result = siege.routes(20, List.of(routes), this).get(walker.enemy());
+        assertEquals(List.of(start), result.obstacles());
+    }
+
+    @Test
+    void aSideLaneCannotStartWithAnAttackThroughAnEarlierObstacle() {
+        var diagonal = new Approach(walker, core, start, gate, 1);
+        var panel = new Breach.Shape(stone, 0, 70, 8, 1, 72, 8.125);
+        var close = new Breach.Shape(new Cell(0, 71, 9), 0, 71, 9, 1, 72, 9.125);
+        assertTrue(diagonal.sideContact(stone, 0.6, 1.95, (dx, dz) -> List.of(panel, close)).isEmpty());
+        assertEquals(stone, diagonal.sideContact(stone, 0.6, 1.95, (dx, dz) -> List.of(panel)).orElseThrow());
+    }
+
+    @Test
+    void theFirstCollisionCanBeUnbreakableWhenTheNearbyGateIsNot() {
+        terrain.put(stone, new Breach.Block("test:bedrock", 0));
+        var aim = siege.aim(20, walker, List.of()).orElseThrow();
+        Breach.Trace trace = (dx, dz) -> List.of(new Breach.Shape(stone, 0, 70, 8, 1, 71, 9));
+        assertTrue(aim.obstacle(0.6, 1.95, trace, this).isEmpty());
+        var face = aim.barrier(0.6, 1.95, trace).orElseThrow();
+        var options = new Approach(walker, core, start, face, 1).survey(this, cell -> true);
+        assertEquals(List.of(gate), siege.routes(20, List.of(options), this).get(walker.enemy()).obstacles());
+    }
+
+    @Test
+    void anUnbreakableGateIsNotAnAlternativeToTheWall() {
+        terrain.put(gate, new Breach.Block("test:bedrock", 0));
+        var result = choice(1, false);
+        assertEquals(new Breach.Blow(walker.enemy(), stone), result.blow(walker.enemy()).orElseThrow());
+        assertEquals(9, result.walkingSeconds(), 0.001);
+    }
+}

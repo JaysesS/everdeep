@@ -989,6 +989,12 @@ public final class Siege {
         return current.livingDefender(id) && !offlineDefenders.contains(id) && !awaitingSafeReturn(id);
     }
 
+    public Map<UUID, Route> routes(long tick, List<Route.Options> options, Breach.World world) {
+        if (tick % CoreAttack.INTERVAL != 0 || !active(battleId, Stage.BATTLE) || current.defeatPending()) return Map.of();
+        var active = options.stream().filter(o -> current.enemies().contains(o.mob().enemy())).toList();
+        return Route.choose(tick, active, breach, world);
+    }
+
     public Map<Cell, Breach.Damage> breaches() {
         return breach.snapshot();
     }
@@ -1008,7 +1014,7 @@ public final class Siege {
     public boolean breach(long tick, List<Breach.Blow> blows, Breach.World world) {
         if (!active(battleId, Stage.BATTLE) || current.defeatPending() || blows.isEmpty()) return false;
         var last = new HashMap<>(current.lastCoreHits);
-        var counts = new HashMap<Cell, Integer>();
+        var attackers = new HashMap<Cell, Set<UUID>>();
         var blocks = new HashMap<Cell, Breach.Block>();
         for (var blow : blows) {
             var previous = last.get(blow.enemy());
@@ -1017,11 +1023,11 @@ public final class Siege {
             var block = blocks.computeIfAbsent(blow.part(), world::block);
             if (block == null || block.strength() <= 0) continue;
             last.put(blow.enemy(), tick);
-            counts.merge(blow.part(), 1, Integer::sum);
+            attackers.computeIfAbsent(blow.part(), ignored -> new HashSet<>()).add(blow.enemy());
         }
-        if (counts.isEmpty()) return false;
+        if (attackers.isEmpty()) return false;
         current = current.combat(current.health, current.fallen, current.deployed, last);
-        counts.forEach((part, count) -> breach.hit(part, blocks.get(part), count, world));
+        attackers.forEach((part, ids) -> breach.hit(part, blocks.get(part), tick, ids, world));
         return true;
     }
 

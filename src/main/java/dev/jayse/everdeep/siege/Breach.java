@@ -4,10 +4,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public final class Breach {
-    private static final int DAMAGE = 5;
+    static final int DAMAGE = 5;
     private static final double CONTACT_TOLERANCE = 1.0e-9;
 
     public record Blow(UUID enemy, Cell part) {}
@@ -43,7 +44,7 @@ public final class Breach {
         List<Shape> collisions(double dx, double dz);
     }
 
-    static Optional<Blow> obstacle(Assault mob, Cell goal, double width, double height, Trace trace, World world) {
+    static Optional<Cell> barrier(Assault mob, Cell goal, double width, double height, Trace trace) {
         double dx = goal.x() + 0.5 - mob.x();
         double dz = goal.z() + 0.5 - mob.z();
         double distance = Math.hypot(dx, dz);
@@ -63,9 +64,7 @@ public final class Breach {
             }
         }
         if (nearest == null || nearest.distance(mob) > CoreAttack.REACH) return Optional.empty();
-        var block = world.block(nearest.part);
-        if (block == null || block.strength == 0) return Optional.empty();
-        return Optional.of(new Blow(mob.enemy(), nearest.part));
+        return Optional.of(nearest.part);
     }
 
     public record Block(String id, int strength) {
@@ -83,7 +82,15 @@ public final class Breach {
         boolean removeWithoutDrops(Cell part);
     }
 
-    public record Damage(Block block, int remaining) {}
+    public record Damage(Block block, int remaining, long tick, Set<UUID> attackers) {
+        public Damage {
+            attackers = Set.copyOf(attackers);
+        }
+
+        public Damage(Block block, int remaining) {
+            this(block, remaining, CoreAttack.NEVER_HIT, Set.of());
+        }
+    }
 
     private final Map<Cell, Damage> damaged = new HashMap<>();
 
@@ -112,14 +119,20 @@ public final class Breach {
         return true;
     }
 
-    void hit(Cell part, Block block, int attackers, World world) {
+    boolean continuing(Blow blow, long tick, World world) {
+        var previous = damaged.get(blow.part);
+        return previous != null && previous.tick == tick - CoreAttack.INTERVAL
+                && previous.attackers.contains(blow.enemy) && previous.block.equals(world.block(blow.part));
+    }
+
+    void hit(Cell part, Block block, long tick, Set<UUID> attackers, World world) {
         if (!block.equals(world.block(part))) return;
-        int left = remaining(part, block) - attackers * DAMAGE;
+        int left = remaining(part, block) - attackers.size() * DAMAGE;
         if (left <= 0) {
             if (world.removeWithoutDrops(part)) replaced(part, world);
             return;
         }
-        var result = new Damage(block, left);
+        var result = new Damage(block, left, tick, attackers);
         damaged.put(part, result);
         world.damaged(part, result);
     }

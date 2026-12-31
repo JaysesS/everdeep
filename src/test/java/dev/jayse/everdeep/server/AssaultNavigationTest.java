@@ -5,6 +5,7 @@ import dev.jayse.everdeep.mixin.NavigationAccess;
 import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Route;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.ArrayList;
@@ -27,6 +28,59 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AssaultNavigationTest {
+    @Test
+    void planningCountsBothRowsOfStoneButOnlyOneHalfOfEachDoor() {
+        var lower = new BlockPos(-4, 70, 8);
+        var upper = lower.above();
+        var stone = lower.east();
+        var stacked = upper.above();
+        var hit = AssaultPath.parts(upper, List.of(lower, upper, stone, stone.above(), stacked, stacked.above()),
+                pos -> pos.getX() != -4 ? pos : pos.getY() < 72 ? lower : stacked);
+        assertEquals(List.of(SiegeData.cell(upper), SiegeData.cell(stone), SiegeData.cell(stone.above()),
+                SiegeData.cell(stacked)), hit);
+    }
+
+    @Test
+    void crossingCoversThinDoorEdgesAndTheWidthOfAWideMob() {
+        var cell = new Cell(-4, 70, 8);
+        var doorway = AssaultPath.crossing(cell, false, 69.5, 0.6, 1.95);
+        assertEquals(8, doorway.minZ);
+        assertEquals(9, doorway.maxZ);
+        assertEquals(69.5, doorway.minY);
+        assertEquals(71.45, doorway.maxY, 1e-6);
+        assertEquals(-3.8, doorway.minX);
+        assertEquals(-3.2, doorway.maxX);
+        var wide = AssaultPath.crossing(cell, true, 70, 1.4, 0.9);
+        assertEquals(-4, wide.minX);
+        assertEquals(-3, wide.maxX);
+        assertEquals(8.3, wide.minZ);
+        assertEquals(9.7, wide.maxZ);
+    }
+
+    @Test
+    void whenAGapOpensTheSameWalkerStopsHittingAndMovesThroughTheChosenCells() {
+        var navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
+        var enemy = new UUID(2, 1);
+        var gate = new Cell(0, 70, 8);
+        var gap = new Cell(-1, 70, 8);
+        var turn = new Cell(-1, 70, 9);
+        var blows = new ArrayList<Cell>();
+        var through = new Route(List.of(), List.of(gate), 5);
+        var around = new Route(List.of(turn, gap), List.of(), 8);
+        var path = new AssaultPath();
+        path.position(new Node(-1, 70, 9));
+        path.position(new Node(-1, 70, 8));
+        path.follow(navigation, enemy, through, blow -> blows.add(blow.part()));
+        assertEquals(List.of(gate), blows);
+        verify(navigation, never()).moveTo(any(Path.class), anyDouble());
+        path.follow(navigation, enemy, around, blow -> fail());
+        verify(navigation).moveTo(argThat((Path route) -> route.getNodeCount() == 2
+                && route.getNodePos(0).equals(SiegeData.pos(turn)) && route.getTarget().equals(SiegeData.pos(gap))), eq(1.0));
+        path.follow(navigation, enemy, through, blow -> blows.add(blow.part()));
+        verify(navigation, times(3)).stop();
+        assertEquals(List.of(gate, gate), blows);
+    }
+
     private void pursue(PathNavigation navigation, double targetX, boolean bow, boolean close, boolean switched) {
         var core = new Cell(-4, 70, 0);
         var wave = Wave.announce(1, 1, core, ZOMBIES);

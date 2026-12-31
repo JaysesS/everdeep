@@ -1,14 +1,18 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Route;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,6 +60,35 @@ class BreachSaveTest {
         assertTrue(loaded.strikeCore(time + 20, List.of(attack), team).isEmpty());
         assertEquals(core, loaded.strikeCore(time + 40, List.of(attack), team).get(enemy));
         assertFalse(loaded.breach(time + 40, hit, world));
+    }
+
+    @Test
+    void afterResumeTheNextChoiceStillCountsTheAllyAttackingThisWall() {
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        var loaded = SiegeData.load(saved, ZOMBIES, 1000).siege();
+        assertTrue(loaded.resume(player.id(), loaded.battleId(), team));
+        var attacking = new Assault(enemy, -3.5, 70, 7.5);
+        var newcomer = new Assault(new UUID(2, 2), -4.5, 70, 7.5);
+        var through = new Route(List.of(), List.of(wall), 5);
+        var around = new Route(List.of(core), List.of(), 11);
+        var options = List.of(new Route.Options(attacking, List.of(through), Map.of(), cell -> false),
+                new Route.Options(newcomer, List.of(through, around), Map.of(), cell -> false));
+        assertEquals(through, loaded.routes(1020, options, world).get(newcomer.enemy()));
+        assertEquals(around, loaded.routes(1040, options, world).get(newcomer.enemy()));
+    }
+
+    @Test
+    void olderWallsAndARewoundClockDoNotPromiseExtraAttackers() {
+        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        var rollback = SiegeData.load(saved, ZOMBIES, 900).siege();
+        assertTrue(rollback.breaches().get(wall).attackers().isEmpty());
+        var entry = saved.getList("breaches", Tag.TAG_COMPOUND).getCompound(0);
+        entry.remove("lastBlow");
+        entry.remove("attackers");
+        var loaded = SiegeData.load(saved, ZOMBIES, 1000).siege();
+        assertEquals(55, loaded.remaining(wall, ore));
+        assertTrue(loaded.breaches().get(wall).attackers().isEmpty());
     }
 
     @Test
