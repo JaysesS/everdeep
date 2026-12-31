@@ -237,8 +237,7 @@ class AssaultNavigationTest {
         WaveAssault.navigate(navigation, order, switched, new Vec3(targetX, 70, 0.5), () -> fail(), () -> fail());
     }
 
-    @Test
-    void aFreeApproachReplacesAnUnfinishedSidePathButKeepsAnActiveCorePath() {
+    private PathNavigation navigationWithPaths() {
         var navigation = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
                 .extraInterfaces(NavigationAccess.class));
         doAnswer(call -> {
@@ -249,6 +248,29 @@ class AssaultNavigationTest {
             path.setNextNodeIndex(0);
             return true;
         }).when(navigation).moveTo(any(Path.class), anyDouble());
+        return navigation;
+    }
+
+    @Test
+    void aLocalPathAboveTheCoreIsNotMistakenForAnActiveApproachInMidair() {
+        var navigation = navigationWithPaths();
+        var path = new AssaultPath();
+        var attacker = new Assault(new UUID(2, 1), 0.5, 71.5, 4.5);
+        var turn = path.position(new Node(1, 72, 3));
+        var gap = path.position(new Node(0, 72, 0));
+        path.follow(navigation, attacker.enemy(), new Route(List.of(turn, gap), List.of(), 2), hit -> fail());
+        assertEquals(SiegeData.pos(turn), navigation.getPath().getNextNodePos());
+        var aim = new Assault.Aim(attacker, new Cell(0, 70, 0), null);
+        var order = aim.order(0.5, 73.24, 4.5, part -> false, false, false);
+        var target = new BlockPos(0, 71, 0);
+        doReturn(null).when(navigation).createPath(eq(target), anyInt());
+        WaveAssault.navigate(navigation, order, false, Vec3.atBottomCenterOf(target), () -> fail(), () -> false);
+        assertTrue(navigation.isDone());
+    }
+
+    @Test
+    void aFreeApproachReplacesAnUnfinishedSidePathButKeepsAnActiveCorePath() {
+        var navigation = navigationWithPaths();
         var core = new Cell(0, 70, 0);
         var wave = Wave.announce(1, 1, core, ZOMBIES);
         var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
@@ -292,15 +314,15 @@ class AssaultNavigationTest {
         assertTrue(siege.routes(40, List.of(options), walls).isEmpty());
         var target = SiegeData.pos(core).above();
         var destination = Vec3.atBottomCenterOf(target);
-        var direct = new Path(List.of(new Node(1, 71, 2)), target, true);
+        var direct = new Path(List.of(new Node(1, 71, 2), new Node(1, 71, 1)), target, true);
         doReturn(direct).when(navigation).createPath(eq(target), anyInt());
         WaveAssault.navigate(navigation, order, false, destination, () -> fail(), () -> !options.isEmpty());
-        assertSame(direct, navigation.getPath());
         assertEquals(new BlockPos(1, 71, 2), navigation.getPath().getNextNodePos());
+        navigation.getPath().advance();
         doReturn(target).when(navigation).getTargetPos();
         doReturn(null).when(navigation).createPath(eq(target), anyInt());
         WaveAssault.navigate(navigation, order, false, destination, () -> fail(), () -> false);
-        assertSame(direct, navigation.getPath());
+        assertEquals(new BlockPos(1, 71, 1), navigation.getPath().getNextNodePos());
     }
 
     @Test
@@ -371,19 +393,22 @@ class AssaultNavigationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"false,false", "false,true", "true,false"})
-    void aJumpBetweenOrdersCannotEraseOrRestartAPursuit(boolean startedOnGround, boolean switched) {
+    @CsvSource({"false,false,false", "false,true,false", "true,false,false",
+            "false,false,true", "true,false,true"})
+    void aJumpBetweenOrdersCannotEraseOrRestartThePath(
+            boolean startedOnGround, boolean switched, boolean toCore) {
         var navigation = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
                 .extraInterfaces(NavigationAccess.class));
         var target = new BlockPos(4, 70, 0);
-        var path = new Path(List.of(new Node(4, 70, 0)), target, true);
+        var path = new Path(List.of(new Node(2, 70, 0), new Node(3, 70, 0), new Node(4, 70, 0)), target, true);
         // Seed the current path without asking the mock for block states.
-        path.advance();
+        path.setNextNodeIndex(path.getNodeCount());
         navigation.moveTo(path, 1);
-        path.setNextNodeIndex(0);
+        path.setNextNodeIndex(1);
         assertFalse(navigation.isDone());
         var delayed = new AtomicBoolean(!startedOnGround);
         var destination = new AtomicReference<>(target);
+        doAnswer(call -> destination.get()).when(navigation).getTargetPos();
         doAnswer(call -> {
             delayed.set(call.getArgument(0));
             return null;
@@ -402,15 +427,30 @@ class AssaultNavigationTest {
         }).when(navigation).tick();
         doReturn(startedOnGround ? path : null).when(navigation).createPath(eq(target), anyInt());
         doReturn(true).when(navigation).moveTo(same(path), anyDouble());
-        pursue(navigation, 4.5, false, false, switched);
-        var expected = switched ? null : path;
-        assertSame(expected, navigation.getPath());
+        if (toCore) {
+            var attacker = new Assault(new UUID(2, 1), 0.5, 70, 0.5);
+            var aim = new Assault.Aim(attacker, new Cell(4, 69, 0), null);
+            var order = aim.order(0.5, 71.5, 0.5, part -> false, false, false);
+            WaveAssault.navigate(navigation, order, false, Vec3.atBottomCenterOf(target), () -> fail(), () -> false);
+        } else {
+            pursue(navigation, 4.5, false, false, switched);
+        }
+        assertNextStep(navigation, switched);
         doReturn(null).when(navigation).createPath(eq(target), anyInt());
         navigation.tick();
-        assertSame(expected, navigation.getPath());
+        assertNextStep(navigation, switched);
         delayed.set(true);
         navigation.tick();
-        assertSame(expected, navigation.getPath());
+        assertNextStep(navigation, switched);
+    }
+
+    private void assertNextStep(PathNavigation navigation, boolean switched) {
+        if (switched) {
+            assertNull(navigation.getPath());
+        } else {
+            assertFalse(navigation.isDone());
+            assertEquals(new BlockPos(3, 70, 0), navigation.getPath().getNextNodePos());
+        }
     }
 
     @Test

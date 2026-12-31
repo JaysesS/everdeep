@@ -116,10 +116,17 @@ final class AssaultPath {
         else navigation.moveTo(path(route.steps()), 1);
     }
 
+    // A turn or firing position can share the core's X and Z without being a path to the core.
+    static final class LocalPath extends Path {
+        private LocalPath(List<Node> nodes, BlockPos end) {
+            super(nodes, end, true);
+        }
+    }
+
     private Path path(List<Cell> steps) {
         var nodes = new ArrayList<Node>(steps.size());
         for (var cell : steps) nodes.add(positions.get(cell));
-        return new Path(nodes, SiegeData.pos(steps.getLast()), true);
+        return new LocalPath(nodes, SiegeData.pos(steps.getLast()));
     }
 
     private List<Cell> steps(Cell from) {

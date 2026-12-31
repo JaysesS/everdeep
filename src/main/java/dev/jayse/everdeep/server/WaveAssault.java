@@ -114,7 +114,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         orders.choices.add(choices);
         orders.walkers.put(mob.getUUID(), route -> {
             if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
-            if (route == null) mob.getNavigation().moveTo(destination.x, destination.y, destination.z, 1);
+            if (route == null) approachCore(mob.getNavigation(), destination);
             else path.follow(mob.getNavigation(), mob.getUUID(), route, blow -> attackObstacle(orders.blows, blow));
         });
         return true;
@@ -151,25 +151,30 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         switch (order.move(takePosition, attackObstacle)) {
             case STOP -> stop(navigation);
             case POSITIONED -> {}
-            case TO_CORE -> {
-                // AssaultPath installs nodes directly, with no vanilla destination.
-                // Only an active path to the core can survive the end of a detour.
-                if (!navigation.isDone()) {
-                    var target = navigation.getTargetPos();
-                    var core = BlockPos.containing(destination);
-                    if (target != null && target.getX() == core.getX() && target.getZ() == core.getZ()) return;
-                    stop(navigation);
-                }
-                navigation.moveTo(destination.x, destination.y, destination.z, 1);
-            }
-            case PURSUE -> pursue(navigation, destination);
+            case TO_CORE -> approachCore(navigation, destination);
+            case PURSUE -> refreshPath(navigation, destination, 0);
         }
     }
 
-    private static void pursue(PathNavigation navigation, Vec3 destination) {
-        // The next siege order refreshes the chase. A block update between orders could
+    private static void approachCore(PathNavigation navigation, Vec3 destination) {
+        var path = navigation.getPath();
+        if (path != null && !path.isDone() && !(path instanceof AssaultPath.LocalPath)) {
+            var target = path.getTarget();
+            var core = BlockPos.containing(destination);
+            if (target.getX() == core.getX() && target.getZ() == core.getZ()) {
+                refreshPath(navigation, destination, 1);
+                return;
+            }
+        }
+        if (path != null) stop(navigation);
+        navigation.moveTo(destination.x, destination.y, destination.z, 1);
+        cancelRecalculation(navigation);
+    }
+
+    private static void refreshPath(PathNavigation navigation, Vec3 destination, int accuracy) {
+        // The next siege order refreshes the path. A block update between orders could
         // otherwise force a recalculation in midair, discarding a still usable path.
-        var path = navigation.createPath(destination.x, destination.y, destination.z, 0);
+        var path = navigation.createPath(destination.x, destination.y, destination.z, accuracy);
         if (path != null) navigation.moveTo(path, 1);
         cancelRecalculation(navigation);
     }
