@@ -64,7 +64,8 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         var breaks = new ArrayList<Route>();
         var passages = new LinkedHashMap<Cell, Route>();
         var direct = ground.barriers(start, first);
-        if (!direct.isEmpty()) breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
+        if (direct.isEmpty()) return new Route.Options(mob, List.of(), Map.of(), visible);
+        breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
         if (core.x() == start.x() && core.z() == start.z()) return new Route.Options(mob, breaks, Map.of(), visible);
         var pending = new PriorityQueue<>(Comparator.comparingDouble(Step::walked)
                 .thenComparingInt(s -> s.position.cell.x()).thenComparingInt(s -> s.position.cell.z())

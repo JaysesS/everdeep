@@ -453,6 +453,24 @@ class SiegeWallsTest {
     }
 
     @Test
+    void defendersExactlyInRangeOfEitherHalfReceiveBothDoorMarks() {
+        var base = SiegeData.pos(left);
+        var top = base.above();
+        when(blocks.upperDoor(top)).thenReturn(true);
+        var bottomEdge = new ArrayList<BlockPos>();
+        var topEdge = new ArrayList<BlockPos>();
+        var outside = new ArrayList<BlockPos>();
+        var local = new SiegeWalls(level, blocks, () -> List.of(
+                new SiegeWalls.Viewer(new Vec3(28, 70, -5), p -> bottomEdge.add(p.getPos())),
+                new SiegeWalls.Viewer(new Vec3(28, 71, -5), p -> topEdge.add(p.getPos())),
+                new SiegeWalls.Viewer(new Vec3(28.1, 70, -5), p -> outside.add(p.getPos()))));
+        local.damaged(left, new Breach.Damage(new Breach.Block("minecraft:oak_door", 60), 30));
+        assertEquals(List.of(base, top), bottomEdge);
+        assertEquals(bottomEdge, topEdge);
+        assertTrue(outside.isEmpty());
+    }
+
+    @Test
     void aDoorSharesDamageOnBothHalvesThroughReloadAndClearsBothCracksWhenReplaced() {
         var base = SiegeData.pos(left);
         var top = base.above();

@@ -108,7 +108,9 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         var obstacle = aim.barrier(mob.getBbWidth(), mob.getBbHeight(), this::collisions);
         if (obstacle.isEmpty() || walls.block(obstacle.get()) == null) return false;
         var path = new AssaultPath();
-        orders.choices.add(path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage));
+        var choices = path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage);
+        if (choices.paths().isEmpty() && choices.passages().isEmpty()) return false;
+        orders.choices.add(choices);
         orders.walkers.put(mob.getUUID(), route -> {
             if (!mob.isAlive() || level.getEntity(mob.getUUID()) != mob) return;
             if (route == null) mob.getNavigation().moveTo(destination.x, destination.y, destination.z, 1);

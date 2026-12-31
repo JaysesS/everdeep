@@ -21,7 +21,11 @@ final class SiegeWalls implements Breach.World {
     private static final int CRACK_STAGES = 10;
     private static final int DISPLAY_RADIUS = 32;
 
-    record Viewer(Vec3 position, Consumer<ClientboundBlockDestructionPacket> send) {}
+    record Viewer(Vec3 position, Consumer<ClientboundBlockDestructionPacket> send) {
+        boolean near(Cell part) {
+            return position.distanceToSqr(part.x(), part.y(), part.z()) <= DISPLAY_RADIUS * DISPLAY_RADIUS;
+        }
+    }
 
     private final Level level;
     private final WallBlocks blocks;
@@ -53,23 +57,23 @@ final class SiegeWalls implements Breach.World {
 
     @Override
     public void damaged(Cell part, Breach.Damage damage) {
-        show(part, damage);
+        int strength = damage.block().strength();
+        int stage = (int) ((long) CRACK_STAGES * (strength - damage.remaining()) / strength);
+        var mark = crack(part, stage);
         var top = new Cell(part.x(), part.y() + 1, part.z());
-        if (upperDoor(top)) {
-            doorBases.put(top, part);
-            show(top, damage);
+        var other = upperDoor(top) ? crack(top, stage) : null;
+        if (other != null) doorBases.put(top, part);
+        for (var viewer : viewers.get()) {
+            if (!viewer.near(part) && (other == null || !viewer.near(top))) continue;
+            viewer.send.accept(mark);
+            if (other != null) viewer.send.accept(other);
         }
     }
 
-    private void show(Cell part, Breach.Damage damage) {
+    private ClientboundBlockDestructionPacket crack(Cell part, int stage) {
         // Vanilla indexes crack animations by breaker, including a player's independent mining progress.
         int id = cracks.computeIfAbsent(part, ignored -> nextId--);
-        int strength = damage.block().strength();
-        int stage = (int) ((long) CRACK_STAGES * (strength - damage.remaining()) / strength);
-        var packet = new ClientboundBlockDestructionPacket(id, SiegeData.pos(part), stage);
-        for (var viewer : viewers.get()) {
-            if (viewer.position.distanceToSqr(part.x(), part.y(), part.z()) <= DISPLAY_RADIUS * DISPLAY_RADIUS) viewer.send.accept(packet);
-        }
+        return new ClientboundBlockDestructionPacket(id, SiegeData.pos(part), stage);
     }
 
     @Override

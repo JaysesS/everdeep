@@ -271,6 +271,40 @@ class ApproachTest implements Approach.Ground, Breach.World {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"2.55,70.99,2.99,71,71,70", "2.45,69.9375,2.60,70,69,69"})
+    void reachingTheCoreTogetherWithTheStoneAlsoRulesOutHittingTheDoorBesideIt(
+            double x, double y, double z, int floor, int stoneY, int doorY) {
+        var attacker = new Assault(walker.enemy(), x, y, z);
+        var origin = new Cell(2, floor, 2);
+        var corner = new Breach.Shape(new Cell(1, 70, 1), 1, 70, 1, 2, 71, 2);
+        var roof = new Breach.Shape(new Cell(1, 71, 1), 1, 71, 1, 2, 72, 2);
+        var stone = new Breach.Shape(new Cell(1, stoneY, 1), 1, stoneY, 1, 2, stoneY + 1, 2);
+        var door = new Breach.Shape(new Cell(2, doorY, 1), 2, doorY, 1, 3, doorY + 1, 1.1875);
+        var top = new Breach.Shape(new Cell(2, doorY + 1, 1), 2, doorY + 1, 1, 3, doorY + 2, 1.1875);
+        terrain.put(door.part(), new Breach.Block("minecraft:oak_door", 60));
+        terrain.put(top.part(), terrain.get(door.part()));
+        terrain.put(stone.part(), new Breach.Block("minecraft:stone", 30));
+        var aim = siege.aim(20, attacker, List.of()).orElseThrow();
+        assertEquals(Assault.Action.ADVANCE, aim.order(x, y + 1.74, z, part -> stoneY == 71, false, false).action());
+        for (var shapes : List.of(List.of(corner, stone, door, top), List.of(stone, corner, door, top))) {
+            var collisions = new ArrayList<>(shapes);
+            if (stoneY == 69) collisions.add(roof);
+            Breach.Trace trace = (dx, dz) -> collisions;
+            var first = aim.barrier(0.6F, 1.95F, trace).orElseThrow();
+            var approach = new Approach(attacker, core, origin, first, 4.6);
+            var options = approach.survey(new Approach.Ground() {
+                public List<Cell> steps(Cell from) { return fail("Already at the core"); }
+                public List<Cell> barriers(Cell from, Cell ahead) {
+                    return approach.barriersFromStart(ahead, 0.6F, 1.95F, trace);
+                }
+            }, cell -> true);
+            assertTrue(options.paths().isEmpty());
+            assertTrue(options.passages().isEmpty());
+            assertTrue(siege.routes(20, List.of(options), this).isEmpty());
+        }
+    }
+
     @Test
     void aChestReachedTogetherWithTheCoreDoesNotLengthenTheBreach() {
         double radius = 0.6F / 2;
