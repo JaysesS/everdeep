@@ -1171,7 +1171,6 @@ public final class Siege {
         if (paused || current == null || current.stage != Stage.REWARD || online.isEmpty()) return;
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
         if (current.awaitingPortal()) {
-            if (!InvasionPortal.approachesLoaded(current.center, planner)) return;
             prepareNextWave(online);
             if (!current.awaitingPortal()) online.forEach(member -> member.send(current, true));
             return;

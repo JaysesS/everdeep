@@ -99,13 +99,13 @@ record InvasionPortal(From side, Cell feet) {
     private Crossing crossing(Cell center, Cell point, Wave.Planner planner) {
         Integer height = null;
         int sources = 0;
-        boolean missing = false;
+        int unknown = 0;
         // Check the minimum width before looking farther out for connected sources.
         for (int offset : new int[]{0, -1, 1}) {
             var column = across(center, point, offset);
             if (column == null) return Crossing.GAP;
             if (!planner.loaded().test(column.x() >> 4, column.z() >> 4)) {
-                missing = true;
+                unknown++;
                 continue;
             }
             var lava = planner.lavaSurface().apply(column);
@@ -113,24 +113,30 @@ record InvasionPortal(From side, Cell feet) {
             height = lava.y();
             if (lava.source()) sources++;
         }
-        if (missing) return Crossing.UNKNOWN;
+        // Even if each unseen column is a source, the strip must still fit inside the radius.
+        int possible = sources + unknown;
+        if (unknown > 0 && possible >= 2) return Crossing.UNKNOWN;
         if (sources >= 2) return Crossing.MOAT;
 
         for (int sign : new int[]{-1, 1}) {
-            for (int offset = 2 * sign; ; offset += sign) {
+            boolean connected = unknown == 0;
+            for (int offset = 2 * sign; connected || possible < 2; offset += sign) {
                 var column = across(center, point, offset);
                 if (column == null) break;
                 if (!planner.loaded().test(column.x() >> 4, column.z() >> 4)) {
-                    missing = true;
-                    break;
+                    connected = false;
+                    possible++;
+                    continue;
                 }
                 var lava = planner.lavaSurface().apply(column);
                 if (lava == null || lava.y() != height) break;
-                if (lava.source()) sources++;
+                if (!lava.source()) continue;
+                possible++;
+                if (connected) sources++;
                 if (sources >= 2) return Crossing.MOAT;
             }
         }
-        return missing ? Crossing.UNKNOWN : Crossing.GAP;
+        return possible >= 2 ? Crossing.UNKNOWN : Crossing.GAP;
     }
 
     private Cell across(Cell center, Cell point, int offset) {
