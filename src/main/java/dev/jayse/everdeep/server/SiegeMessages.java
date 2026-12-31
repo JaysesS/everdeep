@@ -31,11 +31,15 @@ final class SiegeMessages {
 
     static Component phase(Siege siege, Siege.View view, Participant member) {
         if (view.stage() != Siege.Stage.DEFEAT && siege.awaitingSafeReturn(member.id())) return loading(view);
+        boolean returning = member.awaitingMineReturn() || siege.mustLeaveMine(member.dimension(), member.alive());
         if (view.admission(member.id()) == Siege.Admission.PREPARING) {
-            if (member.awaitingMineReturn() || siege.mustLeaveMine(member.dimension(), member.alive())) return loading(view);
+            if (returning) return loading(view);
             if (member.spectator()) return status(view, "everdeep.admission.spectator");
             if (!member.alive()) return status(view, "everdeep.admission.respawn");
             if (view.ticksLeft() == 0) return status(view, "everdeep.admission.closed");
+        }
+        if (returning && view.stage() != Siege.Stage.DEFEAT) {
+            return phase(view, member.id()).copy().append(" · ").append(Component.translatable("everdeep.gate.loading"));
         }
         return phase(view, member.id());
     }
@@ -48,16 +52,13 @@ final class SiegeMessages {
     }
 
     static Component banner(Siege.View view, UUID player) {
-        return banner(view, phase(view, player));
+        return banner(view, phase(view, player), false);
     }
 
-    static Component banner(Siege.View view, Component phase) {
+    static Component banner(Siege.View view, Component phase, boolean showResult) {
         if (view.stage() == Siege.Stage.DEFEAT) return phase;
         var message = Component.empty();
-        if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null
-                && view.ticksLeft() == view.wave().preparationTicks()) {
-            message.append(result(view)).append(" · ");
-        }
+        if (showResult) message.append(result(view)).append(" · ");
         message.append(phase).append(" · ♥ " + view.health());
         if (view.stage() != Siege.Stage.REWARD) {
             for (var group : view.wave().groups()) message.append(" · ").append(group(group));

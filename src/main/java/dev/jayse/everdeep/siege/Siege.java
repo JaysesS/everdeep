@@ -1121,6 +1121,6 @@ public final class Siege {
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
                 Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
         siegeMembers.addAll(admitted);
-        online.forEach(member -> member.send(current, true));
+        online.forEach(member -> member.rewardResult(current));
     }
 }

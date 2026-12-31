@@ -1,6 +1,8 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.ReturnPoint;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,11 +23,15 @@ final class DefeatReturn {
                 MiningWorlds.returned(player);
                 player.clearFire();
                 data.recordReturn(id, player.getPersistentData());
-                WaitingMode.apply(player, siege);
-                if (siege.view().isPresent()) data.onJoin(SiegePlayers.member(player));
+                arrived(data, () -> WaitingMode.apply(player, siege), () -> SiegePlayers.member(player));
                 ObserverItems.deliver(player, data);
             }
         }
+    }
+
+    static void arrived(SiegeData data, Runnable syncMode, Supplier<Participant> current) {
+        syncMode.run();
+        data.afterReturn(current.get());
     }
 
     private static ReturnPoint personal(ServerPlayer player) {

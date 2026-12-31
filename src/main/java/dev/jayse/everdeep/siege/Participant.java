@@ -21,10 +21,10 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
                 entityAlive ? returnIfNeeded : () -> {});
     }
 
-    public enum Event { UPDATE, ANNOUNCEMENT, PAUSE, ACCESS }
+    public enum Event { UPDATE, ANNOUNCEMENT, REWARD_RESULT, PAUSE, ACCESS }
 
     public record Notice(Siege.View view, Event event) {
-        public boolean announcement() { return event != Event.UPDATE; }
+        public boolean announcement() { return event == Event.ANNOUNCEMENT || event == Event.REWARD_RESULT; }
         public boolean paused() { return event == Event.PAUSE; }
     }
 
@@ -34,6 +34,10 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
 
     public void accessChanged(Siege.View view) {
         receive.accept(new Notice(view, Event.ACCESS));
+    }
+
+    void rewardResult(Siege.View view) {
+        receive.accept(new Notice(view, Event.REWARD_RESULT));
     }
 
     public void paused(Siege.View view) {

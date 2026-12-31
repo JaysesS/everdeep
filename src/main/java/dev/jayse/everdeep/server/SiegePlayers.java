@@ -69,7 +69,8 @@ public final class SiegePlayers {
     }
 
     public static void modeChanged(ServerPlayer player) {
-        SiegeData.get(player.server).preparationAccessChanged(member(player));
+        WaitingMode.changed(SiegeData.get(player.server), member(player),
+                player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -128,19 +129,11 @@ public final class SiegePlayers {
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
                 notice -> {
                     var data = SiegeData.get(player.server);
-                    if (notice.paused()) {
-                        if (notice.view().stage() != Siege.Stage.BATTLE) WaitingMode.apply(player, data.siege());
-                        SiegePause.show(player, notice.view());
-                        return;
-                    }
-                    if (SiegeDisplay.recount(data, notice, player.getUUID(), player::sendSystemMessage,
-                            message -> player.displayClientMessage(message, true))) return;
-                    if (notice.event() == Participant.Event.ANNOUNCEMENT) {
-                        beforeAnnouncement(notice.view(), player.getUUID(), () -> WaitingMode.apply(player, data.siege()),
-                                () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
-                    }
-                    display.send(data.siege(), member(player), notice);
-                    CoreRepairs.refresh(player, notice.view());
+                    display.deliver(data, notice, () -> member(player),
+                            () -> WaitingMode.apply(player, data.siege()),
+                            () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
+                    if (data.awaitingEnemies() && !notice.paused()) return;
+                    if (!notice.paused()) CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());
                 });
     }

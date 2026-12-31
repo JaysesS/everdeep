@@ -174,7 +174,7 @@ public final class SiegePause {
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(click));
     }
 
-    private static Component phase(SiegeData data, Siege.View view, Participant player) {
+    static Component phase(SiegeData data, Siege.View view, Participant player) {
         return data.awaitingEnemies() ? recovering(view, player.id()) : SiegeMessages.phase(data.siege(), view, player);
     }
 
@@ -182,13 +182,4 @@ public final class SiegePause {
         return SiegeMessages.personal(view, player, Component.translatable("everdeep.pause.recovering", view.wave().number()));
     }
 
-    static void show(ServerPlayer player, Siege.View view) {
-        var data = SiegeData.get(player.server);
-        var member = SiegePlayers.member(player);
-        var stage = phase(data, view, member);
-        player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
-        player.sendSystemMessage(control(data.siege(), member));
-        player.displayClientMessage(overlay(stage, data.siege(), member), true);
-        CoreStorage.refresh(player, view);
-    }
 }

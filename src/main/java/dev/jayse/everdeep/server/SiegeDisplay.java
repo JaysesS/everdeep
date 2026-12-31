@@ -5,6 +5,7 @@ import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Consumer<RewardPackets.Choice> reward) {
@@ -17,17 +18,38 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         return true;
     }
 
+    void deliver(SiegeData data, Participant.Notice notice, Supplier<Participant> current,
+                 Runnable syncMode, Runnable hearts, Runnable settleLoss) {
+        var view = notice.view();
+        if (notice.paused()) {
+            if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
+            var member = current.get();
+            var stage = SiegePause.phase(data, view, member);
+            chat.accept(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
+            chat.accept(SiegePause.control(data.siege(), member));
+            actionBar.accept(SiegePause.overlay(stage, data.siege(), member));
+            return;
+        }
+        if (data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
+        if (notice.announcement()) {
+            SiegePlayers.beforeAnnouncement(view, current.get().id(), syncMode, hearts, settleLoss);
+        }
+        send(data.siege(), current.get(), notice);
+    }
+
     void send(Siege siege, Participant member, Participant.Notice notice) {
         var view = notice.view();
         var phase = SiegeMessages.phase(siege, view, member);
-        if (notice.announcement()) {
-            if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
-            else announce(view, phase);
-            if (siege.canReady(member)) chat.accept(ReadyCommands.controls(siege.battleId()));
+        boolean result = notice.event() == Participant.Event.REWARD_RESULT;
+        if (result) chat.accept(SiegeMessages.result(view));
+        if (notice.announcement()) announce(view, phase);
+        if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
+        if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {
+            chat.accept(ReadyCommands.controls(siege.battleId()));
         }
-        actionBar.accept(SiegeMessages.banner(view, phase));
-        if (notice.event() != Participant.Event.ACCESS
-                && (view.stage() != Siege.Stage.REWARD || !siege.awaitingSafeReturn(member.id()))) {
+        actionBar.accept(SiegeMessages.banner(view, phase, result));
+        if (result || view.stage() == Siege.Stage.REWARD && notice.event() != Participant.Event.ACCESS
+                && !siege.awaitingSafeReturn(member.id())) {
             RewardPackets.update(member.id(), view, notice.announcement(), reward);
         }
     }
@@ -36,9 +58,6 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (view.stage() == Siege.Stage.DEFEAT) {
             chat.accept(phase);
             return;
-        }
-        if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
-            chat.accept(SiegeMessages.result(view));
         }
         var center = view.center();
         chat.accept(Component.translatable("everdeep.core.status",

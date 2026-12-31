@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
@@ -9,6 +10,12 @@ import net.minecraft.world.level.GameType;
 
 final class WaitingMode {
     private static final String ORIGINAL = "everdeep_before_waiting";
+
+    static void changed(SiegeData data, Participant member, CompoundTag persisted) {
+        // Entering and leaving enforced spectator mode already send the current status.
+        if (!data.readable() || data.siege().watchOnly(member.id()) || persisted.contains(ORIGINAL)) return;
+        data.preparationAccessChanged(member);
+    }
 
     static void login(ServerPlayer player, Siege siege) {
         if (player.server.getForcedGameType() == GameType.SPECTATOR) {

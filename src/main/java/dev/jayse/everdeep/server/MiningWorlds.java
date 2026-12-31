@@ -133,7 +133,11 @@ public final class MiningWorlds {
         if (!transfer.getAsBoolean()) return;
         saved.remove(RETURN);
         data.setDirty();
-        data.preparationAccessChanged(arrived.get());
+        data.siege().view().ifPresent(view -> {
+            var member = arrived.get();
+            if (view.stage() == Siege.Stage.PREPARATION) data.preparationAccessChanged(member);
+            else member.accessChanged(view);
+        });
     }
 
     static void pending(MinecraftServer server, SiegeData data) {

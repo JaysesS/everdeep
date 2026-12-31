@@ -29,7 +29,7 @@ final class ObserverReturn {
         for (var id : view.revivals().keySet()) {
             var player = server.getPlayerList().getPlayer(id);
             if (player != null && attempt(player, data) && view.stage() != Siege.Stage.RETURNING) {
-                data.onJoin(SiegePlayers.member(player));
+                data.afterReturn(SiegePlayers.member(player));
             }
         }
         if (view.stage() == Siege.Stage.RETURNING && siege.openVote(SiegePlayers.online(server))) data.setDirty();

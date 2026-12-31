@@ -374,10 +374,21 @@ public final class SiegeData extends SavedData {
     }
 
     void preparationAccessChanged(Participant member) {
-        if (!readable() || siege.paused()) return;
+        if (!readable()) return;
         siege.view().filter(view -> view.stage() == Siege.Stage.PREPARATION).ifPresent(view -> {
+            if (siege.paused()) {
+                member.paused(view);
+                return;
+            }
             if (siege.admit(member)) setDirty();
             member.accessChanged(view);
+        });
+    }
+
+    void afterReturn(Participant member) {
+        siege.view().ifPresent(view -> {
+            if (view.stage() == Siege.Stage.PREPARATION) preparationAccessChanged(member);
+            else onJoin(member);
         });
     }
 
