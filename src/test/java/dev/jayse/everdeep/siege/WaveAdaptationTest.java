@@ -57,6 +57,31 @@ class WaveAdaptationTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"14,1,-2,1", "1,-1,-2,1", "14,0,-1,1", "15,1,-2,0", "14,1,-2,2", "1,-1,-2,2"})
+    void unrelatedUnloadedChunksDoNotDelayAConclusiveChoice(int x, int missingX, int missingZ, int sourceDistance) {
+        var center = new Cell(x, 70, 0);
+        var preview = new Siege.Target(center, new Cell(x, 69, 0));
+        var north = new Cell(x, 70, -48);
+        surface.put(new Cell(x, 70, -18), new Wave.Lava(68, true));
+        if (sourceDistance > 0) {
+            int direction = x >= 14 ? -1 : 1;
+            surface.put(new Cell(x - direction, 70, -18), new Wave.Lava(68, false));
+            for (int step = 1; step <= sourceDistance; step++) {
+                surface.put(new Cell(x + step * direction, 70, -18), new Wave.Lava(68, step == sourceDistance));
+            }
+        }
+        int dry = dryWeight();
+        var planner = new Wave.Planner(n -> n > dry ? n - 1 : 0, p -> p.equals(north) ? p : null,
+                (cx, cz) -> cx != missingX || cz != missingZ, p -> {
+                    if ((p.x() >> 4) == missingX && (p.z() >> 4) == missingZ) fail("unloaded terrain");
+                    return surface.get(p);
+                });
+        var siege = new Siege(planner);
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(preview, Siege.Dimension.OVERWORLD, true, preview, site, team));
+        assertEquals(sourceDistance > 0 ? FIRE_ZOMBIE : ZOMBIE, announced.getFirst().groups().getFirst().enemy());
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {-16, -17})
     void anUnloadedMiddleOrEdgeDelaysInspectionAndPlacementUntilRetry(int missingX) {
         var north = new Cell(core.x(), core.y(), -48);

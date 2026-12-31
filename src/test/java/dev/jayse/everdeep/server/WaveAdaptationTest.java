@@ -202,24 +202,30 @@ class WaveAdaptationTest {
         }
     }
 
-    @Test
-    void refusalOfTheEffectLeavesTheEnemyInReserveForTheNextAttempt() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 5})
+    void refusalOfTheEffectLeavesTheEnemyInReserveForTheNextAttempt(int number) {
         moat();
-        var data = place(n -> n - 1);
+        var wave = Wave.announce(number, 2, core, planner(n -> n - 1));
+        var data = new SiegeData(new Siege(planner(n -> fail()), Siege.View.preparation(core, 1000, wave)));
         var siege = data.siege();
-        var wave = home.getFirst();
         assertTrue(siege.advance(wave.preparationTicks(), team));
         var id = new UUID(6, 1);
-        assertFalse(siege.deploy(group -> WaveAttack.prepare(group, mock(AttributeInstance.class),
+        var maximum = mock(AttributeInstance.class);
+        assertFalse(siege.deploy(group -> WaveAttack.prepare(group, maximum,
                 health -> fail(), (key, duration) -> false) ? id : null));
         assertEquals(0, siege.view().orElseThrow().deployed());
         assertEquals(wave.count(), siege.view().orElseThrow().remaining());
         var retry = SiegeData.load(data.save(new CompoundTag(), null), planner(n -> fail())).siege();
+        var spawned = new ArrayList<Wave.Group>();
         assertTrue(retry.deploy(group -> {
+            if (!spawned.isEmpty()) return null;
             assertEquals(FIRE_ZOMBIE, group.enemy());
-            return WaveAttack.prepare(group, mock(AttributeInstance.class),
-                    health -> fail(), (key, duration) -> true) ? id : null;
+            if (!WaveAttack.prepare(group, maximum, value -> {}, (key, duration) -> true)) return null;
+            spawned.add(group);
+            return id;
         }));
+        assertEquals(List.of(wave.groups().getFirst()), spawned);
         assertEquals(1, retry.view().orElseThrow().deployed());
     }
 

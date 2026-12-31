@@ -82,36 +82,62 @@ record InvasionPortal(From side, Cell feet) {
         int dx = end.x() - center.x();
         int dz = end.z() - center.z();
         int length = Math.max(Math.abs(dx), Math.abs(dz));
-        // Follow the line to the actual portal, starting just outside the three core blocks.
-        path: for (int step = 2; step < length; step++) {
+        boolean missing = false;
+        // A confirmed crossing decides the whole approach, even if another section is unloaded.
+        for (int step = 2; step < length; step++) {
             int x = center.x() + Math.round((float) dx * step / length);
             int z = center.z() + Math.round((float) dz * step / length);
-            if (!planner.loaded().test(x >> 4, z >> 4)) return null;
-            var middle = planner.lavaSurface().apply(new Cell(x, center.y(), z));
-            if (middle == null) continue;
-            // Require lava on both sides and two sources on the same uninterrupted strip.
-            int sources = middle.source() ? 1 : 0;
-            for (int sign : new int[]{-1, 1}) {
-                for (int offset = sign; ; offset += sign) {
-                    int acrossX = x + offset * side.z;
-                    int acrossZ = z - offset * side.x;
-                    if (Math.hypot(acrossX - center.x(), acrossZ - center.z()) > Siege.DEFENCE_RADIUS) {
-                        if (offset == sign) continue path;
-                        break;
-                    }
-                    if (!planner.loaded().test(acrossX >> 4, acrossZ >> 4)) return null;
-                    var lava = planner.lavaSurface().apply(new Cell(acrossX, center.y(), acrossZ));
-                    if (lava == null || lava.y() != middle.y()) {
-                        if (offset == sign) continue path;
-                        break;
-                    }
-                    if (lava.source()) sources++;
-                    if (sources >= 2) break;
-                }
-            }
-            if (sources >= 2) return new Plan(side, feet, true);
+            var crossing = crossing(center, new Cell(x, center.y(), z), planner);
+            if (crossing == Crossing.MOAT) return new Plan(side, feet, true);
+            if (crossing == Crossing.UNKNOWN) missing = true;
         }
-        return new Plan(side, feet, false);
+        return missing ? null : new Plan(side, feet, false);
+    }
+
+    private enum Crossing { GAP, MOAT, UNKNOWN }
+
+    private Crossing crossing(Cell center, Cell point, Wave.Planner planner) {
+        Integer height = null;
+        int sources = 0;
+        boolean missing = false;
+        // Check the minimum width before looking farther out for connected sources.
+        for (int offset : new int[]{0, -1, 1}) {
+            var column = across(center, point, offset);
+            if (column == null) return Crossing.GAP;
+            if (!planner.loaded().test(column.x() >> 4, column.z() >> 4)) {
+                missing = true;
+                continue;
+            }
+            var lava = planner.lavaSurface().apply(column);
+            if (lava == null || height != null && lava.y() != height) return Crossing.GAP;
+            height = lava.y();
+            if (lava.source()) sources++;
+        }
+        if (missing) return Crossing.UNKNOWN;
+        if (sources >= 2) return Crossing.MOAT;
+
+        for (int sign : new int[]{-1, 1}) {
+            for (int offset = 2 * sign; ; offset += sign) {
+                var column = across(center, point, offset);
+                if (column == null) break;
+                if (!planner.loaded().test(column.x() >> 4, column.z() >> 4)) {
+                    missing = true;
+                    break;
+                }
+                var lava = planner.lavaSurface().apply(column);
+                if (lava == null || lava.y() != height) break;
+                if (lava.source()) sources++;
+                if (sources >= 2) return Crossing.MOAT;
+            }
+        }
+        return missing ? Crossing.UNKNOWN : Crossing.GAP;
+    }
+
+    private Cell across(Cell center, Cell point, int offset) {
+        int x = point.x() + offset * side.z;
+        int z = point.z() - offset * side.x;
+        if (Math.hypot(x - center.x(), z - center.z()) > Siege.DEFENCE_RADIUS) return null;
+        return new Cell(x, center.y(), z);
     }
 
     Iterator<Cell> exits(Cell center, Function<Cell, Cell> surface) {
