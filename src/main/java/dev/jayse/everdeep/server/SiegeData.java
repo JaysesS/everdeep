@@ -36,7 +36,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final int FORMAT = 7;
+    private static final int FORMAT = 8;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -53,6 +53,7 @@ public final class SiegeData extends SavedData {
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
     private CompoundTag unsupported;
+    final MissingEnemies missing = new MissingEnemies();
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
     });
@@ -140,6 +141,7 @@ public final class SiegeData extends SavedData {
                     lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals"));
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
+            data.missing.load(data.siege, tag);
             if (tag.hasUUID("golem")) {
                 // A siege checkpoint can be newer than the overworld clock in level.dat.
                 data.siege.restoreGolem(new GolemCombat(tag.getUUID("golem"),
@@ -639,6 +641,7 @@ public final class SiegeData extends SavedData {
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("enemies", writeIds(view.enemies()));
+            missing.save(siege, tag);
             var hits = new CompoundTag();
             view.lastCoreHits().forEach((id, tick) -> {
                 if (tick != CoreAttack.NEVER_HIT) hits.putLong(id.toString(), tick);

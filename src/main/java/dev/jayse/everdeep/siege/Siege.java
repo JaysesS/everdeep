@@ -557,6 +557,14 @@ public final class Siege {
         return attackId != NO_BATTLE && (attackId != battleId || current == null || current.stage != Stage.BATTLE);
     }
 
+    public boolean tracksEnemy(long battle, UUID id) {
+        return battle == battleId && current != null && current.stage == Stage.BATTLE && current.enemies().contains(id);
+    }
+
+    public boolean canRecoverEnemy(long battle, UUID id) {
+        return canDeploy(battle) && current.enemies().contains(id);
+    }
+
     private static List<Cell> coreParts(Cell center) {
         var parts = new ArrayList<Cell>(9);
         for (int x = -1; x <= 1; x++) {

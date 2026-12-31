@@ -157,7 +157,7 @@ final class WaveAttack {
         mob.addTag(WAVE);
         mob.getPersistentData().putLong(BATTLE, battleId);
         mob.getPersistentData().putInt(WAVE, battle.wave().number());
-        if (!level.addFreshEntity(mob)) return null;
+        if (!level.addFreshEntity(mob) || !mob.isAlive()) return null;
         if (mob instanceof BreachGolem golem) GolemPulse.arrive(level, golem);
         return mob.getUUID();
     }
@@ -175,7 +175,7 @@ final class WaveAttack {
         data.restoreEnemies(loaded, SiegePlayers.online(level.getServer()));
     }
 
-    private static long battleOf(Entity entity) {
+    static long battleOf(Entity entity) {
         if (entity instanceof Projectile) return entity.getPersistentData().getLong(BATTLE);
         if (!(entity instanceof Mob) || !entity.getTags().contains(WAVE)) return Siege.NO_BATTLE;
         // Mobs saved before format 4 belong to the battle active during migration.
@@ -193,7 +193,10 @@ final class WaveAttack {
         if (id == Siege.NO_BATTLE) return;
         var data = SiegeData.get(level.getServer());
         if (!data.readable()) return;
-        if (!data.battleEntities.join(entity, id, data.siege())) event.setCanceled(true);
+        boolean accepted = event.loadedFromDisk() && entity instanceof Mob
+                ? data.battleEntities.joinSavedEnemy(entity, id, entity.getUUID(), data)
+                : data.battleEntities.join(entity, id, data.siege());
+        if (!accepted) event.setCanceled(true);
         else if (entity instanceof BreachGolem && id == data.siege().battleId() && data.siege().golem().isEmpty()) {
             // In format 5 the boss is identifiable only by the saved entity.
             data.siege().restoreGolem(new GolemCombat(entity.getUUID()));

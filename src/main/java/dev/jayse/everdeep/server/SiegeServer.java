@@ -106,6 +106,7 @@ public final class SiegeServer {
             long battle = siege.battleId();
             if (!view.defeatPending()) {
                 var activeGolem = siege.golem();
+                data.missing.recover(server, data);
                 deploy(level, data, view);
                 attacks.run();
                 activeGolem.ifPresent(golem -> GolemPulse.tick(level, data, golem));
