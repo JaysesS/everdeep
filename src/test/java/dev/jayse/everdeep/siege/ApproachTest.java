@@ -209,6 +209,45 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void whenDirectlyAboveTheCoreThereIsNoHorizontalRowToSearch() {
+        var above = new Cell(0, 76, 0);
+        terrain.put(above, new Breach.Block("test:door", 60));
+        var attacker = new Assault(walker.enemy(), 0.85, 76, 0.65);
+        var options = new Approach(attacker, core, above, above, 1).survey(new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return fail("No horizontal direction"); }
+            public List<Cell> barriers(Cell from, Cell ahead) { return List.of(above); }
+        }, cell -> true);
+        assertEquals(List.of(above), siege.routes(20, List.of(options), this).get(attacker.enemy()).obstacles());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,1,0", "true,1,0", "false,-1,0", "true,-1,0",
+            "false,1,1", "true,1,1", "false,-1,1", "true,-1,1",
+            "false,1,-1", "true,1,-1", "false,-1,-1", "true,-1,-1"})
+    void grazingTheEdgeOfADoorKeepsTheSearchAcrossTheDirectionOfTravel(boolean alongX, int sign, int offset) {
+        int depth = 9 * sign;
+        var origin = alongX ? new Cell(depth, 70, offset) : new Cell(offset, 70, depth);
+        var door = alongX ? new Cell(depth, 70, offset + 1) : new Cell(offset + 1, 70, depth);
+        var entrance = alongX ? new Cell(depth, 70, offset - 1) : new Cell(offset - 1, 70, depth);
+        var exit = alongX ? new Cell(8 * sign, 70, offset - 1) : new Cell(offset - 1, 70, 8 * sign);
+        var feet = depth + 0.5 + 0.15 * sign;
+        var mob = new Assault(walker.enemy(), alongX ? feet : offset + 0.85, 70, alongX ? offset + 0.85 : feet);
+        var edge = depth + (sign > 0 ? 0 : 13.0 / 16);
+        var shape = alongX ? new Breach.Shape(door, edge, 70, offset + 1, edge + 3.0 / 16, 71, offset + 2)
+                : new Breach.Shape(door, offset + 1, 70, edge, offset + 2, 71, edge + 3.0 / 16);
+        var aim = siege.aim(20, mob, List.of()).orElseThrow();
+        var first = aim.barrier(0.6, 1.95, (dx, dz) -> List.of(shape)).orElseThrow();
+        assertEquals(door, first);
+        terrain.remove(exit);
+        terrain.put(door, new Breach.Block("test:door", 60));
+        var path = Map.of(origin, List.of(entrance), entrance, List.of(exit));
+        var options = new Approach(mob, core, origin, first, 1).survey(ground(path), entrance::equals);
+        var result = siege.routes(20, List.of(options), this).get(mob.enemy());
+        assertEquals(List.of(entrance, exit), result.steps());
+        assertEquals(2 + Math.hypot(8, offset - 1), result.walkingSeconds(), 0.000001);
+    }
+
+    @Test
     void aSideLaneCannotStartWithAnAttackThroughAnEarlierObstacle() {
         var diagonal = new Approach(walker, core, start, gate, 1);
         var panel = new Breach.Shape(stone, 0, 70, 8, 1, 72, 8.125);

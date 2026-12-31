@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.function.Predicate;
@@ -27,6 +28,7 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         var passages = new LinkedHashMap<Cell, Route>();
         var direct = ground.barriers(start, first);
         if (!direct.isEmpty()) breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
+        if (core.x() == start.x() && core.z() == start.z()) return new Route.Options(mob, breaks, Map.of(), visible);
         var pending = new PriorityQueue<>(Comparator.comparingDouble(Step::walked)
                 .thenComparingInt(s -> s.position.cell.x()).thenComparingInt(s -> s.position.cell.z())
                 .thenComparingInt(s -> s.position.cell.y()));
@@ -73,9 +75,11 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
     }
 
     public boolean alongX() {
-        return Math.abs(first.x() - start.x()) > Math.abs(first.z() - start.z())
-                || Math.abs(first.x() - start.x()) == Math.abs(first.z() - start.z())
-                    && Math.abs(core.x() - start.x()) > Math.abs(core.z() - start.z());
+        // A wide body can touch an obstacle off to one side while advancing toward the core.
+        int dx = core.x() - start.x();
+        int dz = core.z() - start.z();
+        if (Math.abs(dx) != Math.abs(dz)) return Math.abs(dx) > Math.abs(dz);
+        return (first.x() - start.x()) * Integer.signum(dx) > (first.z() - start.z()) * Integer.signum(dz);
     }
 
     private int toBarrier(Cell from) {
