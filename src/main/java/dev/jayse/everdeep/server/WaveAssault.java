@@ -9,6 +9,7 @@ import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,31 +62,38 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         var eye = mob.getEyePosition();
         var order = aim.order(eye.x, eye.y, eye.z, part -> visible(eye, part), bow(mob),
                 player != null && mob.isWithinMeleeAttackRange(player));
-        if (mob.getTarget() != player) {
-            mob.setTarget(player);
-            stop(mob.getNavigation());
-        }
-        mob.setCustomName(SiegeMessages.target(mob.getName(), order, id -> level.getEntity(id).getName()));
+        boolean switched = mob.getTarget() != player;
+        if (switched) mob.setTarget(player);
+        mob.setCustomName(SiegeMessages.target(mob.getName(), order, id -> player.getName()));
         if (player != null) mob.getLookControl().setLookAt(player, 30, 30);
+        var destination = player == null ? Vec3.atBottomCenterOf(SiegeData.pos(aim.center()).above()) : player.position();
+        navigate(mob.getNavigation(), order, switched, destination,
+                () -> new ArcherPath().follow(mob, aim, feet -> clearShot(feet, player)));
         switch (order.action()) {
-            case HIT_CORE -> {
-                stop(mob.getNavigation());
-                attacks.add(order.attack());
-            }
+            case HIT_CORE -> attacks.add(order.attack());
             case MELEE -> {
-                stop(mob.getNavigation());
                 mob.swing(InteractionHand.MAIN_HAND);
                 mob.doHurtTarget(player);
             }
-            case SHOOT -> {
-                stop(mob.getNavigation());
-                ((AbstractSkeleton) mob).performRangedAttack(player, 1.0F);
-            }
-            case SEEK_SHOT -> {
-                if (!new ArcherPath().follow(mob, aim, feet -> clearShot(feet, player))) advance(player);
-            }
-            case ADVANCE -> advance(player);
+            case SHOOT -> ((AbstractSkeleton) mob).performRangedAttack(player, 1.0F);
         }
+    }
+
+    static void navigate(PathNavigation navigation, Assault.Order order, boolean switched,
+                         Vec3 destination, BooleanSupplier takePosition) {
+        if (order.action() != Assault.Action.ADVANCE && order.action() != Assault.Action.SEEK_SHOT) {
+            stop(navigation);
+            return;
+        }
+        if (switched) stop(navigation);
+        if (order.action() == Assault.Action.SEEK_SHOT && takePosition.getAsBoolean()) return;
+        if (order.defender() == null) {
+            if (navigation.isDone()) navigation.moveTo(destination.x, destination.y, destination.z, 1);
+            return;
+        }
+        // While jumping we may be unable to recalculate a valid path to the same player.
+        var path = navigation.createPath(destination.x, destination.y, destination.z, 0);
+        if (path != null) navigation.moveTo(path, 1);
     }
 
     private boolean clearShot(Cell feet, ServerPlayer player) {
@@ -102,19 +110,6 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         access.everdeep$delayed(false);
         access.everdeep$destination(null);
         if (navigation instanceof ClimberAccess climber) climber.everdeep$climbTarget(null);
-    }
-
-    static boolean pursue(PathNavigation navigation, Vec3 player) {
-        return navigation.moveTo(player.x, player.y, player.z, 0, 1);
-    }
-
-    private void advance(ServerPlayer player) {
-        if (player != null) {
-            pursue(mob.getNavigation(), player.position());
-        } else if (mob.getNavigation().isDone()) {
-            var center = aim.center();
-            mob.getNavigation().moveTo(center.x() + 0.5, center.y() + 1, center.z() + 0.5, 1);
-        }
     }
 
     private static boolean bow(Mob mob) {
