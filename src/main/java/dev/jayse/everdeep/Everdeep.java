@@ -2,6 +2,9 @@ package dev.jayse.everdeep;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
+import dev.jayse.everdeep.gear.BagItem;
+import dev.jayse.everdeep.gear.BagMenu;
+import dev.jayse.everdeep.gear.BagUpgrade;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.StoragePackets;
 import dev.jayse.everdeep.server.BaseConstruction;
@@ -10,12 +13,20 @@ import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.network.RepairPackets;
 import dev.jayse.everdeep.network.RewardPackets;
+import dev.jayse.everdeep.siege.Bag;
+import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.waves.BreachGolem;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -31,7 +42,19 @@ public final class Everdeep {
     public static final String MOD_ID = "everdeep";
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
+    private static final DeferredRegister.DataComponents COMPONENTS =
+            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, MOD_ID);
+    private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, MOD_ID);
+    private static final DeferredRegister<RecipeSerializer<?>> RECIPES =
+            DeferredRegister.create(Registries.RECIPE_SERIALIZER, MOD_ID);
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<GearRarity>> GEAR_RARITY =
+            COMPONENTS.registerComponentType("gear_rarity", builder -> builder.persistent(BagItem.RARITY));
+    public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> BAG_MENU =
+            MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
+    public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<BagUpgrade>> BAG_UPGRADE =
+            RECIPES.register("bag_upgrade", () -> new SimpleCraftingRecipeSerializer<>(BagUpgrade::new));
 
     public static final DeferredHolder<EntityType<?>, EntityType<BreachGolem>> BREACH_GOLEM = ENTITIES.register(
             "breach_golem", id -> EntityType.Builder.of(BreachGolem::new, MobCategory.MONSTER)
@@ -68,6 +91,12 @@ public final class Everdeep {
         }, CoreStorage::take));
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
+        for (var kind : Bag.Kind.values()) {
+            ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
+        }
+        COMPONENTS.register(bus);
+        MENUS.register(bus);
+        RECIPES.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
