@@ -82,6 +82,44 @@ class ApproachTest implements Approach.Ground, Breach.World {
         assertEquals(throughGate, choice(1, true));
     }
 
+    @Test
+    void aDiagonalFromTheNavigationStartCountsEvenWhenTheMobStandsOverAnEdge() {
+        var overEdge = new Assault(walker.enemy(), 0.5, 70, 10.02);
+        var danger = new Cell(-1, 70, 9);
+        var gap = new Cell(-1, 70, 8);
+        var exit = new Cell(-1, 70, 7);
+        terrain.remove(gap);
+        terrain.put(stone, new Breach.Block("test:gate", 15));
+        var paths = ground(Map.of(start, List.of(gap), gap, List.of(exit)));
+        var approach = new Approach(overEdge, core, start, stone, 1);
+        var traps = Traps.forEnemy(Wave.Enemy.SKELETON, danger::equals);
+        var options = approach.survey(paths, gap::equals, traps);
+        assertEquals(List.of(stone), siege.routes(20, List.of(options), this).get(walker.enemy()).obstacles());
+    }
+
+    @Test
+    void aSaferPathCanJoinTheDirectOneBeforeTheSameOpening() {
+        var danger = new Cell(-1, 70, 9);
+        var back = new Cell(0, 70, 10);
+        var behind = new Cell(-1, 70, 10);
+        var side = new Cell(-2, 70, 10);
+        var merge = new Cell(-2, 70, 9);
+        var gap = new Cell(-2, 70, 8);
+        var exit = new Cell(-2, 70, 7);
+        terrain.remove(gap);
+        terrain.put(gate, new Breach.Block("test:stone", 80));
+        var paths = ground(Map.of(start, List.of(danger, back), danger, List.of(merge), back, List.of(behind),
+                behind, List.of(side), side, List.of(merge), merge, List.of(gap), gap, List.of(exit)));
+        var approach = new Approach(walker, core, start, stone, 1);
+        for (boolean visible : List.of(false, true)) {
+            var traps = Traps.forEnemy(Wave.Enemy.SKELETON, cell -> visible && cell.equals(danger));
+            var options = approach.survey(paths, gap::equals, traps);
+            var choice = siege.routes(20, List.of(options), this).get(walker.enemy());
+            assertEquals(visible ? List.of(back, behind, side, merge, gap, exit) : List.of(danger, merge, gap, exit),
+                    choice.steps());
+        }
+    }
+
     private enum Sight { TURN, ENTRANCE, SCOUT }
 
     @ParameterizedTest

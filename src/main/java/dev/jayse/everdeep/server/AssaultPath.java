@@ -5,6 +5,7 @@ import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Route;
+import dev.jayse.everdeep.siege.Traps;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -40,13 +41,18 @@ final class AssaultPath {
         return region;
     }
 
-    boolean takePosition(Mob archer, Assault.Aim target, Predicate<Cell> clear) {
+    private static double speed(Mob mob) {
+        return mob.getAttributeValue(Attributes.MOVEMENT_SPEED) * 20;
+    }
+
+    boolean takePosition(Mob archer, Assault.Aim target, Predicate<Cell> clear, Traps traps) {
         if (!archer.onGround()) return false;
         int range = (int) archer.getAttributeValue(Attributes.FOLLOW_RANGE);
         prepare(archer, range);
         try {
             var route = target.firingPath(position(walk.getStart()), range, this::steps,
-                    feet -> WalkNodeEvaluator.getFloorLevel(archer.level(), SiegeData.pos(feet)), clear);
+                    feet -> WalkNodeEvaluator.getFloorLevel(archer.level(), SiegeData.pos(feet)), clear,
+                    traps, speed(archer));
             if (route.isEmpty()) return false;
             WaveAssault.stop(archer.getNavigation());
             var destination = SiegeData.pos(route.getLast());
@@ -62,12 +68,11 @@ final class AssaultPath {
         }
     }
 
-    Route.Options survey(Mob mob, Assault.Aim aim, Cell first, Breach.Trace trace, Predicate<Cell> visible) {
+    Route.Options survey(Mob mob, Assault.Aim aim, Cell first, Breach.Trace trace, Predicate<Cell> visible, Traps traps) {
         var region = prepare(mob, Assault.DETECTION_RADIUS);
         try {
             var start = position(walk.getStart());
-            double speed = mob.getAttributeValue(Attributes.MOVEMENT_SPEED) * 20;
-            var approach = new Approach(aim.attacker(), aim.center(), start, first, speed);
+            var approach = new Approach(aim.attacker(), aim.center(), start, first, speed(mob));
             return approach.survey(new Approach.Ground() {
                 public List<Cell> steps(Cell from) {
                     return AssaultPath.this.steps(from);
@@ -83,7 +88,7 @@ final class AssaultPath {
                     var collisions = new BlockCollisions<>(region, mob, area, false, (pos, shape) -> pos.immutable());
                     return parts(() -> collisions, base);
                 }
-            }, visible);
+            }, visible, traps);
         } finally {
             walk.done();
         }

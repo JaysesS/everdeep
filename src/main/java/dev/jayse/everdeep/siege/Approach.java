@@ -61,8 +61,13 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
     }
 
     public Route.Options survey(Ground ground, Predicate<Cell> visible) {
+        return survey(ground, visible, Traps.NONE);
+    }
+
+    public Route.Options survey(Ground ground, Predicate<Cell> visible, Traps traps) {
         var breaks = new ArrayList<Route>();
         var passages = new LinkedHashMap<Cell, Route>();
+        var estimate = traps.from(start);
         var direct = ground.barriers(start, first);
         if (direct.isEmpty()) return new Route.Options(mob, List.of(), Map.of(), visible);
         breaks.add(new Route(List.of(), direct, distance(start, core) / speed));
@@ -72,7 +77,7 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
                 .thenComparingInt(s -> s.position.cell.y()));
         var reached = new HashMap<Position, List<Step>>();
         var neighbors = new HashMap<Cell, List<Cell>>();
-        pending.add(new Step(new Position(start, List.of()), 0, null));
+        pending.add(new Step(new Position(start, List.of(), false), 0, null));
         while (!pending.isEmpty()) {
             var step = pending.remove();
             var here = step.position.cell;
@@ -100,16 +105,16 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
                     var through = new Route(step.pathTo(next), List.of(), seconds);
                     // A scout can see the entrance without seeing around the corner.
                     for (var part : step.position.passage) {
-                        passages.merge(part, through, (a, b) -> a.walkingSeconds() <= b.walkingSeconds() ? a : b);
+                        passages.merge(part, through, (a, b) -> estimate.applyAsDouble(a) <= estimate.applyAsDouble(b) ? a : b);
                     }
                     continue;
                 }
                 if (walked > Assault.DETECTION_RADIUS) continue;
-                var position = step.position.advance(next, toBarrier(next) == 0);
+                var position = step.position.advance(next, toBarrier(next) == 0, traps);
                 pending.add(new Step(position, walked, step));
             }
         }
-        return new Route.Options(mob, breaks, passages, visible);
+        return new Route.Options(mob, breaks, passages, visible, estimate);
     }
 
     public boolean alongX() {
@@ -129,13 +134,14 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
         return Math.hypot(Math.hypot(from.x() - to.x(), from.z() - to.z()), from.y() - to.y());
     }
 
-    // Two approaches may merge while only one of their entrances is visible.
-    private record Position(Cell cell, List<Cell> passage) {
-        Position advance(Cell next, boolean onRow) {
-            if (!onRow) return new Position(next, List.of());
+    // Two approaches can merge after different entrances or after just one crosses a visible trap.
+    private record Position(Cell cell, List<Cell> passage, boolean exposed) {
+        Position advance(Cell next, boolean onRow, Traps traps) {
+            boolean danger = exposed || traps.crosses(cell, next);
+            if (!onRow) return new Position(next, List.of(), danger);
             var crossing = new ArrayList<>(passage);
             crossing.add(next);
-            return new Position(next, crossing);
+            return new Position(next, crossing, danger);
         }
     }
 

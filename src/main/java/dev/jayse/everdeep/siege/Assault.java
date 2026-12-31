@@ -95,6 +95,23 @@ public record Assault(UUID enemy, double x, double y, double z) {
 
         public List<Cell> firingPath(Cell start, double range, Function<Cell, List<Cell>> steps,
                                      ToDoubleFunction<Cell> floor, Predicate<Cell> clear) {
+            return firingPath(start, range, steps, floor, clear, Traps.NONE, 0);
+        }
+
+        public List<Cell> firingPath(Cell start, double range, Function<Cell, List<Cell>> steps,
+                                     ToDoubleFunction<Cell> floor, Predicate<Cell> clear,
+                                     Traps traps, double speed) {
+            var first = findShot(start, range, steps, floor, clear);
+            if (first == null) return List.of();
+            var path = first.path();
+            if (!traps.crosses(start, path.subList(1, path.size()))) return path;
+            var safe = findShot(start, Math.min(range, first.walked + speed * traps.seconds()),
+                    cell -> steps.apply(cell).stream().filter(next -> !traps.crosses(cell, next)).toList(), floor, clear);
+            return safe == null ? path : safe.path();
+        }
+
+        private Step findShot(Cell start, double range, Function<Cell, List<Cell>> steps,
+                              ToDoubleFunction<Cell> floor, Predicate<Cell> clear) {
             var open = new PriorityQueue<>(Comparator.comparingDouble(Step::estimate)
                     .thenComparingInt(s -> s.feet.x()).thenComparingInt(s -> s.feet.y()).thenComparingInt(s -> s.feet.z()));
             var best = new HashMap<Cell, Double>();
@@ -106,7 +123,7 @@ public record Assault(UUID enemy, double x, double y, double z) {
                 var feet = here.feet;
                 if (here.walked > best.get(feet)) continue;
                 if (here.remaining == 0 && (atCore() || canShootPlayer(feet.x() + 0.5, floor.applyAsDouble(feet),
-                        feet.z() + 0.5)) && clear.test(feet)) return here.path();
+                        feet.z() + 0.5)) && clear.test(feet)) return here;
                 for (var next : steps.apply(feet)) {
                     double walked = here.walked + Math.sqrt(squared(next.x() - feet.x(),
                             next.y() - feet.y(), next.z() - feet.z()));
@@ -117,7 +134,7 @@ public record Assault(UUID enemy, double x, double y, double z) {
                     open.add(new Step(next, walked, remaining, here));
                 }
             }
-            return List.of();
+            return null;
         }
 
         private record Step(Cell feet, double walked, double remaining, Step previous) {

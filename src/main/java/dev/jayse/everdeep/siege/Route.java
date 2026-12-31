@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSeconds) {
     private static final double TIME_TOLERANCE = 1e-9;
@@ -27,19 +28,26 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
         return steps.isEmpty() && !obstacles.isEmpty() ? obstacles.getFirst() : null;
     }
 
-    public record Options(Assault mob, List<Route> paths, Map<Cell, Route> passages, Predicate<Cell> visible) {
+    private record Estimate(Route route, double seconds) {}
+
+    public record Options(Assault mob, List<Route> paths, Map<Cell, Route> passages, Predicate<Cell> visible,
+                          ToDoubleFunction<Route> estimate) {
+        public Options(Assault mob, List<Route> paths, Map<Cell, Route> passages, Predicate<Cell> visible) {
+            this(mob, paths, passages, visible, Route::walkingSeconds);
+        }
+
         public boolean isEmpty() {
             return paths.isEmpty() && passages.isEmpty();
         }
 
-        private List<Route> alternatives(List<Options> scouts) {
+        private List<Estimate> alternatives(List<Options> scouts) {
             var result = new ArrayList<>(paths);
             passages.forEach((cell, route) -> {
                 if (scouts.stream().anyMatch(other -> mob.hears(other.mob) && other.visible.test(cell))) {
                     result.add(route);
                 }
             });
-            return result;
+            return result.stream().map(route -> new Estimate(route, estimate.applyAsDouble(route))).toList();
         }
     }
 
@@ -53,14 +61,15 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
     }
 
     static Map<UUID, Route> choose(long tick, List<Options> scouts, Breach breach, Breach.World world) {
-        var routes = new HashMap<UUID, List<Route>>();
+        var routes = new HashMap<UUID, List<Estimate>>();
         var previous = new TreeMap<UUID, Obstacle>();
         var obstacles = new HashMap<Cell, Obstacle>();
         for (var scout : scouts) {
             var id = scout.mob.enemy();
             var alternatives = scout.alternatives(scouts);
             routes.put(id, alternatives);
-            for (var route : alternatives) {
+            for (var alternative : alternatives) {
+                var route = alternative.route;
                 for (var part : route.obstacles) {
                     if (obstacles.containsKey(part)) continue;
                     var base = Breach.base(part, world);
@@ -100,13 +109,14 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
         return Map.copyOf(orders);
     }
 
-    private static Route fastest(UUID id, List<Route> alternatives, Map<Cell, Obstacle> obstacles) {
+    private static Route fastest(UUID id, List<Estimate> alternatives, Map<Cell, Obstacle> obstacles) {
         Route detour = null;
         Route breach = null;
         double walking = Double.POSITIVE_INFINITY;
         double breaking = Double.POSITIVE_INFINITY;
-        for (var route : alternatives) {
-            double seconds = route.walkingSeconds;
+        for (var alternative : alternatives) {
+            var route = alternative.route;
+            double seconds = alternative.seconds;
             for (var part : route.obstacles) {
                 var obstacle = obstacles.get(part);
                 if (!part.equals(obstacle.base) && route.obstacles.contains(obstacle.base)) continue;

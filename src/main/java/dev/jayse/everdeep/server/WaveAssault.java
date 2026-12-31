@@ -9,6 +9,8 @@ import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Route;
+import dev.jayse.everdeep.siege.Traps;
+import dev.jayse.everdeep.siege.Wave;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +31,8 @@ import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -89,9 +93,10 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         mob.setCustomName(SiegeMessages.target(mob.getName(), order, id -> player.getName()));
         if (player != null) mob.getLookControl().setLookAt(player, 30, 30);
         var destination = player == null ? Vec3.atBottomCenterOf(SiegeData.pos(aim.center()).above()) : player.position();
+        var traps = traps();
         navigate(mob.getNavigation(), order, switched, destination,
-                () -> new AssaultPath().takePosition(mob, aim, feet -> clearShot(feet, player)),
-                () -> survey(orders, walls, destination));
+                () -> new AssaultPath().takePosition(mob, aim, feet -> clearShot(feet, player), traps),
+                () -> survey(orders, walls, destination, traps));
         if (!orders.walkers.containsKey(mob.getUUID())) {
             orders.choices.add(new Route.Options(aim.attacker(), List.of(), Map.of(), this::seesPassage));
         }
@@ -105,11 +110,11 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         }
     }
 
-    private boolean survey(Orders orders, SiegeWalls walls, Vec3 destination) {
+    private boolean survey(Orders orders, SiegeWalls walls, Vec3 destination, Traps traps) {
         var obstacle = aim.barrier(mob.getBbWidth(), mob.getBbHeight(), this::collisions);
         if (obstacle.isEmpty() || walls.block(obstacle.get()) == null) return false;
         var path = new AssaultPath();
-        var choices = path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage);
+        var choices = path.survey(mob, aim, obstacle.get(), this::collisions, this::seesPassage, traps);
         if (choices.isEmpty()) return false;
         orders.choices.add(choices);
         orders.walkers.put(mob.getUUID(), route -> {
@@ -122,6 +127,34 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
 
     private boolean seesPassage(Cell feet) {
         return ray(mob.getEyePosition(), Vec3.atCenterOf(SiegeData.pos(feet))).getType() == HitResult.Type.MISS;
+    }
+
+    private Traps traps() {
+        for (var enemy : Wave.Enemy.values()) {
+            if (WaveAttack.type(enemy) != mob.getType()) continue;
+            var seen = new HashMap<Cell, Boolean>();
+            return Traps.forEnemy(enemy, feet -> seen.computeIfAbsent(feet, cell -> {
+                var pos = SiegeData.pos(cell);
+                return seesTrigger(pos) || seesTrigger(pos.above());
+            }));
+        }
+        return Traps.NONE;
+    }
+
+    private boolean seesTrigger(BlockPos pos) {
+        var state = level.getBlockState(pos);
+        var block = state.getBlock();
+        boolean wire = block instanceof TripWireBlock;
+        return trigger(block.getClass(), wire && state.getValue(TripWireBlock.ATTACHED),
+                wire && state.getValue(TripWireBlock.DISARMED), () -> {
+                    var target = state.getShape(level, pos).bounds().move(pos).getCenter();
+                    return ray(mob.getEyePosition(), target).getType() == HitResult.Type.MISS;
+                });
+    }
+
+    static boolean trigger(Class<?> block, boolean attached, boolean disarmed, BooleanSupplier visible) {
+        return (BasePressurePlateBlock.class.isAssignableFrom(block)
+                || TripWireBlock.class.isAssignableFrom(block) && attached && !disarmed) && visible.getAsBoolean();
     }
 
     private void attackObstacle(List<Breach.Blow> blows, Breach.Blow blow) {
