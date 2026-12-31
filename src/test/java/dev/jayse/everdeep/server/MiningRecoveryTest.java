@@ -16,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MiningRecoveryTest {
@@ -50,7 +51,7 @@ class MiningRecoveryTest {
     }
 
     private SiegeData battle(List<Participant> team) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var target = new Siege.Target(new Cell(15, 63, 42), new Cell(15, 62, 42));
         siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, new Siege.Site() {
@@ -82,7 +83,7 @@ class MiningRecoveryTest {
     }
 
     private SiegeData restart(SiegeData data) {
-        return SiegeData.load(data.save(new CompoundTag(), null), null);
+        return SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
     }
 
     @Test
@@ -238,7 +239,7 @@ class MiningRecoveryTest {
 
     @Test
     void aPlayerAheadOfTheLatestWorldSaveStillHasAWorkingReturnGate() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         data.siege().restoreExpeditions(new Expeditions(2, 2, gate, Map.of()));
         var newerPlayer = new CompoundTag();
         newerPlayer.putString("Dimension", "everdeep:mining");
@@ -250,7 +251,7 @@ class MiningRecoveryTest {
         assertEquals(entrance, restart(data).siege().expeditions().entrances().get(one));
         assertEquals(inventory("compass", 1), login.get("Inventory"));
 
-        var olderWorld = new SiegeData();
+        var olderWorld = new SiegeData(ZOMBIES);
         olderWorld.siege().restoreExpeditions(new Expeditions(1, 2, gate, Map.of()));
         var redirected = MiningWorlds.login(newerPlayer, olderWorld, one, persisted);
         assertEquals("minecraft:overworld", redirected.getString("Dimension"));
@@ -265,7 +266,7 @@ class MiningRecoveryTest {
         var target = data.siege().expeditions().planPlatform(() -> gate,
                 () -> committed.add(data.save(new CompoundTag(), null)));
         assertEquals(gate, target);
-        var restored = SiegeData.load(committed.getFirst(), null);
+        var restored = SiegeData.load(committed.getFirst(), ZOMBIES);
         var siege = restored.siege();
         assertFalse(siege.canStayInMine(1));
         assertTrue(siege.renewMine(Set.of(), List.of(), n -> {

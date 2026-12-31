@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PauseTest {
@@ -23,7 +24,7 @@ class PauseTest {
     private final Participant second = new Participant(two, Siege.Dimension.MINING, true, false, right::add);
     private final List<Participant> online = List.of(first, second);
     private final Wave wave = new Wave(3, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 2, Wave.From.NORTH)));
-    private final Siege siege = new Siege(Siege.View.preparation(core, 400, wave));
+    private final Siege siege = new Siege(ZOMBIES, Siege.View.preparation(core, 400, wave));
 
     @ParameterizedTest
     @EnumSource(value = Siege.Dimension.class, names = {"NETHER", "END"})

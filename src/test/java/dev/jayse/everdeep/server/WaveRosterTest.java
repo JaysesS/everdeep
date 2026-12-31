@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
@@ -10,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.nbt.CompoundTag;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WaveRosterTest {
@@ -28,7 +31,9 @@ class WaveRosterTest {
         var player = new UUID(5, id);
         var inbox = new ArrayList<Wave>();
         announced.put(player, inbox);
-        return new Participant(player, world, true, spectator, n -> inbox.add(n.view().wave()));
+        return new Participant(player, world, true, spectator, notice -> {
+            if (notice.announcement()) inbox.add(notice.view().wave());
+        });
     }
 
     private void place(Siege siege, List<Participant> present) {
@@ -41,44 +46,80 @@ class WaveRosterTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,8", "2,12"})
-    void firstModelDrawsOncePerPointAndKeepsTheRosterAcrossLoginAndReload(int participants, int points) {
+    @CsvSource({"1,1,8", "1,2,12", "2,2,15", "48,1,102", "48,2,153"})
+    void firstModelSpendsOnePointPerRegularWithEqualWeights(int number, int participants, int points) {
         var draws = new AtomicInteger();
-        var data = new SiegeData(bound -> {
+        var wave = Wave.announce(number, participants, center, bound -> {
             assertEquals(3, bound);
             return draws.getAndIncrement() % bound;
         });
-        var present = new ArrayList<Participant>();
-        present.add(player(1, Siege.Dimension.OVERWORLD, false));
-        if (participants == 2) present.add(player(2, Siege.Dimension.MINING, false));
-        present.add(player(3, Siege.Dimension.END, true));
-        place(data.siege(), present);
-        var first = announced.get(present.getFirst().id()).getFirst();
-        for (var member : present) assertEquals(List.of(first), announced.get(member.id()));
-        assertEquals(participants, first.participants());
-        assertEquals(points, first.count());
+        assertEquals(points, wave.count());
         assertEquals(points, draws.get());
         assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, (points + 2) / 3, Wave.From.NORTH),
                 new Wave.Group(Wave.Enemy.SKELETON, (points + 1) / 3, Wave.From.NORTH),
-                new Wave.Group(Wave.Enemy.SPIDER, points / 3, Wave.From.NORTH)), first.groups());
-        var late = player(4, Siege.Dimension.NETHER, false);
+                new Wave.Group(Wave.Enemy.SPIDER, points / 3, Wave.From.NORTH)), wave.groups());
+    }
+
+    private SiegeData announce(int number, List<Participant> present) {
+        if (number == 1) {
+            var draws = new AtomicInteger();
+            var data = new SiegeData(bound -> draws.getAndIncrement() % bound);
+            place(data.siege(), present);
+            return data;
+        }
+        var previous = Wave.announce(number - 1, 1, center, ZOMBIES);
+        var voter = present.getFirst().id();
+        var reward = new Siege.View(center, 1000, previous, 20, Siege.Stage.REWARD, Set.of(voter),
+                Set.of(), previous.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
+        var data = new SiegeData(new Siege(bound -> 2, reward, number));
+        assertTrue(data.siege().vote(number - 1, voter, WaveRewards.Bonus.CORE, present, n -> fail()));
+        return data;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1", "1,2", "48,1", "48,2"})
+    void everyoneReceivesTheSameAttackAfterLateEntryAndReload(int number, int participants) {
+        var present = new ArrayList<Participant>();
+        present.add(player(1, Siege.Dimension.OVERWORLD, false));
+        // The mine is available at core placement and closes for the vote.
+        if (participants == 2) present.add(player(2, number == 1 ? Siege.Dimension.MINING : Siege.Dimension.END, false));
+        present.add(player(3, Siege.Dimension.END, true));
+        var data = announce(number, present);
+        var wave = announced.get(present.getFirst().id()).getFirst();
+        assertEquals(number, wave.number());
+        assertEquals(participants, wave.participants());
+        for (var member : present) assertEquals(List.of(wave), announced.get(member.id()));
+        if (number == 48) {
+            assertEquals(1, wave.groups().size());
+            assertEquals(Wave.Enemy.SPIDER, wave.groups().getFirst().enemy());
+        }
+        var late = player(4, number == 1 ? Siege.Dimension.NETHER : Siege.Dimension.MINING, false);
         present.add(late);
         data.onJoin(late);
-        var saved = data.save(new CompoundTag(), null);
-        var loaded = SiegeData.load(saved, null, n -> fail("the wave was already announced"));
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), n -> fail("no redraw"));
         for (var member : present) loaded.onJoin(member);
         var siege = loaded.siege();
-        assertTrue(siege.advance(first.preparationTicks(), present));
+        assertTrue(siege.advance(wave.preparationTicks(), present));
         assertTrue(siege.view().orElseThrow().livingDefender(late.id()));
-        for (var member : present) assertEquals(Collections.nCopies(3, first), announced.get(member.id()));
-        var spawned = new ArrayList<Wave.Group>();
-        assertTrue(siege.deploy(group -> {
-            spawned.add(group);
-            return new UUID(6, spawned.size());
-        }));
-        assertEquals(first.groups().stream().flatMap(g -> Collections.nCopies(g.count(), g).stream()).toList(), spawned);
+        for (var member : present) assertEquals(Collections.nCopies(3, wave), announced.get(member.id()));
+        assertFalse(siege.deploy(group -> null));
         assertFalse(siege.enemyDied(new UUID(7, 1), present));
-        assertEquals(points, siege.view().orElseThrow().remaining());
+        assertEquals(wave.count(), siege.view().orElseThrow().remaining());
+        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(present));
+        var spawned = new ArrayList<Wave.Group>();
+        while (spawned.size() < wave.count()) {
+            assertTrue(siege.deploy(group -> {
+                spawned.add(group);
+                return new UUID(6, spawned.size());
+            }));
+            for (var id : siege.view().orElseThrow().enemies()) {
+                assertTrue(siege.enemyDied(id, present));
+                assertFalse(siege.enemyDied(id, present));
+            }
+        }
+        var expected = wave.groups().stream().flatMap(g -> Collections.nCopies(g.count(), g).stream()).toList();
+        assertEquals(expected, spawned);
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(present));
     }
 
     @ParameterizedTest
@@ -92,34 +133,21 @@ class WaveRosterTest {
     }
 
     @Test
-    void laterRegularWaveCanBeAllSpidersAndOnlyCountsRealEnemies() {
-        var wave = Wave.announce(48, 1, center, bound -> 2);
-        assertEquals(List.of(new Wave.Group(Wave.Enemy.SPIDER, 102, Wave.From.NORTH)), wave.groups());
-        var siege = new Siege(Siege.View.preparation(center, 1000, wave));
-        var team = List.of(player(1, Siege.Dimension.OVERWORLD, false));
-        assertTrue(siege.advance(wave.preparationTicks(), team));
-        assertFalse(siege.deploy(group -> null));
-        assertEquals(wave.count(), siege.view().orElseThrow().remaining());
-        assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
-        var spiders = new ArrayList<UUID>();
-        while (spiders.size() < wave.count()) {
-            assertTrue(siege.deploy(group -> {
-                assertEquals(Wave.Enemy.SPIDER, group.enemy());
-                spiders.add(new UUID(8, spiders.size()));
-                return spiders.getLast();
-            }));
-            for (var id : siege.view().orElseThrow().enemies()) {
-                assertTrue(siege.enemyDied(id, team));
-                assertFalse(siege.enemyDied(id, team));
-            }
-        }
-        assertEquals(102, spiders.size());
-        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+    void formatOneKeepsItsOriginalZombiesWithoutUsingTheNextWaveDraw() {
+        var saved = new CompoundTag();
+        saved.putInt("format", 1);
+        saved.putLong("center", SiegeData.pos(center).asLong());
+        saved.putInt("wave", 1);
+        saved.putInt("ticks", 10);
+        saved.putDouble("health", 1000);
+        var loaded = SiegeData.load(saved, n -> fail("no redraw during migration"));
+        var wave = loaded.siege().view().orElseThrow().wave();
+        assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 8, Wave.From.NORTH)), wave.groups());
     }
 
     @Test
     void theNextPreparationUsesANewDrawAndTheNewTeamEvenAfterLoading() {
-        var data = new SiegeData(bound -> 0);
+        var data = new SiegeData(ZOMBIES);
         var one = player(1, Siege.Dimension.OVERWORLD, false);
         place(data.siege(), List.of(one));
         var first = announced.get(one.id()).getFirst();
@@ -132,12 +160,13 @@ class WaveRosterTest {
         }));
         for (var id : ids) assertTrue(data.siege().enemyDied(id, online));
         assertEquals(Siege.Outcome.VICTORY, data.siege().finishBattle(online));
-        var loaded = SiegeData.load(data.save(new CompoundTag(), null), null, bound -> 1);
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), bound -> 1);
         assertTrue(loaded.siege().vote(1, one.id(), WaveRewards.Bonus.CORE, online, n -> fail("unanimous")));
         var next = announced.get(one.id()).getLast();
         assertEquals(next, announced.get(online.getLast().id()).getLast());
         assertEquals(2, next.number());
         assertEquals(2, next.participants());
-        assertEquals(List.of(new Wave.Group(Wave.Enemy.SKELETON, 15, Wave.From.NORTH)), next.groups());
+        assertEquals(1, next.groups().size());
+        assertEquals(Wave.Enemy.SKELETON, next.groups().getFirst().enemy());
     }
 }

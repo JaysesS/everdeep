@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -60,7 +61,7 @@ class InventoryLossTest {
     }
 
     private SiegeData restart(SiegeData data) {
-        return SiegeData.load(data.save(new CompoundTag(), null), null);
+        return SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
     }
 
     private void start(SiegeData data, List<Participant> present) {
@@ -78,7 +79,7 @@ class InventoryLossTest {
 
     @Test
     void aLaterLossCancelsTheMissedVictoryButDoesNotRestoreTheOldInventory() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         start(data, team);
         var siege = data.siege();
@@ -118,7 +119,7 @@ class InventoryLossTest {
 
     @Test
     void theLaterOfTwoLossesStillAppliesIfTheFirstWasAlreadyReceived() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder, absent));
         start(data, List.of(builder));
         loseAlone(data, builder);
@@ -138,7 +139,7 @@ class InventoryLossTest {
 
     @Test
     void aReplayedBattleAfterRejoiningCanLoseNewItemsButACompletedDefeatCannot() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         start(data, List.of(builder));
         var replay = restart(data);
@@ -175,7 +176,7 @@ class InventoryLossTest {
 
     private SiegeData legacy(String file) throws IOException {
         try (var input = new DataInputStream(getClass().getResourceAsStream("format5/79fdda9/" + file + ".nbt"))) {
-            return SiegeData.load(NbtIo.read(input), null);
+            return SiegeData.load(NbtIo.read(input), ZOMBIES);
         }
     }
 
@@ -206,14 +207,14 @@ class InventoryLossTest {
 
     @Test
     void logoutDuringPreparationPersistsAdmissionBeforeThePlayerFile() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var disk = data.save(new CompoundTag(), null);
         data.setDirty(false);
         data.onJoin(absent);
         assertTrue(data.isDirty());
         assertFalse(data.onLogout(absent, List.of(builder), () -> disk.merge(data.save(new CompoundTag(), null))));
-        var next = SiegeData.load(disk, null);
+        var next = SiegeData.load(disk, ZOMBIES);
         start(next, List.of(builder));
         next.onJoin(newcomer);
         assertFalse(next.onLogout(newcomer, List.of(builder), () -> fail("no admission to save")));
@@ -225,7 +226,7 @@ class InventoryLossTest {
 
     @Test
     void enteringPreparationAfterAnOrdinaryRespawnIsEnoughEvenWhenMissingTheBattle() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var dead = deadOf(ally);
         var spectator = spectatorOf(newcomer);
         place(data, List.of(builder, dead, spectator));
@@ -240,7 +241,7 @@ class InventoryLossTest {
 
     @Test
     void aDestroyedCoreClearsTheInventoryBeforeTheFirstSyncEvenWhileChunksAreLoading() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         start(data, team);
         var siege = data.siege();
@@ -275,7 +276,7 @@ class InventoryLossTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aMinerIsOnlyAdmittedOnceTheReturnFromAnOldMineSucceeds(boolean loaded) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var solo = List.of(builder);
         var gate = new Cell(80, 68, 0);
         var player = new CompoundTag();
@@ -416,7 +417,7 @@ class InventoryLossTest {
 
     @Test
     void restoringDuringTheVoteResultAdmitsWithoutChangingTheAnnouncedWave() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var miner = waitingInBattle(data);
         var online = List.of(builder, miner.member());
@@ -434,7 +435,7 @@ class InventoryLossTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void restoringDuringJoinOrResumeAdmitsBeforeTheNextTick(boolean paused) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var solo = List.of(builder);
         var miner = waitingInBattle(data);
@@ -458,7 +459,7 @@ class InventoryLossTest {
 
     @Test
     void restoringAtCorePlacementAdmitsOnlyToTheNewSiege() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var miner = waitingInBattle(data);
         var online = List.of(builder, miner.member());
@@ -477,7 +478,7 @@ class InventoryLossTest {
 
     @Test
     void aMinerStillLoadingAtBattleStartWaitsInSpectatorModeUntilTheOutcome() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         place(data, List.of(builder));
         var miner = new ReturningMiner(data);
@@ -499,7 +500,7 @@ class InventoryLossTest {
 
     @Test
     void aReturningDefenderReceivesTheResultAndClosesVotingEvenBeforeLanding() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         place(data, team);
         start(data, team);
@@ -525,7 +526,7 @@ class InventoryLossTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aLateReturnAfterThePreviousDefeatDoesNotRepeatTheNewVoteOrReadyCommand(boolean cancelFirstRestore) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var solo = List.of(builder);
         var spawn = new Cell(110, 63, 0);
@@ -570,7 +571,7 @@ class InventoryLossTest {
 
     @Test
     void pausedAccessFollowsTheNewModeWithoutGrantingParticipation() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var solo = List.of(builder);
         place(data, solo);
@@ -594,7 +595,7 @@ class InventoryLossTest {
 
     @Test
     void votingAndTheReasonMovementIsBlockedAreVisibleTogetherUntilLanding() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         place(data, team);
         start(data, team);
@@ -613,7 +614,7 @@ class InventoryLossTest {
 
     @Test
     void aMinerCanSeeTheLoadingNoticeInBothChannelsAndReadyOnArrival() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var view = data.siege().view().orElseThrow();
         var miner = new ReturningMiner(data);
@@ -629,7 +630,7 @@ class InventoryLossTest {
 
     @Test
     void arrivingAtZeroDoesNotOfferPreparationBeforeBattle() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var siege = data.siege();
         assertFalse(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(deadOf(builder))));
@@ -646,7 +647,7 @@ class InventoryLossTest {
 
     @Test
     void changingToSpectatorWhileWaitingDoesNotOfferPreparationOnArrival() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var miner = new ReturningMiner(data);
         miner.changeMode(GameType.SPECTATOR);
@@ -667,7 +668,7 @@ class InventoryLossTest {
 
     @Test
     void aMinerWaitingForAccessDoesNotIncreaseTheAnnouncedTeam() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var miner = Participant.online(ally.id(), ally.dimension(), true, false, false, true, () -> {}, n -> {});
         var online = List.of(builder, miner);
@@ -681,7 +682,7 @@ class InventoryLossTest {
 
     @Test
     void preparingPlayersSeeTheLoadingNoticeUntilArrival() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var view = data.siege().view().orElseThrow();
         var waiting = SiegeMessages.phase(data.siege(), view, new ReturningMiner(data).member());
@@ -695,7 +696,7 @@ class InventoryLossTest {
 
     @Test
     void aPlayerWhoOnlyVisitsDuringAPauseDoesNotLoseItems() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var solo = List.of(builder);
         place(data, solo);
         assertTrue(data.onLogout(builder, List.of(), () -> {}));
@@ -710,7 +711,7 @@ class InventoryLossTest {
 
     @Test
     void switchingBackAndForthAtZeroWhileWaitingForRespawnDoesNotGrantAdmission() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var spectator = spectatorOf(ally);
         var dead = deadOf(builder);
@@ -728,7 +729,7 @@ class InventoryLossTest {
 
     @Test
     void leavingSpectatorModeAndDyingBeforeTheNextTickStillCountsAsPreparation() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var solo = List.of(builder);
         var spectator = spectatorOf(ally);
         var dead = deadOf(ally);
@@ -747,7 +748,7 @@ class InventoryLossTest {
     @ParameterizedTest
     @EnumSource(Preparation.class)
     void preparingWhileTheMineChangesCountsEvenIfThePlayerLeavesInSpectatorMode(Preparation action) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var solo = List.of(builder);
         place(data, solo);
         start(data, solo);
@@ -788,7 +789,7 @@ class InventoryLossTest {
 
     @Test
     void aSpectatorWhoReadiesInSurvivalIsAdmittedEvenIfTheyLeaveBeforeTheWave() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         data.onJoin(spectatorOf(ally));
         assertTrue(data.siege().ready(ally.id(), data.siege().battleId(), true, team));
@@ -801,7 +802,7 @@ class InventoryLossTest {
 
     @Test
     void aFallSavedOnlyWithThePlayerAlsoCountsWhenTheLossWasAlreadyFinalized() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var older = restart(data);
         data.onJoin(ally);
@@ -831,7 +832,7 @@ class InventoryLossTest {
 
     @Test
     void restartingOnPauseKeepsTheReceiptOfTheObserverWhoLeftBeforeResume() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         start(data, team);
         var paid = new CompoundTag();
@@ -849,7 +850,7 @@ class InventoryLossTest {
         assertEquals(List.of("new sword"), inventory);
         var disk = new CompoundTag();
         replay.onLogout(builder, List.of(), () -> replay.save(disk, null));
-        var after = SiegeData.load(disk, null);
+        var after = SiegeData.load(disk, ZOMBIES);
         after.onJoin(ally);
         assertTrue(after.siege().resume(ally.id(), after.siege().battleId(), List.of(ally)));
         loseAlone(after, ally);
@@ -859,7 +860,7 @@ class InventoryLossTest {
 
     @Test
     void anActualResumeAfterAnOlderCheckpointCanStillChargeForTheReplayedSiege() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         start(data, List.of(builder));
         var replay = restart(data);
@@ -879,7 +880,7 @@ class InventoryLossTest {
 
     @Test
     void aFallSavedOnlyWithThePlayerCountsAsParticipationWhenTheTeamStartsWithoutThem() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, List.of(builder));
         var older = restart(data);
         data.onJoin(ally);
@@ -902,7 +903,7 @@ class InventoryLossTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void twoPlayerFilesCanFinishAPausedLossInEitherOrderWithoutWipingNewItems(boolean paidFirst) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         start(data, team);
         var paid = new CompoundTag();
@@ -942,7 +943,7 @@ class InventoryLossTest {
 
     @Test
     void aLivingDefenderCanStillDropItems() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         start(data, team);
         var drop = new ItemTossEvent(null, null);
@@ -953,7 +954,7 @@ class InventoryLossTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void closingCraftingWithFullInventoryCannotLeaveItemsOutsideTheBase(boolean victory) {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var present = victory ? team : List.of(builder);
         place(data, present);
         start(data, present);
@@ -990,7 +991,7 @@ class InventoryLossTest {
 
     @Test
     void aBeaconPaymentDroppedDuringForcedCloseCannotEscapeTheLoss() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         start(data, team);
         var siege = data.siege();
@@ -1019,7 +1020,7 @@ class InventoryLossTest {
 
     @Test
     void theServerDiscardsCarriedAndReturnedItemsBeforeSendingTheInventory() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var inventory = mock(Inventory.class);
         var personal = mock(InventoryMenu.class);
         var open = mock(AbstractContainerMenu.class);
@@ -1067,7 +1068,7 @@ class InventoryLossTest {
 
     @Test
     void participationSurvivesLogoutAndTheLastDefeatWipesCarriedItemsOnlyOnce() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         place(data, team);
         data.onJoin(absent);
         assertFalse(data.siege().disconnected(absent, team));

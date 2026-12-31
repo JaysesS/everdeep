@@ -10,6 +10,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MiningStorageTest {
@@ -32,10 +33,10 @@ class MiningStorageTest {
 
     @Test
     void restartingRetainsThePhysicalGenerationAndTheLastEntranceBeforeANewPlatformExists() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var entries = Map.of(new UUID(2, 5), new Cell(-90, 42, -51));
         data.siege().restoreExpeditions(new Expeditions(6, 7, null, entries));
-        var loaded = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         var state = loaded.siege().expeditions();
         assertEquals(6, state.generation());
         assertEquals(7, state.next());
@@ -45,7 +46,7 @@ class MiningStorageTest {
 
     @Test
     void delayedLoginUsesOneInventoryWithoutSpawningAMountInTheNewMine() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var id = new UUID(42, 7);
         var player = new CompoundTag();

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DefeatTest {
@@ -20,7 +21,7 @@ class DefeatTest {
 
     private Siege battle(List<Participant> members, double health, int size) {
         var wave = new Wave(1, members.size(), List.of(new Wave.Group(Wave.Enemy.ZOMBIE, size, Wave.From.NORTH)));
-        var siege = new Siege(Siege.View.preparation(center, health, wave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, health, wave));
         assertTrue(siege.advance(wave.preparationTicks(), members));
         var available = List.of(enemy).iterator();
         siege.deploy(group -> available.hasNext() ? available.next() : null);
@@ -67,7 +68,7 @@ class DefeatTest {
         assertTrue(siege.defenderDied(one));
         assertFalse(siege.defenderDied(one));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(builder)));
-        siege = new Siege(siege.view().orElseThrow());
+        siege = new Siege(ZOMBIES, siege.view().orElseThrow());
         assertTrue(siege.defenderDied(two));
         var observer = new Participant(one, Siege.Dimension.OVERWORLD, true, true, mine::add);
         assertLostOnce(siege, List.of(observer, miner));
@@ -120,8 +121,8 @@ class DefeatTest {
 
     @Test
     void noLossDuringPreparationOrWhenTheSurvivorIsOffline() {
-        var wave = Wave.announce(1, 2, center);
-        var siege = new Siege(Siege.View.preparation(center, 900, wave));
+        var wave = Wave.announce(1, 2, center, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 900, wave));
         assertFalse(siege.defenderDied(one));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(both));
         assertTrue(siege.advance(wave.preparationTicks(), both));

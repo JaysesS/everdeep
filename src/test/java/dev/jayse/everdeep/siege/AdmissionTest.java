@@ -6,13 +6,14 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static dev.jayse.everdeep.siege.Siege.Admission.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AdmissionTest {
     private final Cell center = new Cell(3, 61, 6);
     private final Wave wave = new Wave(4, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
-    private final Siege siege = new Siege(Siege.View.preparation(center, 900, wave));
+    private final Siege siege = new Siege(ZOMBIES, Siege.View.preparation(center, 900, wave));
     private final List<Participant.Notice> left = new ArrayList<>();
     private final List<Participant.Notice> right = new ArrayList<>();
     private final List<Participant.Notice> guest = new ArrayList<>();

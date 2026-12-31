@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,7 +20,7 @@ class ExpeditionTest {
     private final Cell exit = new Cell(0, 79, 0);
     private final Cell ore = new Cell(20, 17, -7);
     private final Map<Cell, String> mine = new HashMap<>(Map.of(ore, "iron"));
-    private final Siege siege = new Siege();
+    private final Siege siege = new Siege(ZOMBIES);
     private int platforms;
 
     private final class Miner implements Expeditions.Travel {

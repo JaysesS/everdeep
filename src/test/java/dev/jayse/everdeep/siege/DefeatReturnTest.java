@@ -6,12 +6,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DefeatReturnTest {
     private static final Landing FREE = new Landing(true, 0, true, false);
     private final UUID player = new UUID(1, 1);
-    private final Siege siege = new Siege(null, 3, new Siege.History(1, 0), Set.of(player));
+    private final Siege siege = new Siege(ZOMBIES, null, 3, new Siege.History(1, 0), Set.of(player));
     private final Cell shared = new Cell(0, 85, 0);
     private final ArrayList<ReturnPoint> moved = new ArrayList<>();
 

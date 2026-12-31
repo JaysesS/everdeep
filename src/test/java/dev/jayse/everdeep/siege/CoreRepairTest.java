@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CoreRepairTest {
@@ -27,7 +28,7 @@ class CoreRepairTest {
 
     private Siege damaged(double health, long coins, Siege.Stage stage) {
         var assets = new BaseAssets(coins, Set.of("iron"), Map.of());
-        return new Siege(new Siege.View(core, health, Wave.announce(3, 2, core), 10, stage,
+        return new Siege(ZOMBIES, new Siege.View(core, health, Wave.announce(3, 2, core, ZOMBIES), 10, stage,
                 Set.of(first.id(), second.id()), Set.of(), 0, Map.of(), WaveRewards.NONE, assets));
     }
 
@@ -122,7 +123,7 @@ class CoreRepairTest {
         var bonus = WaveRewards.Bonus.CORE;
         var rewards = new WaveRewards(Map.of(bonus, 1), bonus, Map.of());
         for (int health : List.of(CoreAttack.DAMAGE, 1100)) {
-            var siege = new Siege(new Siege.View(core, health, Wave.announce(2, 2, core), 0, Siege.Stage.BATTLE,
+            var siege = new Siege(ZOMBIES, new Siege.View(core, health, Wave.announce(2, 2, core, ZOMBIES), 0, Siege.Stage.BATTLE,
                     Set.of(first.id(), second.id()), Set.of(), 1, Map.of(enemy, CoreAttack.NEVER_HIT),
                     rewards, new BaseAssets(10, Set.of(), Map.of())));
             siege.offerRepair(first, core, token, false).orElseThrow();

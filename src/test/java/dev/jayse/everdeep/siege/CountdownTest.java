@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CountdownTest {
@@ -23,7 +24,7 @@ class CountdownTest {
     @CsvSource({"1,36000", "2,18000", "6,18000", "11,36000"})
     void firstModelPreparationTimes(int number, int duration) {
         var center = new Cell(-7, 69, 8);
-        var siege = new Siege(Siege.View.preparation(center, 1000, Wave.announce(number, 2, center)));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 1000, Wave.announce(number, 2, center, ZOMBIES)));
         assertEquals(duration, siege.view().orElseThrow().ticksLeft());
     }
 
@@ -31,8 +32,8 @@ class CountdownTest {
     @ValueSource(ints = {1, 2, 6, 11})
     void oneAnnouncedAttackAfterTheLastActiveTick(int number) {
         var center = new Cell(-7, 69, 8);
-        var wave = Wave.announce(number, 2, center);
-        var siege = new Siege(Siege.View.preparation(center, 1000, wave));
+        var wave = Wave.announce(number, 2, center, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 1000, wave));
         var initial = siege.view().orElseThrow();
         int duration = initial.ticksLeft();
         var home = player(builder, Siege.Dimension.OVERWORLD);
@@ -60,7 +61,7 @@ class CountdownTest {
         assertEquals(wave, remaining.wave());
         assertFalse(wave.groups().isEmpty());
 
-        var restored = new Siege(remaining);
+        var restored = new Siege(ZOMBIES, remaining);
         assertTrue(restored.advance(1, team));
         var attack = restored.view().orElseThrow();
         assertEquals(Siege.Stage.BATTLE, attack.stage());
@@ -73,7 +74,7 @@ class CountdownTest {
             assertEquals(attack, notice.view());
         }
         assertFalse(restored.advance(duration, team));
-        assertFalse(new Siege(attack).advance(1, team));
+        assertFalse(new Siege(ZOMBIES, attack).advance(1, team));
     }
 
     private final Map<UUID, List<Participant.Notice>> received = new HashMap<>();
@@ -84,7 +85,7 @@ class CountdownTest {
     }
 
     private Siege placeWithTwoPlayers() {
-        var siege = new Siege(bound -> 0);
+        var siege = new Siege(ZOMBIES);
         var home = player(builder, Siege.Dimension.OVERWORLD);
         var away = player(miner, Siege.Dimension.MINING);
         var first = List.of(home, away);
@@ -161,7 +162,7 @@ class CountdownTest {
         var north = new Wave.Group(Wave.Enemy.ZOMBIE, 2, Wave.From.NORTH);
         var south = new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.SOUTH);
         var wave = new Wave(1, 2, List.of(north, south));
-        var siege = new Siege(Siege.View.preparation(new Cell(1, 65, 2), 1000, wave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(new Cell(1, 65, 2), 1000, wave));
         var spawned = new ArrayList<Wave.Group>();
         java.util.function.Function<Wave.Group, UUID> spawn = group -> {
             spawned.add(group);
@@ -174,7 +175,7 @@ class CountdownTest {
         siege.advance(wave.preparationTicks(), List.of(player(builder, Siege.Dimension.OVERWORLD), player(miner, Siege.Dimension.MINING)));
         siege.deploy(group -> spawned.size() < 2 ? spawn.apply(group) : null);
         assertEquals(List.of(north, north), spawned);
-        siege = new Siege(siege.view().orElseThrow());
+        siege = new Siege(ZOMBIES, siege.view().orElseThrow());
         siege.deploy(spawn);
         siege.deploy(spawn);
         assertEquals(List.of(north, north, south), spawned);

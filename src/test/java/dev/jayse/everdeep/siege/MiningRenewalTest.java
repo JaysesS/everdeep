@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MiningRenewalTest {
@@ -25,7 +26,7 @@ class MiningRenewalTest {
     private final Cell core = new Cell(0, 68, -40);
     private final Cell tunnel = new Cell(10, 14, 2);
     private final Wave wave = new Wave(1, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
-    private final Siege siege = new Siege(Siege.View.preparation(core, 1000, wave));
+    private final Siege siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
     private final List<Long> opened = new ArrayList<>();
     private final Cell wall = new Cell(5, 68, -40);
     private final Map<Cell, String> world = new HashMap<>(Map.of(entrance, "house", core, "core", wall, "wall"));

@@ -7,12 +7,13 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static dev.jayse.everdeep.siege.Siege.Placement.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CorePlacementTest {
-    private final Siege siege = new Siege();
+    private final Siege siege = new Siege(ZOMBIES);
     private final List<Participant> online = List.of(
             new Participant(new UUID(1, 1), OVERWORLD, true, false, notice -> {}),
             new Participant(new UUID(1, 2), MINING, true, false, notice -> {}));
@@ -116,7 +117,7 @@ class CorePlacementTest {
         new Builder().place();
         siege.advance(100, online);
         var saved = siege.view().orElseThrow();
-        var loaded = new Siege(saved);
+        var loaded = new Siege(ZOMBIES, saved);
         for (var part : blocks) {
             assertFalse(loaded.canRemoveOrMove(part));
         }

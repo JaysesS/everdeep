@@ -14,10 +14,6 @@ public record Wave(int number, int participants, List<Group> groups) {
         groups = List.copyOf(groups);
     }
 
-    public static Wave announce(int number, int participants, Cell center) {
-        return announce(number, participants, center, bound -> 0);
-    }
-
     public static Wave announce(int number, int participants, Cell center, IntUnaryOperator draw) {
         int budget = (number + 3) * (participants + 1);
         var types = Enemy.values();

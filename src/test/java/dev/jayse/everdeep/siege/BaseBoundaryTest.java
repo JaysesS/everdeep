@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BaseBoundaryTest {
@@ -62,7 +63,7 @@ class BaseBoundaryTest {
         blocks.put(unknown, "minecraft:chest");
         contents.put(unknown, 7);
         var saved = new Construction(marks.snapshot());
-        var siege = new Siege();
+        var siege = new Siege(ZOMBIES);
         var site = new Siege.Site() {
             @Override public boolean freeAndSupported(Cell pos) { return true; }
             @Override public boolean install(List<Cell> parts) {

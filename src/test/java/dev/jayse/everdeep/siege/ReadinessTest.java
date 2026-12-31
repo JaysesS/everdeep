@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReadinessTest {
@@ -23,7 +24,7 @@ class ReadinessTest {
     private final List<Participant> online = List.of(first, second);
 
     private Siege preparation(int wave) {
-        return new Siege(Siege.View.preparation(center, 400, Wave.announce(wave, 2, center)), 37);
+        return new Siege(ZOMBIES, Siege.View.preparation(center, 400, Wave.announce(wave, 2, center, ZOMBIES)), 37);
     }
 
     @ParameterizedTest
@@ -87,7 +88,7 @@ class ReadinessTest {
         assertTrue(siege.readyPlayers().isEmpty());
         assertTrue(siege.ready(miner, 37, true, online));
         assertEquals(Siege.Stage.PREPARATION, siege.view().orElseThrow().stage());
-        var restored = new Siege(siege.view().orElseThrow(), 37);
+        var restored = new Siege(ZOMBIES, siege.view().orElseThrow(), 37);
         assertTrue(restored.readyPlayers().isEmpty());
         assertFalse(restored.advance(1, online));
     }
@@ -171,7 +172,7 @@ class ReadinessTest {
     @Test
     void afterWinningTenTheReturningMinerMustConfirmAgainForEleven() {
         var bossWave = new Wave(10, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
-        var siege = new Siege(Siege.View.preparation(center, 700, bossWave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 700, bossWave));
         long previous = siege.battleId();
         siege.ready(builder, previous, true, online);
         siege.ready(miner, previous, true, online);

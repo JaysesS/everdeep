@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CoreStorageTest {
@@ -22,7 +23,7 @@ class CoreStorageTest {
     private final List<Participant> online = List.of(first, second);
     private final UUID a = new UUID(1, 1);
     private final UUID b = new UUID(1, 2);
-    private final Siege siege = new Siege(new Siege.View(core, 500, Wave.announce(2, 2, core), 60,
+    private final Siege siege = new Siege(ZOMBIES, new Siege.View(core, 500, Wave.announce(2, 2, core, ZOMBIES), 60,
             Siege.Stage.PREPARATION, Set.of(), Set.of(), 0, Map.of(), WaveRewards.NONE,
             new BaseAssets(20, Set.of(), Map.of())));
 
@@ -112,7 +113,7 @@ class CoreStorageTest {
         siege.advanceVote(1200, online, n -> 0);
         var next = siege.view().orElseThrow();
         assertEquals(BigInteger.valueOf(12), next.assets().stock().get(ORE));
-        var resumed = new Siege(next);
+        var resumed = new Siege(ZOMBIES, next);
         resumed.advance(next.ticksLeft(), online);
         assertTrue(resumed.openStorage(first, core, b));
         resumed.defenderDied(first.id());

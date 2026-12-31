@@ -207,29 +207,25 @@ public final class Siege {
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
 
-    public Siege() {
-        this(bound -> 0);
-    }
-
     public Siege(IntUnaryOperator waveDraw) {
         this.waveDraw = waveDraw;
     }
 
-    public Siege(View saved) {
-        this(saved, FIRST_BATTLE);
+    public Siege(IntUnaryOperator waveDraw, View saved) {
+        this(waveDraw, saved, FIRST_BATTLE);
     }
 
-    public Siege(View saved, long battleId) {
-        this(saved, battleId, new History(0, 0), Set.of());
+    public Siege(IntUnaryOperator waveDraw, View saved, long battleId) {
+        this(waveDraw, saved, battleId, new History(0, 0), Set.of());
     }
 
-    public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn) {
-        this(saved, battleId, history, awaitingReturn, Map.of(), bound -> 0);
+    public Siege(IntUnaryOperator waveDraw, View saved, long battleId, History history, Set<UUID> awaitingReturn) {
+        this(waveDraw, saved, battleId, history, awaitingReturn, Map.of());
         awaitingReturn.forEach(id -> returnDefeats.put(id, history.defeats));
     }
 
-    public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn, Map<UUID, Integer> returns,
-                 IntUnaryOperator waveDraw) {
+    public Siege(IntUnaryOperator waveDraw, View saved, long battleId, History history, Set<UUID> awaitingReturn,
+                 Map<UUID, Integer> returns) {
         this(waveDraw);
         pendingReturns.addAll(awaitingReturn);
         if (saved != null && saved.stage == Stage.DEFEAT) {

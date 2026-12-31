@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SiegeSaveTest {
@@ -48,7 +49,7 @@ class SiegeSaveTest {
         var returns = new ListTag();
         returns.add(new IntArrayTag(new int[]{1, 2}));
         future.put("returns", returns);
-        var data = SiegeData.load(future, null);
+        var data = SiegeData.load(future, ZOMBIES);
         assertFalse(data.readable());
         assertThrows(IllegalStateException.class, data::siege);
         assertEquals(future, data.save(new CompoundTag(), null));
@@ -56,11 +57,11 @@ class SiegeSaveTest {
 
     @Test
     void twoEntrancesAndOneSharedExitSurviveRestartWithoutACore() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var exit = new Cell(0, 93, 0);
         var entries = Map.of(DEFENDER, new Cell(-420, 68, -76), new UUID(78, 32), new Cell(520, 72, 400));
         data.siege().restoreExpeditions(new Expeditions(exit, entries));
-        var loaded = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         assertEquals(exit, loaded.siege().expeditions().exit());
         assertEquals(entries, loaded.siege().expeditions().entrances());
         assertTrue(loaded.siege().view().isEmpty());
@@ -92,7 +93,7 @@ class SiegeSaveTest {
     void aDefenderJoiningBeforeTheEnemyRecountIsAlreadyPresentForTheNextFall() {
         var old = battle(2);
         old.getList("defenders", Tag.TAG_INT_ARRAY).add(NbtUtils.createUUID(ally.id()));
-        var data = SiegeData.load(old, null);
+        var data = SiegeData.load(old, ZOMBIES);
         var siege = data.siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
         data.onJoin(defender);
@@ -152,12 +153,12 @@ class SiegeSaveTest {
 
     @Test
     void olderBattleMustWaitForLoadedEnemiesBeforeAnyVictory() {
-        var saved = SiegeData.load(battle(2), null);
+        var saved = SiegeData.load(battle(2), ZOMBIES);
         assertTrue(saved.awaitingEnemies());
         assertEquals(2, saved.save(new CompoundTag(), null).getInt("format"));
         saved.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), List.of());
         assertFalse(saved.awaitingEnemies());
-        var reloaded = SiegeData.load(saved.save(new CompoundTag(), null), null);
+        var reloaded = SiegeData.load(saved.save(new CompoundTag(), null), ZOMBIES);
         assertFalse(reloaded.awaitingEnemies());
         assertEquals(1, reloaded.siege().view().orElseThrow().remaining());
         assertTrue(reloaded.siege().enemyDied(ENEMY, List.of()));
@@ -175,8 +176,8 @@ class SiegeSaveTest {
         earned.putInt("HEART", 1);
         tag.put("earned", earned);
         tag.putString("last", "HEART");
-        var data = SiegeData.load(tag, null);
-        var after = SiegeData.load(data.save(new CompoundTag(), null), null).siege().view().orElseThrow();
+        var data = SiegeData.load(tag, ZOMBIES);
+        var after = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege().view().orElseThrow();
         assertEquals(144, after.ticksLeft());
         assertEquals(WaveRewards.Bonus.DAMAGE, after.rewards().votes().get(DEFENDER));
         assertEquals(1, after.rewards().count(WaveRewards.Bonus.HEART));
@@ -186,7 +187,7 @@ class SiegeSaveTest {
     @Test
     void aZombieThroughAPortalStillPreventsVictoryWhenLoadingAnOlderBattle() {
         for (var world : List.of(Siege.Dimension.NETHER, Siege.Dimension.END)) {
-            var data = SiegeData.load(battle(2), null);
+            var data = SiegeData.load(battle(2), ZOMBIES);
             data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(), world, Set.of(ENEMY)), List.of());
             var siege = data.siege();
             assertEquals(1, siege.view().orElseThrow().remaining());
@@ -196,7 +197,7 @@ class SiegeSaveTest {
 
     @Test
     void theFirstPlayerReceivesOnlyTheRecoveredCount() {
-        var data = SiegeData.load(battle(2), null);
+        var data = SiegeData.load(battle(2), ZOMBIES);
         var messages = new RecountMessages(data, DEFENDER);
         var member = messages.member(false);
         var notices = messages.full;
@@ -211,11 +212,11 @@ class SiegeSaveTest {
 
     @Test
     void firstModelWaitsTwentyTicksForAnotherHitEvenAfterReloading() {
-        var data = SiegeData.load(battle(2), null);
+        var data = SiegeData.load(battle(2), ZOMBIES);
         data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), List.of());
         var hits = List.of(new CoreAttack(ENEMY, 0.5, 3.0, 0.5, part -> true));
         assertFalse(data.siege().strikeCore(40, hits, List.of()).isEmpty());
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege();
         assertTrue(restored.strikeCore(40, hits, List.of()).isEmpty());
         assertTrue(restored.strikeCore(59, hits, List.of()).isEmpty());
         assertEquals(data.siege().view().orElseThrow().health(), restored.view().orElseThrow().health());
@@ -225,13 +226,13 @@ class SiegeSaveTest {
 
     @Test
     void aSavedDeathEndsOnlyOnceAndOldWaveEntitiesStayExpiredAcrossRestarts() {
-        var data = SiegeData.load(battle(2), null);
+        var data = SiegeData.load(battle(2), ZOMBIES);
         data.restoreEnemies(Map.of(Siege.Dimension.END, Set.of(ENEMY)), List.of());
         var wave = data.siege().battleId();
         assertTrue(data.siege().defenderDied(DEFENDER));
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         assertEquals(Siege.Outcome.DEFEAT, restored.siege().finishBattle(List.of()));
-        var after = SiegeData.load(restored.save(new CompoundTag(), null), null).siege();
+        var after = SiegeData.load(restored.save(new CompoundTag(), null), ZOMBIES).siege();
         assertTrue(after.view().isEmpty());
         assertTrue(after.expired(wave));
         assertNotEquals(wave, after.battleId());
@@ -253,8 +254,8 @@ class SiegeSaveTest {
         bridge.putString("block", "minecraft:oak_planks");
         works.add(bridge);
         tag.put("works", works);
-        var before = SiegeData.load(tag, null);
-        var active = SiegeData.load(before.save(new CompoundTag(), null), null);
+        var before = SiegeData.load(tag, ZOMBIES);
+        var active = SiegeData.load(before.save(new CompoundTag(), null), ZOMBIES);
         var assets = active.siege().view().orElseThrow().assets();
         assertEquals(200, assets.coins());
         assertTrue(assets.shop().contains("minecraft:iron_ingot"));
@@ -262,7 +263,7 @@ class SiegeSaveTest {
         active.siege().defenderDied(DEFENDER);
         assertEquals(Siege.Outcome.DEFEAT, active.siege().finishBattle(List.of()));
         var saved = active.save(new CompoundTag(), null);
-        var after = SiegeData.load(saved, null).siege();
+        var after = SiegeData.load(saved, ZOMBIES).siege();
         assertTrue(after.view().isEmpty());
         assertEquals(new Siege.History(5, 15), after.history());
         assertTrue(after.pendingReturns().contains(DEFENDER));
@@ -275,7 +276,7 @@ class SiegeSaveTest {
     void repairSavesHealthAndBalanceTogetherButNotPendingOffers() {
         var tag = battle(4);
         tag.putLong("coins", 12);
-        var data = SiegeData.load(tag, null);
+        var data = SiegeData.load(tag, ZOMBIES);
         var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         var siege = data.siege();
         var center = siege.view().orElseThrow().center();
@@ -283,7 +284,7 @@ class SiegeSaveTest {
         assertEquals(CoreRepair.Result.REPAIRED,
                 siege.repair(DEFENDER, ENEMY, CoreRepair.Payment.COINS, p -> fail(), List.of(player)));
         siege.offerRepair(player, center, DEFENDER, false).orElseThrow();
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege();
         assertEquals(1000, restored.view().orElseThrow().health());
         assertEquals(2, restored.view().orElseThrow().assets().coins());
         assertTrue(restored.repairOffer(DEFENDER).isEmpty());
@@ -291,7 +292,7 @@ class SiegeSaveTest {
 
     @Test
     void discoveringOlderEnemiesDoesNotLoseAnAlreadyOpenedRepair() {
-        var data = SiegeData.load(battle(2), null);
+        var data = SiegeData.load(battle(2), ZOMBIES);
         var member = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         var center = data.siege().view().orElseThrow().center();
         var token = new UUID(3, 4);
@@ -307,7 +308,7 @@ class SiegeSaveTest {
 
     @Test
     void storagePersistsCountsBeyondLongWithoutKeepingSessionTokens() {
-        var data = SiegeData.load(battle(4), null);
+        var data = SiegeData.load(battle(4), ZOMBIES);
         var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         var online = List.of(player);
         var siege = data.siege();
@@ -317,18 +318,18 @@ class SiegeSaveTest {
         var stock = tag.getCompound("stock");
         var count = BigInteger.valueOf(Long.MAX_VALUE);
         stock.putByteArray("minecraft:cobblestone", count.toByteArray());
-        var restored = SiegeData.load(tag, null);
+        var restored = SiegeData.load(tag, ZOMBIES);
         var active = restored.siege();
         active.openStorage(player, active.view().orElseThrow().center(), ENEMY);
         active.deliver("minecraft:cobblestone", 5, online);
-        var copy = SiegeData.load(restored.save(new CompoundTag(), null), null).siege();
+        var copy = SiegeData.load(restored.save(new CompoundTag(), null), ZOMBIES).siege();
         assertEquals(Map.of("minecraft:raw_iron", BigInteger.valueOf(3),
                 "minecraft:cobblestone", count.add(BigInteger.valueOf(5))), copy.view().orElseThrow().assets().stock());
         assertTrue(copy.storageAccess(DEFENDER).isEmpty());
     }
 
     private SiegeData placed() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         placeCore(data);
         return data;
     }
@@ -367,7 +368,7 @@ class SiegeSaveTest {
         assertFalse(siege.respawn(alive, List.of(alive)));
         assertEquals(before, notices.getLast().view());
         assertTrue(siege.disconnected(alive, List.of()));
-        var saved = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var saved = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         var persisted = new CompoundTag();
         var restored = MiningWorlds.login(playerTag.copy(), saved, DEFENDER, persisted);
         assertFalse(saved.applyInventoryLoss(DEFENDER, persisted, () -> fail("ordinary respawn")));
@@ -464,7 +465,7 @@ class SiegeSaveTest {
         clearWave(siege, solo);
         startSecondWave(siege, solo);
         lose(siege);
-        return SiegeData.load(data.save(new CompoundTag(), null), null);
+        return SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
     }
 
     private void startSecondWave(Siege siege, List<Participant> voters) {
@@ -514,7 +515,7 @@ class SiegeSaveTest {
     }
 
     private SiegeData resume(CompoundTag snapshot, List<Participant> present) {
-        var data = SiegeData.load(snapshot, null);
+        var data = SiegeData.load(snapshot, ZOMBIES);
         assertTrue(data.siege().pauseIfNeeded(List.of()));
         assertTrue(data.siege().resume(ally.id(), data.siege().battleId(), present));
         return data;
@@ -551,19 +552,19 @@ class SiegeSaveTest {
         }
         loseCore(restored.siege());
         var lostWorld = restored.save(new CompoundTag(), null);
-        var after = SiegeData.load(lostWorld, null);
+        var after = SiegeData.load(lostWorld, ZOMBIES);
         MiningWorlds.login(new CompoundTag(), after, DEFENDER, player);
         assertEquals(20, login(after, player, 1));
         assertTrue(after.siege().pendingReturns().contains(DEFENDER));
         assertFalse(after.siege().returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
                 p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> false));
-        after = SiegeData.load(lostWorld, null);
+        after = SiegeData.load(lostWorld, ZOMBIES);
         player = player.copy();
         MiningWorlds.login(new CompoundTag(), after, DEFENDER, player);
         assertEquals(14, login(after, player, 14));
         assertTrue(after.siege().pendingReturns().contains(DEFENDER));
         returnAfterLoss(after, player);
-        var reloaded = SiegeData.load(after.save(new CompoundTag(), null), null);
+        var reloaded = SiegeData.load(after.save(new CompoundTag(), null), ZOMBIES);
         MiningWorlds.login(new CompoundTag(), reloaded, DEFENDER, player);
         assertEquals(16, login(reloaded, player, 16));
         assertFalse(reloaded.siege().pendingReturns().contains(DEFENDER));
@@ -596,7 +597,7 @@ class SiegeSaveTest {
         fall(replay, player);
         if (rebuilt) {
             lose(replay.siege());
-            var after = SiegeData.load(replay.save(new CompoundTag(), null), null);
+            var after = SiegeData.load(replay.save(new CompoundTag(), null), ZOMBIES);
             MiningWorlds.login(new CompoundTag(), after, DEFENDER, living);
             assertTrue(after.siege().pendingReturns().contains(DEFENDER));
             assertEquals(20, login(after, living, 15));
@@ -617,15 +618,15 @@ class SiegeSaveTest {
         var player = new CompoundTag();
         var before = beforeLoss(data);
         loseAndReturn(data, player, true);
-        var replay = SiegeData.load(before, null);
+        var replay = SiegeData.load(before, ZOMBIES);
         assertEquals(17, login(replay, player, 17));
         var living = player.copy();
         fall(replay, player);
-        replay = SiegeData.load(savedFirst.equals("player") ? before : replay.save(new CompoundTag(), null), null);
+        replay = SiegeData.load(savedFirst.equals("player") ? before : replay.save(new CompoundTag(), null), ZOMBIES);
         if (savedFirst.equals("world")) player = living;
         assertEquals(1, login(replay, player, savedFirst.equals("world") ? 17 : 1));
         lose(replay.siege());
-        replay = SiegeData.load(replay.save(new CompoundTag(), null), null);
+        replay = SiegeData.load(replay.save(new CompoundTag(), null), ZOMBIES);
         if (savedFirst.equals("defeat")) player = living;
         MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
         assertEquals(20, login(replay, player, savedFirst.equals("defeat") ? 17 : 1));
@@ -651,19 +652,19 @@ class SiegeSaveTest {
         var voters = leftDuringBattle ? team : solo;
         startSecondWave(siege, voters);
         var secondWave = data.save(new CompoundTag(), null);
-        data = SiegeData.load(secondWave, null);
+        data = SiegeData.load(secondWave, ZOMBIES);
         siege = data.siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
         assertTrue(siege.resume(ally.id(), siege.battleId(), solo));
         loseCore(siege);
-        var after = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var after = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         assertEquals(13, login(after, player, 13));
         assertEquals(20, login(after, fallen, 1));
         assertEquals(20, login(after, before, 14));
         assertEquals(8, login(after, before.copy(), 8));
 
         if (leftDuringBattle) after.recordReturn(DEFENDER, player);
-        var replay = SiegeData.load(secondWave, null);
+        var replay = SiegeData.load(secondWave, ZOMBIES);
         assertTrue(replay.siege().pauseIfNeeded(List.of()));
         MiningWorlds.login(new CompoundTag(), replay, DEFENDER, player);
         assertEquals(13, login(replay, player, 13));
@@ -679,7 +680,7 @@ class SiegeSaveTest {
     void defeatAlreadyRestoredAlsoSupersedesAnEarlierPendingVictory() {
         var player = new CompoundTag();
         var data = defendingAlone(player);
-        var earlier = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var earlier = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         lose(data.siege());
         assertEquals(20, login(data, player, 1));
         returnAfterLoss(data, player);
@@ -688,7 +689,7 @@ class SiegeSaveTest {
         assertEquals(17, login(earlier, player, 1));
         assertFalse(earlier.siege().revive(DEFENDER, new Cell(0, 64, 0), p -> fail(), c -> fail(), p -> fail()));
         assertTrue(earlier.siege().openVote(team));
-        var restored = SiegeData.load(earlier.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(earlier.save(new CompoundTag(), null), ZOMBIES);
         assertEquals(15, login(restored, player.copy(), 15));
         assertEquals(Siege.Admission.VOTER, restored.siege().view().orElseThrow().admission(DEFENDER));
     }
@@ -697,7 +698,7 @@ class SiegeSaveTest {
     void defeatReplayedAfterRespawnRestoresTheSavedWoundWithoutAnotherHeal() {
         var player = new CompoundTag();
         var data = defendingAlone(player);
-        var earlier = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var earlier = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         lose(data.siege());
         assertEquals(20, login(data, player, 1));
         data.recordReturn(DEFENDER, player);
@@ -744,7 +745,7 @@ class SiegeSaveTest {
     @Test
     void defeatAfterASecondFallRecordedBeforeSeparateDeathHistory() throws IOException {
         // Same sequence as above, both files written by a6a9305.
-        checkSecondFall(SiegeData.load(formatFive("a6a9305/world.nbt"), null), formatFive("a6a9305/player.nbt"));
+        checkSecondFall(SiegeData.load(formatFive("a6a9305/world.nbt"), ZOMBIES), formatFive("a6a9305/player.nbt"));
     }
 
     private void checkSecondFall(SiegeData after, CompoundTag living) {
@@ -790,7 +791,7 @@ class SiegeSaveTest {
             assertFalse(replay.siege().awaitingSafeReturn(DEFENDER));
             startSecondWave(replay.siege(), team);
             loseCore(replay.siege());
-            var later = SiegeData.load(replay.save(new CompoundTag(), null), null);
+            var later = SiegeData.load(replay.save(new CompoundTag(), null), ZOMBIES);
             MiningWorlds.login(new CompoundTag(), later, DEFENDER, saved);
             assertEquals(16, login(later, saved, 16));
             assertTrue(later.siege().awaitingSafeReturn(DEFENDER));
@@ -803,7 +804,7 @@ class SiegeSaveTest {
     @ParameterizedTest
     @ValueSource(strings = {"3b52c61", "05f1de7"})
     void defeatAfterUpgradingBeforeTheFirstCoreRequiresTheNextTransfer(String version) throws IOException {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var player = formatFive(version + "/pending.nbt");
         MiningWorlds.login(new CompoundTag(), data, DEFENDER, player);
@@ -843,7 +844,7 @@ class SiegeSaveTest {
         assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
         loseCore(siege);
-        var after = SiegeData.load(replay.save(new CompoundTag(), null), null);
+        var after = SiegeData.load(replay.save(new CompoundTag(), null), ZOMBIES);
         assertEquals(16, login(after, player, 16));
         assertTrue(after.siege().awaitingSafeReturn(DEFENDER));
     }
@@ -881,7 +882,7 @@ class SiegeSaveTest {
         assertEquals(20, login(data, player, 1));
         assertFalse(siege.returnAfterDefeat(DEFENDER, null, new Cell(0, 64, 0),
                 p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> false));
-        var restored = SiegeData.load(firstLoss, null);
+        var restored = SiegeData.load(firstLoss, ZOMBIES);
         assertEquals(16, login(restored, player, 16));
         assertTrue(restored.siege().awaitingSafeReturn(DEFENDER));
         returnAfterLoss(restored, player);
@@ -901,7 +902,7 @@ class SiegeSaveTest {
         var past = resume(before, List.of(ally));
         loseCore(past.siege());
         assertEquals(20, login(past, player, 1));
-        var restored = SiegeData.load(past.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(past.save(new CompoundTag(), null), ZOMBIES);
         MiningWorlds.login(new CompoundTag(), restored, DEFENDER, living);
         assertTrue(restored.siege().awaitingSafeReturn(DEFENDER));
         assertEquals(20, login(restored, living, 17));
@@ -919,7 +920,7 @@ class SiegeSaveTest {
         loseCore(data.siege());
         assertEquals(20, login(data, earlier, 1));
         assertTrue(data.siege().awaitingSafeReturn(DEFENDER));
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         MiningWorlds.login(new CompoundTag(), restored, DEFENDER, player);
         assertEquals(13, login(restored, player, 13));
         assertFalse(restored.siege().awaitingSafeReturn(DEFENDER));
@@ -950,7 +951,7 @@ class SiegeSaveTest {
     void defeatAlreadyTransferredRestoresSurvivalOnTheAnnouncement() {
         var player = new CompoundTag();
         var data = defendingAlone(player);
-        var earlier = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var earlier = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         lose(data.siege());
         assertEquals(20, login(data, player, 1));
         returnAfterLoss(data, player);
@@ -1021,7 +1022,7 @@ class SiegeSaveTest {
         var before = data.save(new CompoundTag(), null);
         clearWave(data.siege(), team);
         revive(data, player);
-        var earlier = SiegeData.load(before, null);
+        var earlier = SiegeData.load(before, ZOMBIES);
         assertEquals(1, login(earlier, player, 13));
         var after = missVictoryThenDefeat(earlier);
         assertEquals(13, login(after, player, 1));
@@ -1037,7 +1038,7 @@ class SiegeSaveTest {
     @Test
     void defeatOfAnotherPlayerDoesNotRequireMovingAVictorFromEarlyFormatFive() throws IOException {
         // 3b52c61 persisted a mandatory return for a player who missed the final battle.
-        var data = SiegeData.load(formatFive("3b52c61/world.nbt"), null);
+        var data = SiegeData.load(formatFive("3b52c61/world.nbt"), ZOMBIES);
         var player = formatFive("3b52c61/player.nbt");
         assertEquals(Set.of(ally.id()), data.siege().lastDefeat().orElseThrow().defenders());
         MiningWorlds.login(new CompoundTag(), data, DEFENDER, player);
@@ -1052,7 +1053,7 @@ class SiegeSaveTest {
         var rebuilt = formatFive("world.nbt");
         assertEquals(5, rebuilt.getInt("format"));
         assertFalse(rebuilt.contains("lastDefeat"));
-        var after = SiegeData.load(rebuilt, null);
+        var after = SiegeData.load(rebuilt, ZOMBIES);
         assertEquals(20, login(after, player, 1));
         assertEquals(12, login(after, player.copy(), 12));
     }
@@ -1065,7 +1066,7 @@ class SiegeSaveTest {
         var beforeVictory = data.save(new CompoundTag(), null);
         clearWave(original, team);
         revive(data, player);
-        var recovered = SiegeData.load(beforeVictory, null);
+        var recovered = SiegeData.load(beforeVictory, ZOMBIES);
         var health = new ArrayList<Float>();
         recovered.restoreObserver(DEFENDER, player, 13f, health::add);
         assertEquals(List.of(1f), health);
@@ -1086,7 +1087,7 @@ class SiegeSaveTest {
         var data = defendingAlone(beforeDeath.copy());
         var original = data.siege();
         assertTrue(original.pauseIfNeeded(List.of()));
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         var siege = restored.siege();
         var player = beforeDeath.copy();
         restored.settleObserverLoss(DEFENDER, player, () -> fail("no outcome yet"));
@@ -1102,7 +1103,7 @@ class SiegeSaveTest {
         restored.settleObserverLoss(DEFENDER, player, () -> conditions.add(DEFENDER));
         restored.settleObserverLoss(DEFENDER, player.copy(), () -> fail("already restored"));
         assertEquals(List.of(DEFENDER), conditions);
-        var missed = SiegeData.load(restored.save(new CompoundTag(), null), null);
+        var missed = SiegeData.load(restored.save(new CompoundTag(), null), ZOMBIES);
         missed.settleObserverLoss(DEFENDER, beforeDeath, () -> conditions.add(DEFENDER));
         missed.settleObserverLoss(DEFENDER, beforeDeath.copy(), () -> fail("already applied on login"));
         assertEquals(List.of(DEFENDER, DEFENDER), conditions);
@@ -1116,7 +1117,7 @@ class SiegeSaveTest {
         saved.putDouble("health", 0.1);
         saved.put("enemies", new ListTag());
         saved.getList("enemies", Tag.TAG_INT_ARRAY).add(NbtUtils.createUUID(ENEMY));
-        var data = SiegeData.load(saved, null);
+        var data = SiegeData.load(saved, ZOMBIES);
         var siege = data.siege();
         var dead = new CompoundTag();
         var living = new CompoundTag();
@@ -1126,7 +1127,7 @@ class SiegeSaveTest {
         data.settleObserverLoss(DEFENDER, dead, () -> fail("the battle is not over"));
         assertFalse(siege.strikeCore(20, List.of(new CoreAttack(ENEMY, 0.5, 1, 0.5, p -> true)), List.of()).isEmpty());
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of()));
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         restored.settleObserverLoss(DEFENDER, dead, () -> conditions.add(DEFENDER));
         restored.settleObserverLoss(ally, living, () -> conditions.add(ally));
         restored.settleObserverLoss(DEFENDER, dead.copy(), () -> fail("already restored"));
@@ -1168,7 +1169,7 @@ class SiegeSaveTest {
         var pending = new ListTag();
         pending.add(stale);
         world.put("revivals", pending);
-        var siege = SiegeData.load(world, null).siege();
+        var siege = SiegeData.load(world, ZOMBIES).siege();
         assertTrue(siege.resume(ally.id(), 2, List.of(ally)));
         assertFalse(siege.revive(DEFENDER, new Cell(0, 64, 0), p -> fail("before victory"), c -> fail(), p -> fail()));
         assertEquals(Siege.Admission.OBSERVER, siege.view().orElseThrow().admission(DEFENDER));
@@ -1197,13 +1198,13 @@ class SiegeSaveTest {
             assertFalse(data.canClaimItems(saved));
             if (battleId == 2) {
                 player = beforeFirstReturn ? firstDeath : previous;
-                data = SiegeData.load(data.save(new CompoundTag(), null), null);
+                data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
                 data.reconcileRevival(DEFENDER, player);
                 assertEquals(Siege.Admission.OBSERVER, data.siege().view().orElseThrow().admission(DEFENDER));
                 assertFalse(data.siege().revive(DEFENDER, new Cell(0, 64, 0), p -> fail(), c -> fail(), p -> fail()));
             }
             clearWave(data.siege(), List.of(ally));
-            var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+            var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
             restored.reconcileRevival(DEFENDER, player);
             var siege = restored.siege();
             var pending = siege.view().orElseThrow().revivals().get(DEFENDER);
@@ -1232,7 +1233,7 @@ class SiegeSaveTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void playerSavedWhileWatchingReturnsSafelyWhenTheWorldPredatesTheCore(boolean rebuildBeforeLanding) {
-        var original = new SiegeData();
+        var original = new SiegeData(ZOMBIES);
         var emptyWorld = original.save(new CompoundTag(), null);
         placeCore(original);
         var siege = original.siege();
@@ -1246,7 +1247,7 @@ class SiegeSaveTest {
         WaitingMode.sync(held, GameType.SURVIVAL, true, modes::add);
         assertFalse(siege.disconnected(defender, List.of(ally)));
 
-        var recovery = SiegeData.load(emptyWorld, null);
+        var recovery = SiegeData.load(emptyWorld, ZOMBIES);
         player = player.copy();
         MiningWorlds.login(new CompoundTag(), recovery, DEFENDER, player);
         assertTrue(recovery.siege().awaitingSafeReturn(DEFENDER));
@@ -1259,7 +1260,7 @@ class SiegeSaveTest {
                 p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> false));
         if (rebuildBeforeLanding) placeCore(recovery);
 
-        var restored = SiegeData.load(recovery.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(recovery.save(new CompoundTag(), null), ZOMBIES);
         player = player.copy();
         assertEquals(16, login(restored, player, 16));
         assertTrue(restored.siege().watchOnly(DEFENDER));
@@ -1295,11 +1296,11 @@ class SiegeSaveTest {
         var player = new CompoundTag();
         defendingAlone(player);
         var fallen = player.copy();
-        var recovery = new SiegeData();
+        var recovery = new SiegeData(ZOMBIES);
         assertEquals(20, login(recovery, player, 1));
         returnAfterLoss(recovery, player);
-        var earlier = (playerAhead ? new SiegeData() : recovery).save(new CompoundTag(), null);
-        var restored = SiegeData.load(earlier, null);
+        var earlier = (playerAhead ? new SiegeData(ZOMBIES) : recovery).save(new CompoundTag(), null);
+        var restored = SiegeData.load(earlier, ZOMBIES);
         if (playerAhead) {
             assertEquals(13, login(restored, player, 13));
             assertFalse(restored.siege().watchOnly(DEFENDER));
@@ -1331,21 +1332,21 @@ class SiegeSaveTest {
         assertTrue(siege.defenderDied(defender));
         data.recordObserver(DEFENDER, tag);
         var firstDeath = tag.copy();
-        var restored = SiegeData.load(before, null);
+        var restored = SiegeData.load(before, ZOMBIES);
         restored.reconcileRevival(DEFENDER, tag);
         var pendingRollback = restored.save(new CompoundTag(), null);
-        restored = SiegeData.load(pendingRollback, null);
+        restored = SiegeData.load(pendingRollback, ZOMBIES);
         var game = restored.siege();
         assertEquals(Siege.Admission.RETURNING, game.view().orElseThrow().admission(DEFENDER));
         revive(restored, tag);
-        var replay = SiegeData.load(pendingRollback, null);
+        var replay = SiegeData.load(pendingRollback, ZOMBIES);
         replay.reconcileRevival(DEFENDER, tag);
         assertFalse(replay.siege().revive(DEFENDER, new Cell(0, 64, 0), p -> fail(), c -> fail(), p -> fail()));
         var compensated = tag.copy();
         assertTrue(game.advance(game.view().orElseThrow().ticksLeft(), team));
         var repeatedBattle = restored.save(new CompoundTag(), null);
         if (!stalePlayer) {
-            var oldPlayer = SiegeData.load(repeatedBattle, null);
+            var oldPlayer = SiegeData.load(repeatedBattle, ZOMBIES);
             oldPlayer.reconcileRevival(DEFENDER, firstDeath);
             assertTrue(oldPlayer.siege().view().orElseThrow().livingDefender(DEFENDER));
             revive(oldPlayer, firstDeath);
@@ -1356,11 +1357,11 @@ class SiegeSaveTest {
         assertTrue(game.view().orElseThrow().livingDefender(DEFENDER));
         assertTrue(game.defenderDied(defender));
         restored.recordObserver(DEFENDER, tag);
-        var playerAhead = SiegeData.load(repeatedBattle, null);
+        var playerAhead = SiegeData.load(repeatedBattle, ZOMBIES);
         playerAhead.reconcileRevival(DEFENDER, tag);
         assertEquals(Siege.Admission.OBSERVER, playerAhead.siege().view().orElseThrow().admission(DEFENDER));
         if (stalePlayer) tag = compensated;
-        restored = SiegeData.load(restored.save(new CompoundTag(), null), null);
+        restored = SiegeData.load(restored.save(new CompoundTag(), null), ZOMBIES);
         game = restored.siege();
         restored.reconcileRevival(DEFENDER, tag);
         assertEquals(Siege.Admission.OBSERVER, game.view().orElseThrow().admission(DEFENDER));
@@ -1373,11 +1374,11 @@ class SiegeSaveTest {
         assertTrue(game.vote(1, DEFENDER, WaveRewards.Bonus.HEART, team, n -> fail()));
         assertTrue(game.vote(1, ally.id(), WaveRewards.Bonus.HEART, team, n -> fail()));
         var afterVote = restored.save(new CompoundTag(), null);
-        var reloaded = SiegeData.load(afterVote, null);
+        var reloaded = SiegeData.load(afterVote, ZOMBIES);
         reloaded.reconcileRevival(DEFENDER, beforeSecondReturn);
         assertEquals(Siege.Admission.RETURNING, reloaded.siege().view().orElseThrow().admission(DEFENDER));
         revive(reloaded, beforeSecondReturn);
-        reloaded = SiegeData.load(afterVote, null);
+        reloaded = SiegeData.load(afterVote, ZOMBIES);
         reloaded.reconcileRevival(DEFENDER, beforeSecondReturn);
         assertEquals(Siege.Admission.PREPARING, reloaded.siege().view().orElseThrow().admission(DEFENDER));
     }
@@ -1394,7 +1395,7 @@ class SiegeSaveTest {
         var playerTag = new CompoundTag();
         assertTrue(siege.defenderDied(builder));
         data.recordObserver(DEFENDER, playerTag);
-        var restored = SiegeData.load(world, null);
+        var restored = SiegeData.load(world, ZOMBIES);
         assertTrue(restored.siege().pauseIfNeeded(List.of()));
         restored.reconcileRevival(DEFENDER, playerTag);
         var battle = restored.siege().view().orElseThrow();
@@ -1422,7 +1423,7 @@ class SiegeSaveTest {
         assertFalse(data.canClaimItems(held));
         var olderPlayer = playerTag.copy();
         assertFalse(siege.disconnected(observer, List.of(ally)));
-        var pending = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var pending = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         siege = pending.siege();
         pending.onJoin(observer);
         assertTrue(notices.getLast().view().watchOnly(DEFENDER));
@@ -1436,7 +1437,7 @@ class SiegeSaveTest {
         assertEquals(Siege.Stage.REWARD, siege.view().orElseThrow().stage());
         assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.HEART, List.of(ally), n -> fail()));
         var olderWorld = pending.save(new CompoundTag(), null);
-        var restored = SiegeData.load(olderWorld, null);
+        var restored = SiegeData.load(olderWorld, ZOMBIES);
         var world = restored.siege();
         var view = world.view().orElseThrow();
         assertEquals(Siege.Stage.PREPARATION, view.stage());
@@ -1461,7 +1462,7 @@ class SiegeSaveTest {
         expected.add(secondSlot);
         var newerWorld = restored.save(new CompoundTag(), null);
         for (var saved : List.of(olderWorld, newerWorld)) {
-            var reloaded = SiegeData.load(saved, null);
+            var reloaded = SiegeData.load(saved, ZOMBIES);
             var loaded = playerTag.copy();
             reloaded.reconcileRevival(DEFENDER, loaded);
             reloaded.onJoin(observer);
@@ -1470,7 +1471,7 @@ class SiegeSaveTest {
             ObserverItems.deliver(loaded.getCompound(Player.PERSISTED_NBT_TAG), item -> fail("duplicate cursor"));
             assertEquals(expected, loaded.get("Inventory"));
         }
-        var delayed = SiegeData.load(newerWorld, null);
+        var delayed = SiegeData.load(newerWorld, ZOMBIES);
         delayed.reconcileRevival(DEFENDER, olderPlayer);
         assertTrue(delayed.siege().view().orElseThrow().watchOnly(DEFENDER));
         assertTrue(delayed.siege().revive(DEFENDER, new Cell(0, 64, 0), point -> new ReturnPoint.Landing(true, 0, true, false),
@@ -1504,7 +1505,7 @@ class SiegeSaveTest {
         WaitingMode.sync(saved, GameType.ADVENTURE, notices.getLast().view().watchOnly(guest.id()), changes::add);
         assertEquals(List.of(GameType.SPECTATOR), changes);
         assertTrue(siege.disconnected(player, List.of(guest, fallen)));
-        var reloaded = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var reloaded = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         var restored = reloaded.siege();
         var persisted = saved.copy();
         notices.clear();
@@ -1539,18 +1540,18 @@ class SiegeSaveTest {
         var before = offline.view().orElseThrow();
         assertTrue(offline.disconnected(player, List.of()));
         notices.clear();
-        var returned = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var returned = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         returned.onJoin(player);
         assertTrue(notices.getFirst().paused());
         assertEquals(before, notices.getFirst().view());
-        var again = SiegeData.load(returned.save(new CompoundTag(), null), null);
+        var again = SiegeData.load(returned.save(new CompoundTag(), null), ZOMBIES);
         notices.clear();
         again.onJoin(player);
         assertTrue(notices.getFirst().paused());
         assertTrue(again.siege().resume(DEFENDER, offline.battleId(), List.of(player)));
         assertEquals(before, notices.getLast().view());
         assertFalse(notices.getLast().paused());
-        assertFalse(SiegeData.load(again.save(new CompoundTag(), null), null).siege().paused());
+        assertFalse(SiegeData.load(again.save(new CompoundTag(), null), ZOMBIES).siege().paused());
     }
 
     @Test
@@ -1562,7 +1563,7 @@ class SiegeSaveTest {
         assertFalse(data.siege().pauseIfNeeded(team));
         data.siege().advance(data.siege().view().orElseThrow().ticksLeft() - 2384, team);
         assertTrue(data.siege().disconnected(end, List.of()));
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         var siege = restored.siege();
         notices.clear();
         restored.onJoin(end);

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OrdinaryDeathTest {
@@ -14,7 +15,7 @@ class OrdinaryDeathTest {
     private final Cell core = new Cell(1, 70, 7);
     private final Wave wave = new Wave(3, 1, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
     private final BaseAssets treasury = new BaseAssets(37, Set.of(), Map.of());
-    private final Siege siege = new Siege(new Siege.View(core, 860, wave, 40, Siege.Stage.PREPARATION,
+    private final Siege siege = new Siege(ZOMBIES, new Siege.View(core, 860, wave, 40, Siege.Stage.PREPARATION,
             Set.of(), Set.of(), 0, Map.of(), WaveRewards.NONE, treasury));
     private final List<Participant.Notice> updates = new ArrayList<>();
     private final Participant dead = new Participant(id, Siege.Dimension.MINING, false, false, updates::add);

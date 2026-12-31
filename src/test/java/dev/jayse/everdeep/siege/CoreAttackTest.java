@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CoreAttackTest {
@@ -23,7 +24,7 @@ class CoreAttackTest {
 
     private Siege battle(double health) {
         var wave = new Wave(1, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 2, Wave.From.NORTH)));
-        var siege = new Siege(Siege.View.preparation(center, health, wave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, health, wave));
         siege.advance(wave.preparationTicks(), team);
         var ids = List.of(zombie, second).iterator();
         siege.deploy(group -> ids.next());
@@ -45,7 +46,7 @@ class CoreAttackTest {
         assertEquals(after, left.getLast().view().health());
         assertEquals(2, left.size());
         assertEquals(left, right);
-        siege = new Siege(siege.view().orElseThrow());
+        siege = new Siege(ZOMBIES, siege.view().orElseThrow());
         assertTrue(siege.strikeCore(20, List.of(hit), team).isEmpty());
         assertEquals(after, siege.view().orElseThrow().health());
         assertFalse(siege.strikeCore(20 + CoreAttack.INTERVAL, List.of(hit), team).isEmpty());
@@ -65,7 +66,7 @@ class CoreAttackTest {
 
     @Test
     void neitherAnOrdinaryMobNorAnExplosionOutsideBattleDamagesTheCore() {
-        var siege = new Siege(Siege.View.preparation(center, 950, Wave.announce(1, 2, center)));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 950, Wave.announce(1, 2, center, ZOMBIES)));
         assertTrue(siege.strikeCore(20, List.of(attack(ordinary)), team).isEmpty());
         var restored = new ArrayList<Cell>();
         siege.onBlockReplaced(corner, restored::add);

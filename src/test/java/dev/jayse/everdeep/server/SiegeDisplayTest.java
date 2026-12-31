@@ -11,14 +11,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SiegeDisplayTest {
     @Test
     void everyoneSeesTheSamePhaseWithTheirOwnAdmissionEvenOnPause() {
         var center = new Cell(1, 66, 1);
-        var wave = Wave.announce(1, 2, center);
-        var siege = new Siege(Siege.View.preparation(center, 1000, wave));
+        var wave = Wave.announce(1, 2, center, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 1000, wave));
         var one = new Participant(new UUID(1, 1), Siege.Dimension.END, true, false, ignored -> {});
         var two = new Participant(new UUID(1, 2), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
         var guest = new UUID(1, 3);
@@ -51,7 +52,7 @@ class SiegeDisplayTest {
     void victoryEndsViewingWithoutGivingTheNewcomerAVote() {
         var center = new Cell(1, 66, 1);
         var wave = new Wave(1, 1, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
-        var siege = new Siege(Siege.View.preparation(center, 1000, wave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(center, 1000, wave));
         var one = new Participant(new UUID(1, 1), Siege.Dimension.END, true, false, ignored -> {});
         var guest = new UUID(1, 3);
         var team = List.of(one);
@@ -70,9 +71,9 @@ class SiegeDisplayTest {
     @Test
     void hiddenChatStillReceivesTheFullAnnouncementOnJoinAndAtBattleStart() {
         var center = new Cell(1, 66, 1);
-        var wave = Wave.announce(1, 1, center);
+        var wave = Wave.announce(1, 1, center, ZOMBIES);
         var preparation = Siege.View.preparation(center, 1000, wave);
-        var siege = new Siege(preparation);
+        var siege = new Siege(ZOMBIES, preparation);
         var shown = new ArrayList<Component>();
         var display = new SiegeDisplay(shown::add, ignored -> {}, choice -> fail());
         var member = new Participant(new UUID(1, 2), Siege.Dimension.END, true, false, n -> {});

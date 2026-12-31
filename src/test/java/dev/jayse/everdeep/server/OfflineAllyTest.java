@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OfflineAllyTest {
@@ -27,7 +28,7 @@ class OfflineAllyTest {
     private final Cell core = new Cell(1, 68, 0);
 
     private SiegeData leaveBattle() {
-        var data = new SiegeData();
+        var data = new SiegeData(ZOMBIES);
         var siege = data.siege();
         var target = new Siege.Target(core, new Cell(1, 67, 0));
         var team = List.of(builder, ally);
@@ -55,7 +56,7 @@ class OfflineAllyTest {
         assertEquals(Siege.Admission.OBSERVER, battle.admission(builder.id()));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(observer)));
         siege.disconnected(observer, List.of());
-        var saved = SiegeData.load(data.save(new CompoundTag(), null), null);
+        var saved = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
         var resumed = saved.siege();
         left.clear();
         right.clear();
@@ -91,7 +92,7 @@ class OfflineAllyTest {
 
     private Siege battleWithOneHitLeft() {
         var wave = new Wave(4, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
-        var siege = new Siege(Siege.View.preparation(core, 0.5, wave));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 0.5, wave));
         assertTrue(siege.advance(wave.preparationTicks(), List.of(ally, builder)));
         assertTrue(siege.deploy(group -> enemy));
         assertFalse(siege.disconnected(ally, List.of(builder)));
@@ -132,7 +133,7 @@ class OfflineAllyTest {
     void resumeRestoresWhoIsMissingWithoutCountingAnEarlierReturnTwice() {
         var data = leaveBattle();
         assertTrue(data.siege().pauseIfNeeded(List.of()));
-        var siege = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
+        var siege = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege();
         assertTrue(siege.resume(builder.id(), siege.battleId(), List.of(builder)));
         assertTrue(siege.defenderDied(builder));
         assertFalse(siege.disconnected(observer, List.of()));
@@ -167,7 +168,7 @@ class OfflineAllyTest {
         assertFalse(siege.deploy(group -> fail("no reinforcements on pause")));
         assertTrue(siege.strikeCore(tick + CoreAttack.INTERVAL, attacks, watching).isEmpty());
 
-        var restored = SiegeData.load(data.save(new CompoundTag(), null), null).siege();
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege();
         assertEquals(paused, restored.view().orElseThrow());
         var present = List.of(ally, observer);
         assertFalse(restored.pauseAfterCombat(present, () -> fail("waiting for manual resume")));

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClearanceTest {
@@ -24,7 +25,7 @@ class ClearanceTest {
     private Siege battle() {
         var group = new Wave.Group(Wave.Enemy.ZOMBIE, 2, Wave.From.NORTH);
         var announced = new Wave(1, 2, List.of(group));
-        var siege = new Siege(Siege.View.preparation(new Cell(1, 65, 1), 900, announced));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(new Cell(1, 65, 1), 900, announced));
         assertTrue(siege.advance(announced.preparationTicks(), team));
         return siege;
     }
@@ -43,7 +44,7 @@ class ClearanceTest {
         assertEquals(siege.view().orElseThrow(), messages.getLast().view());
         assertEquals(messages, otherMessages);
 
-        siege = new Siege(siege.view().orElseThrow());
+        siege = new Siege(ZOMBIES, siege.view().orElseThrow());
         siege.deploy(group -> reserve);
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertTrue(siege.enemyDied(reserve, team));
@@ -76,7 +77,7 @@ class ClearanceTest {
         assertFalse(siege.vote(2, first, WaveRewards.Bonus.CORE, team, i -> 0));
         assertFalse(siege.vote(1, ordinary, WaveRewards.Bonus.CORE, team, i -> 0));
         assertTrue(siege.vote(1, first, WaveRewards.Bonus.CORE, team, i -> 0));
-        siege = new Siege(siege.view().orElseThrow());
+        siege = new Siege(ZOMBIES, siege.view().orElseThrow());
         assertTrue(siege.vote(1, second, WaveRewards.Bonus.CORE, team, i -> 0));
         var next = siege.view().orElseThrow();
         assertEquals(Siege.Stage.PREPARATION, next.stage());
@@ -100,7 +101,7 @@ class ClearanceTest {
         var siege = battle();
         var group = new LinkedList<>(List.of(front, reserve));
         siege.deploy(ignored -> group.poll());
-        siege = new Siege(siege.view().orElseThrow());
+        siege = new Siege(ZOMBIES, siege.view().orElseThrow());
         siege.enemyDied(front, team);
         siege.enemyDied(reserve, team);
         return siege;
@@ -113,7 +114,7 @@ class ClearanceTest {
         var watcher = new Participant(second, Siege.Dimension.OVERWORLD, true, true, otherMessages::add);
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(dead, watcher)));
         var v = siege.view().orElseThrow();
-        var destroyed = new Siege(new Siege.View(v.center(), 0, v.wave(), 0, v.stage(), v.defenders(), v.fallen(),
+        var destroyed = new Siege(ZOMBIES, new Siege.View(v.center(), 0, v.wave(), 0, v.stage(), v.defenders(), v.fallen(),
                 v.deployed(), v.lastCoreHits(), v.rewards(), v.assets()));
         assertEquals(Siege.Outcome.DEFEAT, destroyed.finishBattle(team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(List.of(dead, team.getLast())));
@@ -152,7 +153,7 @@ class ClearanceTest {
     @Test
     void anUndeployedReserveCountsEvenWithOneHundredLiveEnemies() {
         var announced = new Wave(48, 1, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 102, Wave.From.SOUTH)));
-        var siege = new Siege(Siege.View.preparation(new Cell(1, 65, 1), 900, announced));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(new Cell(1, 65, 1), 900, announced));
         siege.advance(announced.preparationTicks(), team);
         var ids = new ArrayList<UUID>();
         siege.deploy(ignored -> {
@@ -205,7 +206,7 @@ class ClearanceTest {
         assertTrue(prep.applyHearts(first, 19, 0, 0, false).isEmpty());
         assertTrue(siege.renewMine(Set.of(), List.of(), n -> new MiningPortals.Platform(new Cell(0, 90, 0), MiningPortalsTest.READY)));
         assertTrue(siege.advance(prep.ticksLeft(), online));
-        var next = new Siege(siege.view().orElseThrow()).view().orElseThrow();
+        var next = new Siege(ZOMBIES, siege.view().orElseThrow()).view().orElseThrow();
         assertTrue(next.defenders().contains(first));
         var restored = next.applyHearts(first, 19, 0, 0, true).orElseThrow();
         assertEquals(19 + prep.rewards().extraHealth(), restored.health());

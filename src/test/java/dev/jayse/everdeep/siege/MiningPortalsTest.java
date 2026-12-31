@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
@@ -18,7 +19,7 @@ class MiningPortalsTest implements MiningPortals.Site, Expeditions.Travel {
         public boolean place(Cell cell, Part part) { return fail(); }
     };
 
-    private final Siege siege = new Siege();
+    private final Siege siege = new Siege(ZOMBIES);
     private final Cell exit = new Cell(4, 100, -7);
     private final Map<Cell, Part> blocks = new HashMap<>();
     private int radius = 10;

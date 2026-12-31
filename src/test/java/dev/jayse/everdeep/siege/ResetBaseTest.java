@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResetBaseTest {
@@ -33,7 +34,7 @@ class ResetBaseTest {
         var assets = new BaseAssets(120 + 80, Set.of("minecraft:iron_ingot"), Map.of(bridge, "bridge"));
         var saved = new Siege.View(core, 800, wave, 0, Siege.Stage.BATTLE, Set.of(one, two), Set.of(), 0,
                 Map.of(), waveRewards, assets);
-        return new Siege(saved, 9);
+        return new Siege(ZOMBIES, saved, 9);
     }
 
     @Test
@@ -114,7 +115,7 @@ class ResetBaseTest {
         old.defenderDied(two);
         old.finishBattle(online);
         assertFalse(old.pendingReturns().contains(away));
-        var after = new Siege(null, old.battleId(), old.history(), old.pendingReturns());
+        var after = new Siege(ZOMBIES, null, old.battleId(), old.history(), old.pendingReturns());
         for (var defender : online) {
             assertTrue(after.returnAfterDefeat(defender.id(), null, home, p -> FREE, () -> fail(), p -> true));
         }
@@ -135,7 +136,7 @@ class ResetBaseTest {
         var v = battle().view().orElseThrow();
         var prep = new Siege.View(core, 1000, v.wave(), 900, Siege.Stage.PREPARATION, Set.of(), Set.of(), 0,
                 Map.of(), v.rewards(), BaseAssets.EMPTY);
-        var after = new Siege(prep, 9, new Siege.History(1, 7), Set.of(one));
+        var after = new Siege(ZOMBIES, prep, 9, new Siege.History(1, 7), Set.of(one));
         double hp = 10;
         double equipped = 0;
         int issued = 0;
