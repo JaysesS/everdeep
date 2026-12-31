@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.mixin.ClimberAccess;
 import dev.jayse.everdeep.mixin.NavigationAccess;
 import dev.jayse.everdeep.siege.Assault;
+import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Route;
@@ -10,12 +11,14 @@ import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.navigation.WallClimberNavigation;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +31,55 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AssaultNavigationTest {
+    @Test
+    void bothDefendersSeeOnlyGateDamageAndNoStrikeWhileTheWalkerUsesTheReportedGap() {
+        var core = new Cell(0, 70, 0);
+        var gate = new Cell(0, 70, 8);
+        var stone = new Cell(1, 70, 8);
+        var gap = new Cell(-1, 70, 8);
+        var wave = Wave.announce(1, 2, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var first = new ArrayList<Participant.Notice>();
+        var second = new ArrayList<Participant.Notice>();
+        var team = List.of(new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, first::add),
+                new Participant(new UUID(1, 2), Siege.Dimension.OVERWORLD, true, false, second::add));
+        assertTrue(siege.advance(wave.preparationTicks(), team));
+        assertEquals(Siege.Stage.BATTLE, first.getLast().view().stage());
+        assertEquals(first, second);
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        var blocks = mock(WallBlocks.class);
+        when(blocks.material(SiegeData.pos(gate))).thenReturn(new Breach.Block("test:gate", 30));
+        when(blocks.material(SiegeData.pos(stone))).thenReturn(new Breach.Block("test:stone", 80));
+        record Crack(BlockPos pos, int stage) {}
+        var left = new ArrayList<Crack>();
+        var right = new ArrayList<Crack>();
+        var walls = new SiegeWalls(mock(Level.class), blocks, () -> List.of(
+                new SiegeWalls.Viewer(new Vec3(-2, 70, 7), p -> left.add(new Crack(p.getPos(), p.getProgress()))),
+                new SiegeWalls.Viewer(new Vec3(2, 70, 7), p -> right.add(new Crack(p.getPos(), p.getProgress())))));
+        var mob = new Assault(new UUID(2, 1), 0.5, 70, 9.5);
+        var scout = new Assault(new UUID(2, 2), -0.5, 70, 9.5);
+        var paths = List.of(new Route(List.of(), List.of(stone), 5), new Route(List.of(), List.of(gate), 5),
+                new Route(List.of(stone), List.of(), 15));
+        var report = new Route.Options(scout, List.of(), Map.of(), gap::equals);
+        var navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
+        var path = new AssaultPath();
+        path.position(new Node(-1, 70, 8));
+        for (long tick : List.of(20L, 40L, 60L)) {
+            boolean open = tick == 40;
+            var options = new Route.Options(mob, paths,
+                    open ? Map.of(gap, new Route(List.of(gap), List.of(), 8)) : Map.of(), cell -> false);
+            var choice = siege.routes(tick, List.of(options, report), walls).get(mob.enemy());
+            var blows = new ArrayList<Breach.Blow>();
+            path.follow(navigation, mob.enemy(), choice, blows::add);
+            assertEquals(!open, siege.breach(tick, blows, walls));
+            assertEquals(tick == 60 ? 2 : 1, left.size());
+            assertEquals(left, right);
+        }
+        verify(navigation).moveTo(argThat((Path route) -> route.getTarget().equals(SiegeData.pos(gap))), eq(1.0));
+        assertEquals(List.of(new Crack(SiegeData.pos(gate), 1), new Crack(SiegeData.pos(gate), 3)), left);
+        assertEquals(80, siege.remaining(stone, walls.block(stone)));
+    }
+
     @Test
     void planningCountsBothRowsOfStoneButOnlyOneHalfOfEachDoor() {
         var lower = new BlockPos(-4, 70, 8);

@@ -36,19 +36,6 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
             var step = pending.remove();
             var here = step.cell;
             if (step.walked > shortest.get(here)) continue;
-            if (toBarrier(here) <= 0 && step.previous != null) {
-                // A recess in the front face may end at a second wall.
-                for (var exit : ground.steps(here)) {
-                    if (toBarrier(exit) >= toBarrier(here)) continue;
-                    var through = new Step(exit, step.walked + distance(here, exit), step);
-                    double seconds = (through.walked + distance(exit, core)) / speed;
-                    var previous = passages.get(here);
-                    if (previous == null || seconds < previous.walkingSeconds()) {
-                        passages.put(here, new Route(through.path(), List.of(), seconds));
-                    }
-                }
-                continue;
-            }
             if (toBarrier(here) == 1) {
                 var ahead = alongX() ? new Cell(first.x(), here.y(), here.z()) : new Cell(here.x(), here.y(), first.z());
                 if (ahead.x() != first.x() || ahead.z() != first.z()) {
@@ -61,6 +48,15 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
             }
             for (var next : ground.steps(here)) {
                 double walked = step.walked + distance(here, next);
+                // Continue along the row until a step through it is actually possible.
+                if (toBarrier(here) <= 0 && step.previous != null && toBarrier(next) < toBarrier(here)) {
+                    double seconds = (walked + distance(next, core)) / speed;
+                    var previous = passages.get(here);
+                    if (previous == null || seconds < previous.walkingSeconds()) {
+                        passages.put(here, new Route(new Step(next, walked, step).path(), List.of(), seconds));
+                    }
+                    continue;
+                }
                 if (walked > Assault.DETECTION_RADIUS || walked >= shortest.getOrDefault(next, Double.POSITIVE_INFINITY)) continue;
                 shortest.put(next, walked);
                 pending.add(new Step(next, walked, step));

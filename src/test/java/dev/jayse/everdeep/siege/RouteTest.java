@@ -131,6 +131,40 @@ class RouteTest {
     }
 
     @Test
+    void anAttackerReturningToItsOriginalGateCountsAgainForTheNewcomer() {
+        var partner = new Assault(new UUID(2, 2), 1.5, 70, 9.5);
+        var newcomer = new Assault(new UUID(2, 3), 0.5, 70, 10.5);
+        terrain.put(gate, new Breach.Block("test:gate", 25));
+        terrain.put(wall, new Breach.Block("test:other_gate", 25));
+        assertTrue(siege.breach(20, List.of(new Breach.Blow(walker.enemy(), gate),
+                new Breach.Blow(partner.enemy(), wall)), world));
+        var switchToWall = new Route(List.of(wall), List.of(wall), 6);
+        var first = new Route.Options(walker, List.of(gates, switchToWall), Map.of(), cell -> false);
+        var second = new Route.Options(partner, List.of(stone, shortcut), Map.of(), cell -> false);
+        var third = new Route.Options(newcomer, List.of(gates, shortcut), Map.of(), cell -> false);
+        var expected = Map.of(walker.enemy(), gates, partner.enemy(), shortcut, newcomer.enemy(), gates);
+        assertEquals(expected, siege.routes(40, List.of(first, second, third), world));
+        assertEquals(expected, siege.routes(40, List.of(third, second, first), world));
+    }
+
+    @Test
+    void twoAttackersConsideringEachOthersGateDoNotBothLeaveForAnEmptyGate() {
+        var partner = new Assault(new UUID(2, 2), 1.5, 70, 9.5);
+        terrain.put(gate, new Breach.Block("test:gate", 25));
+        terrain.put(wall, new Breach.Block("test:other_gate", 25));
+        assertTrue(siege.breach(20, List.of(new Breach.Blow(walker.enemy(), gate),
+                new Breach.Blow(partner.enemy(), wall)), world));
+        var switchToWall = new Route(List.of(wall), List.of(wall), 6);
+        var switchToGate = new Route(List.of(gate), List.of(gate), 6);
+        var first = new Route.Options(walker, List.of(gates, switchToWall), Map.of(), cell -> false);
+        var second = new Route.Options(partner, List.of(stone, switchToGate), Map.of(), cell -> false);
+        var result = siege.routes(40, List.of(first, second), world);
+        assertEquals(result, siege.routes(40, List.of(second, first), world));
+        assertEquals(1, result.values().stream().filter(route -> route.steps().isEmpty()).count());
+        assertEquals(result.get(walker.enemy()).obstacles(), result.get(partner.enemy()).obstacles());
+    }
+
+    @Test
     void aReplacementEndsSharedDamageEvenInTheSamePlace() {
         var partner = new Assault(new UUID(2, 2), 1.5, 70, 9.5);
         assertTrue(siege.breach(20, List.of(new Breach.Blow(partner.enemy(), gate)), world));
@@ -152,6 +186,17 @@ class RouteTest {
         assertEquals(tall, result);
         assertTrue(siege.breach(40, List.of(result.blow(walker.enemy()).orElseThrow()), world));
         assertEquals(List.of(gate), damaged);
+    }
+
+    @Test
+    void roundoffCannotMakeAnExactlyEqualBreachFasterThanWalking() {
+        terrain.put(gate, new Breach.Block("test:gate", 12));
+        var through = new Route(List.of(), List.of(gate), 14 / 5.0);
+        var bypass = new Route(List.of(corner), List.of(), 26 / 5.0);
+        for (var paths : List.of(List.of(through, bypass), List.of(bypass, through))) {
+            var choices = new Route.Options(walker, paths, Map.of(), cell -> false);
+            assertEquals(bypass, siege.routes(20, List.of(choices), world).get(walker.enemy()));
+        }
     }
 
     @Test

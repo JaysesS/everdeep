@@ -80,6 +80,24 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void anOpeningCanTurnAlongTheWallBeforeItReachesTheOtherSide() {
+        var turn = new Cell(1, 70, 9);
+        var side = new Cell(2, 70, 8);
+        var exit = new Cell(2, 70, 7);
+        var path = Map.of(start, List.of(turn), turn, List.of(gate), gate, List.of(side), side, List.of(gate, exit));
+        terrain.put(stone, new Breach.Block("test:gate", 20));
+        terrain.remove(gate);
+        var ground = new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return path.getOrDefault(from, List.of()); }
+            public List<Cell> barriers(Cell from, Cell ahead) { return ApproachTest.this.barriers(from, ahead); }
+        };
+        var routes = new Approach(walker, core, start, stone, 1).survey(ground, side::equals);
+        var result = siege.routes(20, List.of(routes), this).get(walker.enemy());
+        assertEquals(List.of(turn, gate, side, exit), result.steps());
+        assertEquals(4 + Math.sqrt(53), result.walkingSeconds(), 0.000001);
+    }
+
+    @Test
     void aVisibleRecessWithNoExitIsNotAPassage() {
         terrain.remove(opening);
         terrain.put(new Cell(-4, 70, 7), new Breach.Block("test:bedrock", 0));
