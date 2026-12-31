@@ -1,11 +1,12 @@
 package dev.jayse.everdeep.gear;
 
 import com.mojang.serialization.Codec;
-import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Jetpack;
 import java.math.BigDecimal;
 import java.util.List;
+import net.minecraft.core.component.DataComponentHolder;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -16,10 +17,13 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.MutableDataComponentHolder;
 
 public class JetpackItem extends Item implements Equipable, GearItem {
-    public static final Codec<Integer> SPENT = Codec.intRange(0, new Jetpack(GearRarity.LEGENDARY, 0).capacity());
-    public static final Codec<Boolean> HALF_TICK = Codec.BOOL;
+    public static final DataComponentType<Integer> SPENT = DataComponentType.<Integer>builder()
+            .persistent(Codec.intRange(0, new Jetpack(GearRarity.LEGENDARY, 0).capacity())).build();
+    public static final DataComponentType<Boolean> HALF_TICK = DataComponentType.<Boolean>builder()
+            .persistent(Codec.BOOL).build();
 
     public JetpackItem(Properties properties) {
         super(properties.stacksTo(1));
@@ -37,15 +41,18 @@ public class JetpackItem extends Item implements Equipable, GearItem {
     }
 
     public static Jetpack read(ItemStack stack) {
-        return new Jetpack(GearItem.rarity(stack), stack.getOrDefault(Everdeep.JETPACK_SPENT.get(), 0),
-                stack.getOrDefault(Everdeep.JETPACK_HALF_TICK.get(), false));
+        return read(stack, GearItem.rarity(stack));
     }
 
-    public static void save(ItemStack stack, Jetpack pack) {
-        if (pack.spent() == 0) stack.remove(Everdeep.JETPACK_SPENT.get());
-        else stack.set(Everdeep.JETPACK_SPENT.get(), pack.spent());
-        if (pack.halfTick()) stack.set(Everdeep.JETPACK_HALF_TICK.get(), true);
-        else stack.remove(Everdeep.JETPACK_HALF_TICK.get());
+    static Jetpack read(DataComponentHolder stack, GearRarity rarity) {
+        return new Jetpack(rarity, stack.getOrDefault(SPENT, 0), stack.getOrDefault(HALF_TICK, false));
+    }
+
+    public static void save(MutableDataComponentHolder stack, Jetpack pack) {
+        if (pack.spent() == 0) stack.remove(SPENT);
+        else stack.set(SPENT, pack.spent());
+        if (pack.halfTick()) stack.set(HALF_TICK, true);
+        else stack.remove(HALF_TICK);
     }
 
     public static Component time(Jetpack pack) {

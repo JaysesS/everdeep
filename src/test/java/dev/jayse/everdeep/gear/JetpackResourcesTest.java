@@ -62,20 +62,20 @@ class JetpackResourcesTest {
         var table = GearResources.tableFor("everdeep:jetpack");
         var item = new CompoundTag();
         item.putString("id", "everdeep:jetpack");
-        item.put("everdeep:jetpack_spent", JetpackItem.SPENT.encodeStart(NbtOps.INSTANCE, 79).getOrThrow());
+        item.put("everdeep:jetpack_spent", JetpackItem.SPENT.codecOrThrow().encodeStart(NbtOps.INSTANCE, 79).getOrThrow());
         for (var material : List.of("copper_ingot", "gold_ingot", "diamond", "netherite_ingot")) {
             var addition = new CompoundTag();
             addition.putString("id", "minecraft:" + material);
             var upgraded = Siege.upgradeGear(List.of(item, addition), table).orElseThrow();
-            int spent = JetpackItem.SPENT.parse(NbtOps.INSTANCE, upgraded.get("everdeep:jetpack_spent")).getOrThrow();
+            int spent = JetpackItem.SPENT.codecOrThrow().parse(NbtOps.INSTANCE, upgraded.get("everdeep:jetpack_spent")).getOrThrow();
             assertEquals(79, spent);
             assertEquals(new Jetpack(table.rarity(item), spent).remaining() + 20,
                     new Jetpack(table.rarity(upgraded), spent).remaining());
             item = upgraded;
         }
         assertEquals(GearRarity.LEGENDARY, table.rarity(item));
-        assertTrue(JetpackItem.SPENT.parse(NbtOps.INSTANCE, IntTag.valueOf(-1)).isError());
-        assertTrue(JetpackItem.SPENT.parse(NbtOps.INSTANCE, IntTag.valueOf(161)).isError());
+        assertTrue(JetpackItem.SPENT.codecOrThrow().parse(NbtOps.INSTANCE, IntTag.valueOf(-1)).isError());
+        assertTrue(JetpackItem.SPENT.codecOrThrow().parse(NbtOps.INSTANCE, IntTag.valueOf(161)).isError());
     }
 
     @Test
@@ -138,28 +138,35 @@ class JetpackResourcesTest {
         assertEquals(1, used.remaining());
         assertTrue(used.halfTick());
 
-        var stored = new CompoundTag();
-        stored.putString("id", "everdeep:jetpack");
-        stored.put("everdeep:jetpack_spent", JetpackItem.SPENT.encodeStart(NbtOps.INSTANCE, used.spent()).getOrThrow());
-        stored.put("everdeep:jetpack_half_tick",
-                JetpackItem.HALF_TICK.encodeStart(NbtOps.INSTANCE, used.halfTick()).getOrThrow());
+        var chest = new JetpackStack();
+        JetpackItem.save(chest, used);
         var bytes = new ByteArrayOutputStream();
-        NbtIo.write(stored, new DataOutputStream(bytes));
-        var read = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
-        var table = GearResources.tableFor("everdeep:jetpack");
-        assertEquals(Component.translatable("everdeep.jetpack.time", "0.05"), JetpackItem.time(loadPack(read)));
+        NbtIo.write(chest.store(), new DataOutputStream(bytes));
+        var stored = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        var restored = JetpackStack.load(stored);
+        assertEquals(used, restored.charge());
+        assertEquals(Component.translatable("everdeep.jetpack.time", "0.05"), JetpackItem.time(restored.charge()));
         var copper = new CompoundTag();
         copper.putString("id", "minecraft:copper_ingot");
-        var upgraded = loadPack(Siege.upgradeGear(List.of(read, copper), table).orElseThrow());
-        assertEquals(21, upgraded.remaining());
+        var table = GearResources.tableFor("everdeep:jetpack");
+        var upgraded = JetpackStack.load(Siege.upgradeGear(List.of(stored, copper), table).orElseThrow());
+        assertEquals(21, upgraded.charge().remaining());
         var rejoined = new Siege(ZOMBIES);
         var home = new Participant(miner.id(), Siege.Dimension.OVERWORLD, true, false, notice -> {});
-        assertEquals(22, rejoined.recharge(home, upgraded, true, false).orElseThrow().remaining());
+        JetpackItem.save(upgraded, rejoined.recharge(home, upgraded.charge(), true, false).orElseThrow());
+        assertEquals(new Jetpack(GearRarity.UNCOMMON, 78), JetpackStack.load(upgraded.store()).charge());
     }
 
-    private static Jetpack loadPack(CompoundTag stored) {
-        return new Jetpack(GearResources.tableFor("everdeep:jetpack").rarity(stored),
-                JetpackItem.SPENT.parse(NbtOps.INSTANCE, stored.get("everdeep:jetpack_spent")).getOrThrow(),
-                JetpackItem.HALF_TICK.parse(NbtOps.INSTANCE, stored.get("everdeep:jetpack_half_tick")).getOrThrow());
+    @Test
+    void scenario47AStackFromBeforeChargingKeepsItsWholeTicksAndCanReturnToFull() {
+        var legacy = new JetpackStack();
+        legacy.set(JetpackItem.SPENT, 1);
+        assertEquals(new Jetpack(GearRarity.COMMON, 1), JetpackStack.load(legacy.store()).charge());
+        var siege = new Siege(ZOMBIES);
+        var miner = new Participant(new UUID(47, 2), Siege.Dimension.MINING, true, false, notice -> {});
+        for (int tick = 0; tick < 2; tick++) {
+            JetpackItem.save(legacy, siege.recharge(miner, legacy.charge(), true, false).orElseThrow());
+        }
+        assertEquals(new Jetpack(GearRarity.COMMON, 0), JetpackStack.load(legacy.store()).charge());
     }
 }

@@ -3,7 +3,6 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.network.JetpackPackets;
 import dev.jayse.everdeep.siege.Jetpack;
 import dev.jayse.everdeep.siege.Participant;
-import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 
 // One per connection. Only the server tick can spend charge or change the height.
@@ -18,8 +17,8 @@ public final class JetpackFlight<T> {
         boolean available();
         boolean airborne();
         boolean supported();
-        boolean transferring();
-        Siege siege();
+        boolean inPortal();
+        SiegeData data();
         Participant member();
         Jetpack read(T pack);
         void save(T pack, Jetpack state);
@@ -55,15 +54,18 @@ public final class JetpackFlight<T> {
         }
         var pack = pilot.read(chest);
         if (heldTicks > 0 && chest == requested) {
-            var step = pilot.siege().thrust(pilot.member(), pack, true, pilot.airborne());
+            var step = pilot.data().siege().thrust(pilot.member(), pack, true, pilot.airborne());
             if (step.isPresent()) {
                 lift(pilot, chest, step.get());
                 return;
             }
         }
         stop();
-        if (pack.spent() > 0 && pilot.supported()) {
-            pilot.siege().recharge(pilot.member(), pack, true, pilot.transferring())
+        if (pack.spent() > 0) {
+            var data = pilot.data();
+            var member = pilot.member();
+            boolean transferring = pilot.inPortal() || data.gateRequests.containsKey(member.id());
+            data.siege().recharge(member, pack, pilot.supported(), transferring)
                     .ifPresent(charged -> pilot.save(chest, charged));
         }
     }

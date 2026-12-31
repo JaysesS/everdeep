@@ -63,10 +63,6 @@ public final class Everdeep {
             COMPONENTS.registerComponentType("drill_fuel", builder -> builder.persistent(AutoDrillItem.FUEL));
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> COOLER_USES =
             COMPONENTS.registerComponentType("cooler_uses", builder -> builder.persistent(LavaCoolerItem.USES));
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> JETPACK_SPENT =
-            COMPONENTS.registerComponentType("jetpack_spent", builder -> builder.persistent(JetpackItem.SPENT));
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> JETPACK_HALF_TICK =
-            COMPONENTS.registerComponentType("jetpack_half_tick", builder -> builder.persistent(JetpackItem.HALF_TICK));
     public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> BAG_MENU =
             MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
     public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GearUpgrade>> BAG_UPGRADE =
@@ -122,6 +118,8 @@ public final class Everdeep {
         for (var kind : Bag.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
         }
+        COMPONENTS.register("jetpack_spent", () -> JetpackItem.SPENT);
+        COMPONENTS.register("jetpack_half_tick", () -> JetpackItem.HALF_TICK);
         COMPONENTS.register(bus);
         MENUS.register(bus);
         RECIPES.register(bus);

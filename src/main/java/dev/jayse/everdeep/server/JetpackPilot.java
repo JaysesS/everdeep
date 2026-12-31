@@ -5,7 +5,6 @@ import dev.jayse.everdeep.gear.JetpackItem;
 import dev.jayse.everdeep.network.JetpackPackets;
 import dev.jayse.everdeep.siege.Jetpack;
 import dev.jayse.everdeep.siege.Participant;
-import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -30,7 +29,7 @@ public record JetpackPilot(ServerPlayer player) implements JetpackFlight.Pilot<I
     }
 
     @Override public boolean airborne() { return JetpackItem.airborne(player); }
-    @Override public Siege siege() { return SiegeData.get(player.server).siege(); }
+    @Override public SiegeData data() { return SiegeData.get(player.server); }
     @Override public Participant member() { return SiegePlayers.member(player); }
     @Override public Jetpack read(ItemStack pack) { return JetpackItem.read(pack); }
 
@@ -42,9 +41,8 @@ public record JetpackPilot(ServerPlayer player) implements JetpackFlight.Pilot<I
         return player.serverLevel().findSupportingBlock(player, feet).isPresent();
     }
 
-    @Override public boolean transferring() {
-        return player.portalProcess != null && player.portalProcess.isInsidePortalThisTick()
-                || SiegeData.get(player.server).gateRequests.containsKey(player.getUUID());
+    @Override public boolean inPortal() {
+        return player.portalProcess != null && player.portalProcess.isInsidePortalThisTick();
     }
 
     @Override public void save(ItemStack chest, Jetpack state) {

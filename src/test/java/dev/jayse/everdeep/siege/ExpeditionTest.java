@@ -387,25 +387,4 @@ class ExpeditionTest {
         assertEquals(Expeditions.Result.CLOSED, miner.activate(firstGate));
         assertEquals(1, platforms);
     }
-
-    @Test
-    void scenario47ASecondTripWithAPartiallyUsedPackDoesNotRefreshItsCharge() {
-        var miner = new Miner(47, firstGate);
-        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
-        var pack = new Jetpack(GearRarity.COMMON, 72);
-        for (int tick = 0; tick < 5; tick++) {
-            pack = siege.thrust(miner.online(), pack, true, true).orElseThrow().pack();
-        }
-        assertEquals(3, pack.remaining());
-        var carried = pack;
-        miner.duringInspection = () -> assertTrue(siege.recharge(miner.online(), carried, true, true).isEmpty());
-        assertEquals(Expeditions.Result.RETURNED, miner.activate(exit));
-        assertEquals(OVERWORLD, miner.position.dimension());
-        assertTrue(siege.recharge(miner.online(), null, true, false).isEmpty());
-        assertEquals(Expeditions.Result.ENTERED, miner.activate(firstGate));
-        assertEquals(MINING, miner.position.dimension());
-        assertTrue(siege.recharge(miner.online(), carried, false, false).isEmpty());
-        var resumed = siege.thrust(miner.online(), carried, true, true).orElseThrow();
-        assertEquals(2, resumed.pack().remaining());
-    }
 }

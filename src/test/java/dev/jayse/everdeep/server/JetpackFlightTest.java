@@ -24,7 +24,7 @@ class JetpackFlightTest {
     }
 
     private static final class Pilot implements JetpackFlight.Pilot<Pack> {
-        final Siege siege = new Siege(ZOMBIES);
+        final SiegeData data = new SiegeData(ZOMBIES);
         final Participant player = new Participant(new UUID(47, 1), Siege.Dimension.MINING, true, false, notice -> {});
         final List<JetpackPackets.Height> messages = new ArrayList<>();
         Pack chest = new Pack();
@@ -38,9 +38,9 @@ class JetpackFlightTest {
         @Override public Pack equipped() { return chest; }
         @Override public boolean available() { return available; }
         @Override public boolean supported() { return supported; }
-        @Override public boolean transferring() { return transferring; }
+        @Override public boolean inPortal() { return transferring; }
         @Override public boolean airborne() { return airborne; }
-        @Override public Siege siege() { return siege; }
+        @Override public SiegeData data() { return data; }
         @Override public Participant member() { return player; }
         @Override public Jetpack read(Pack pack) { return pack.value; }
         @Override public void save(Pack pack, Jetpack state) { pack.value = state; }
