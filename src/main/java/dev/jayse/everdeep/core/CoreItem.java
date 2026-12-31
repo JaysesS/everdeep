@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.core;
 
+import dev.jayse.everdeep.server.AutoDrillBlock;
 import dev.jayse.everdeep.server.SiegeData;
 import dev.jayse.everdeep.server.SiegePlayers;
 import dev.jayse.everdeep.siege.Cell;
@@ -25,7 +26,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 
-public final class CoreItem extends Item {
+public class CoreItem extends Item {
     private static final TicketType<Integer> APPROACHES = TicketType.create("everdeep_approaches", Integer::compareTo, 200);
     private final Supplier<CoreBlock> block;
 
@@ -44,6 +45,8 @@ public final class CoreItem extends Item {
 
     @Override
     public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
+        if (!context.isSecondaryUseActive() && context.getLevel().isStateAtPosition(context.getClickedPos(),
+                state -> state.getBlock() instanceof AutoDrillBlock)) return InteractionResult.PASS;
         if (context.getLevel().isClientSide) return InteractionResult.SUCCESS;
         if (!(context.getPlayer() instanceof ServerPlayer player)) return InteractionResult.FAIL;
         var data = SiegeData.get(player.server);

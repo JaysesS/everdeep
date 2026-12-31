@@ -47,7 +47,7 @@ public final class AutoDrillBlock extends Block {
             if (refuel(siege, cell, hand,
                     source -> miner.getItemInHand(source).is(Items.COAL) ? miner.getItemInHand(source).getCount() : 0,
                     (source, count) -> miner.getItemInHand(source).consume(count, miner))) data.setDirty();
-            siege.drillAt(cell).ifPresent(drill -> {
+            if (hand == InteractionHand.MAIN_HAND) siege.drillAt(cell).ifPresent(drill -> {
                 miner.sendSystemMessage(Component.empty().append(GearItem.rarityName(drill.rarity()))
                         .append(" · ").append(AutoDrillItem.speed(drill)));
                 miner.sendSystemMessage(AutoDrillItem.status(drill));
@@ -59,8 +59,10 @@ public final class AutoDrillBlock extends Block {
 
     static boolean refuel(Siege siege, Cell cell, InteractionHand hand, ToIntFunction<InteractionHand> coal,
                           ObjIntConsumer<InteractionHand> consume) {
+        // A stale client may have sent both hands for the same click.
+        if (hand != InteractionHand.MAIN_HAND) return false;
         int offered = coal.applyAsInt(hand);
-        if (offered == 0 && hand == InteractionHand.MAIN_HAND) {
+        if (offered == 0) {
             hand = InteractionHand.OFF_HAND;
             offered = coal.applyAsInt(hand);
         }

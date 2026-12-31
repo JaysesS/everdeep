@@ -3,7 +3,7 @@
   "item.everdeep.backpack": "Походный рюкзак",
   "item.everdeep.hand_drill": "Ручной бур",
   "block.everdeep.auto_drill": "Автоматический бур",
-  "everdeep.auto_drill.use": "Мир добычи · ПКМ с углём для заправки, пустой рукой для осмотра",
+  "everdeep.auto_drill.use": "Мир добычи · ПКМ загружает одну стопку из любой руки, без угля — осмотр",
   "everdeep.auto_drill.mine_only": "Установить автоматический бур можно только в мире добычи",
   "everdeep.auto_drill.no_core": "Добыча начнётся после установки ядра и заправки",
   "everdeep.auto_drill.speed": "Сечение %s×%s · слой камня за %s с",

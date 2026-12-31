@@ -3,7 +3,7 @@
   "item.everdeep.backpack": "Backpack",
   "item.everdeep.hand_drill": "Hand Drill",
   "block.everdeep.auto_drill": "Automatic Drill",
-  "everdeep.auto_drill.use": "Mining world · Right-click with coal to fuel or an empty hand to inspect",
+  "everdeep.auto_drill.use": "Mining world · Right-click to load one stack from either hand or inspect without coal",
   "everdeep.auto_drill.mine_only": "An automatic drill can only be placed in the mining world",
   "everdeep.auto_drill.no_core": "Place a base core and add coal to begin drilling",
   "everdeep.auto_drill.speed": "Area %s×%s · %s s per stone layer",
