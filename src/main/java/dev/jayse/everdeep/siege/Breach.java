@@ -8,6 +8,7 @@ import java.util.UUID;
 
 public final class Breach {
     private static final int DAMAGE = 5;
+    private static final double CONTACT_TOLERANCE = 1.0e-9;
 
     public record Blow(UUID enemy, Cell part) {}
 
@@ -54,7 +55,9 @@ public final class Breach {
         Shape nearest = null;
         for (var shape : trace.collisions(dx, dz)) {
             double contact = shape.contact(mob, width / 2, height, dx, dz);
-            if (contact < first || contact == first && nearest != null && shape.distance(mob) < nearest.distance(mob)) {
+            if (!Double.isFinite(contact)) continue;
+            boolean tied = Math.abs(contact - first) <= CONTACT_TOLERANCE;
+            if (nearest == null || contact < first - CONTACT_TOLERANCE || tied && shape.distance(mob) < nearest.distance(mob)) {
                 first = contact;
                 nearest = shape;
             }

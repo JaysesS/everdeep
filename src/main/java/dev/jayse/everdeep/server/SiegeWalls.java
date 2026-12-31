@@ -20,13 +20,14 @@ final class SiegeWalls implements Breach.World {
     private static final int DISPLAY_RADIUS = 32;
 
     record Viewer(Vec3 position, Consumer<ClientboundBlockDestructionPacket> send) {}
+    private record Check(BlockPos pos, int requiredDistance) {}
 
     private final Level level;
     private final WallBlocks blocks;
     private final Supplier<List<Viewer>> viewers;
     private final Map<Cell, Integer> cracks = new HashMap<>();
     private int nextId = -1;
-    private ArrayDeque<BlockPos> pending;
+    private ArrayDeque<Check> pending;
 
     SiegeWalls(Level level, WallBlocks blocks, Supplier<List<Viewer>> viewers) {
         this.blocks = blocks;
@@ -102,10 +103,13 @@ final class SiegeWalls implements Breach.World {
 
     private void checkSupport(BlockPos neighbor) {
         var before = blocks.support(neighbor);
-        if (before != null && before.survives() && !before.falling()) pending.add(neighbor);
+        if (before != null && before.survives() && !before.falling()) {
+            pending.add(new Check(neighbor, before.requiredDistance()));
+        }
     }
 
-    private void settle(BlockPos pos) {
+    private void settle(Check check) {
+        var pos = check.pos();
         var after = blocks.support(pos);
         if (after == null) return;
         if (after.falling()) {
@@ -114,14 +118,14 @@ final class SiegeWalls implements Breach.World {
         } else if (!after.survives()) {
             checkNeighbors(pos);
             level.destroyBlock(pos, false);
-        } else if (after.requiredDistance() > after.distance()) {
+        } else if (after.requiredDistance() > Math.max(after.distance(), check.requiredDistance())) {
             checkNeighbors(pos);
             blocks.setDistance(pos, after.requiredDistance());
         }
     }
 
-    boolean breaking() {
-        return pending != null;
+    void onFall(Consumer<Boolean> dropItem) {
+        if (pending != null) dropItem.accept(false);
     }
 
     static void secondaryDrops(BlockDropsEvent event) {
@@ -132,7 +136,7 @@ final class SiegeWalls implements Breach.World {
     }
 
     void onDrops(BlockDropsEvent event) {
-        if (!breaking()) return;
+        if (pending == null) return;
         // A piston head can destroy its base. The drops event precedes removal of the base.
         checkNeighbors(event.getPos());
         event.setCanceled(true);

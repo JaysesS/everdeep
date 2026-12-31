@@ -226,6 +226,18 @@ class BreachTest {
         assertEquals(stone, aim.obstacle(1.4, 0.9, (x, z) -> List.of(box(stone)), world).orElseThrow().part());
     }
 
+    @Test
+    void simultaneousContactsPreferTheCloserFormEvenAfterDirectionNormalization() {
+        var golem = new Assault(enemies.getFirst(), -1.4609375, 70, -2.2109375);
+        var aim = new Assault.Aim(golem, new Cell(5, 70, 11), null);
+        var close = box(new Cell(0, 70, -1));
+        var far = box(new Cell(-1, 70, 0));
+        var world = new Wall(Breach.Block.of("minecraft:stone", 1.5F));
+        for (var shapes : List.of(List.of(close, far), List.of(far, close))) {
+            assertEquals(close.part(), aim.obstacle(1.375, 1.96875, (x, z) -> shapes, world).orElseThrow().part());
+        }
+    }
+
     static class Wall implements Breach.World {
         private Breach.Block block;
         private int openings;
