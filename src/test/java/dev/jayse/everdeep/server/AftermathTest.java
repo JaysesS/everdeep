@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -78,12 +79,12 @@ class AftermathTest {
         var hits = List.of(new Breach.Blow(enemies.get(0), wall), new Breach.Blow(enemies.get(1), boards),
                 new Breach.Blow(enemies.get(2), ore), new Breach.Blow(enemies.get(3), chest),
                 new Breach.Blow(enemies.get(4), chest), new Breach.Blow(enemies.get(5), core));
-        assertTrue(siege.breach(20, hits, walls));
+        long tick = CoreAttack.INTERVAL;
+        assertTrue(siege.breach(tick, hits, walls));
         int damaged = siege.remaining(wall, stone);
         assertTrue(damaged > 0 && damaged < original);
-        long tick = 20;
         for (int i = 1; i < limit && terrain.size() > 2; i++) {
-            tick += 20;
+            tick += CoreAttack.INTERVAL;
             assertTrue(siege.breach(tick, hits.subList(1, hits.size()), walls));
         }
         assertEquals(Map.of(wall, stone, core, coreBlock), terrain);
@@ -97,7 +98,7 @@ class AftermathTest {
         for (var enemy : enemies) assertTrue(siege.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, data.finishBattle(battle, team, part -> fail(), center -> fail()));
         assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(battle, team, part -> fail(), center -> fail()));
-        assertFalse(siege.breach(tick + 20, hits, walls));
+        assertFalse(siege.breach(tick + CoreAttack.INTERVAL, hits, walls));
         assertEquals(2, leftStages.size());
         assertEquals(-1, leftStages.getLast());
         assertEquals(leftStages, rightStages);
