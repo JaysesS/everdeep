@@ -24,7 +24,8 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
     public enum Event { UPDATE, ANNOUNCEMENT, REWARD_RESULT, PAUSE, ACCESS }
 
     public record Notice(Siege.View view, Event event) {
-        public boolean announcement() { return event == Event.ANNOUNCEMENT || event == Event.REWARD_RESULT; }
+        public boolean rewardResult() { return event == Event.REWARD_RESULT; }
+        public boolean announcement() { return event == Event.ANNOUNCEMENT || rewardResult() && !view.awaitingPortal(); }
         public boolean paused() { return event == Event.PAUSE; }
     }
 

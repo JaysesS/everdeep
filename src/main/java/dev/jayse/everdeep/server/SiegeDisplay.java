@@ -33,14 +33,14 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
         if (notice.announcement()) {
             SiegePlayers.beforeAnnouncement(view, current.get().id(), syncMode, hearts, settleLoss);
-        }
+        } else if (notice.rewardResult()) hearts.run();
         send(data.siege(), current.get(), notice);
     }
 
     void send(Siege siege, Participant member, Participant.Notice notice) {
         var view = notice.view();
         var phase = SiegeMessages.phase(siege, view, member);
-        boolean result = notice.event() == Participant.Event.REWARD_RESULT;
+        boolean result = notice.rewardResult();
         if (result) chat.accept(SiegeMessages.result(view));
         if (notice.announcement()) announce(view, phase);
         if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);

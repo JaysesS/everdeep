@@ -1140,7 +1140,9 @@ public final class Siege {
         if (paused || current == null || current.stage != Stage.REWARD || online.isEmpty()) return;
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
         if (current.awaitingPortal()) {
-            if (InvasionPortal.approachesLoaded(current.center, planner)) prepareNextWave(online);
+            if (!InvasionPortal.approachesLoaded(current.center, planner)) return;
+            prepareNextWave(online);
+            if (!current.awaitingPortal()) online.forEach(member -> member.send(current, true));
             return;
         }
         settle(Math.max(0, current.ticksLeft - ticks), current.rewards, online, draw);
@@ -1165,7 +1167,7 @@ public final class Siege {
         current = new View(current.center, health, current.wave, 0, Stage.REWARD, current.defenders,
                 Set.of(), current.deployed, Map.of(), result, current.assets, current.revivals);
         prepareNextWave(online);
-        if (current.awaitingPortal()) online.forEach(member -> member.send(current, false));
+        online.forEach(member -> member.rewardResult(current));
     }
 
     private void prepareNextWave(List<Participant> online) {
@@ -1175,6 +1177,5 @@ public final class Siege {
         current = new View(current.center, current.health, next, next.preparationTicks(), Stage.PREPARATION,
                 Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets, current.revivals);
         siegeMembers.addAll(admitted);
-        online.forEach(member -> member.rewardResult(current));
     }
 }
