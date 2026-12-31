@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -137,42 +137,66 @@ class StrandedEnemyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void aPathToTheRoofOfTheCoreDoesNotProveTheEnemyCanReachIt(boolean barrier) {
-        var trapped = new Assault(enemy, 0.5, 72, 0.5);
+    @CsvSource({"false,true,false", "true,true,false", "false,true,true", "true,false,false"})
+    void aPathToTheRoofOfTheCoreDoesNotProveTheEnemyCanReachIt(boolean barrier, boolean shifted, boolean twoSteps) {
+        var trapped = new Assault(enemy, 0.5, 72, twoSteps ? 1.5 : 0.5);
         var target = data.siege().aim(tick, trapped, List.of()).orElseThrow();
-        var order = target.order(0.5, 73.74, 0.5, part -> false, false, false);
+        var order = target.order(trapped.x(), 73.74, trapped.z(), part -> false, false, false);
         assertEquals(Assault.Action.ADVANCE, order.action());
         move(new Vec3(trapped.x(), trapped.y(), trapped.z()));
-        // GroundPathNavigation raises a solid target to the air above it, inside the cell.
+        // A raised destination can be inside the cell. Even without a shift, the
+        // starting node alone can be in reach within the pathfinder's tolerance.
         var feet = new Cell(0, 72, 0);
-        var raised = new Path(List.of(new Node(0, 72, 0)), SiegeData.pos(feet), true);
+        var nodes = twoSteps ? List.of(new Node(0, 72, 1), new Node(0, 72, 0)) : List.of(new Node(0, 72, 0));
+        var path = new Path(nodes, shifted ? SiegeData.pos(feet) : SiegeData.pos(core).above(), true);
         var current = new AtomicReference<Path>();
+        var destinations = new ArrayList<Vec3>();
         when(navigation.getPath()).thenAnswer(call -> current.get());
-        when(navigation.moveTo(0.5, 71, 0.5, 1)).thenAnswer(call -> {
-            current.set(raised);
+        doAnswer(call -> {
+            current.set(null);
+            return null;
+        }).when(navigation).stop();
+        when(navigation.moveTo(anyDouble(), anyDouble(), anyDouble(), anyDouble())).thenAnswer(call -> {
+            destinations.add(new Vec3(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+            current.set(path);
             return true;
         });
-        var stranded = new StrandedEnemy(cell -> cell.equals(feet) || cell.equals(new Cell(0, 73, 0))
+        var stranded = new StrandedEnemy(cell -> cell.x() == 0 && (cell.z() == 0 || twoSteps && cell.z() == 1)
+                && (cell.y() == 72 || cell.y() == 73)
                 ? Isolation.Space.INTERIOR : Isolation.Space.WALL, this::move, portals::add);
         var orders = new WaveAssault.Orders(data, tick);
         var walls = mock(Breach.World.class);
         var advance = new WaveAssault.Advance(target, navigation, Vec3.atBottomCenterOf(SiegeData.pos(core).above()),
                 () -> true, () -> stranded);
         advance.issue(orders, order, false, () -> fail(), () -> {
-            if (barrier) {
-                var part = new Cell(0, 72, -1);
-                when(walls.block(part)).thenReturn(Breach.Block.of("minecraft:bedrock", -1));
-                var breach = new Route(List.of(), List.of(part), 1);
-                orders.choices.add(new Route.Options(trapped, List.of(breach), Map.of(), c -> false));
-                orders.walkers.put(enemy, route -> fail("no opening"));
-            }
-            return barrier;
+            if (!barrier) return false;
+            var part = new Cell(0, 72, -1);
+            when(walls.block(part)).thenReturn(Breach.Block.of("minecraft:bedrock", -1));
+            var breach = new Route(List.of(), List.of(part), 1);
+            return orders.consider(new Route.Options(trapped, List.of(breach), Map.of(), c -> false),
+                    route -> fail("no opening"));
         });
         orders.follow(walls);
-        assertSame(raised, current.get());
+        assertEquals(List.of(Vec3.atBottomCenterOf(SiegeData.pos(core).above())), destinations);
+        assertNull(navigation.getPath());
         assertEquals(List.of(exit), portals);
         assertEquals(3.5F, mob.getFloat("Health"));
         assertEquals(1, data.siege().view().orElseThrow().remaining());
+    }
+
+    @Test
+    void aViableDetourTakesPrecedenceOverReturningToThePortal() {
+        var orders = new WaveAssault.Orders(data, tick);
+        var path = new Route(List.of(new Cell(1, 70, -9)), List.of(), 1);
+        var steps = new ArrayList<Cell>();
+        var advance = new WaveAssault.Advance(aim, navigation, Vec3.atBottomCenterOf(SiegeData.pos(core).above()),
+                () -> true, () -> new StrandedEnemy(cell -> Isolation.Space.ACCESSIBLE, this::move, portals::add));
+        var order = aim.order(walker.x(), 71, walker.z(), c -> false, false, false);
+        advance.issue(orders, order, false, () -> fail(), () ->
+                orders.consider(new Route.Options(walker, List.of(path), Map.of(), c -> false),
+                        route -> steps.addAll(route.steps())));
+        orders.follow(mock(Breach.World.class));
+        assertEquals(path.steps(), steps);
+        assertTrue(portals.isEmpty());
     }
 }

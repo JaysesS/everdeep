@@ -51,12 +51,19 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
         private final long tick;
         final List<CoreAttack> attacks = new ArrayList<>();
         final List<Breach.Blow> blows = new ArrayList<>();
-        final List<Route.Options> choices = new ArrayList<>();
-        final Map<UUID, Consumer<Route>> walkers = new HashMap<>();
+        private final List<Route.Options> choices = new ArrayList<>();
+        private final Map<UUID, Consumer<Route>> walkers = new HashMap<>();
 
         Orders(SiegeData data, long tick) {
             this.data = data;
             this.tick = tick;
+        }
+
+        boolean consider(Route.Options options, Consumer<Route> follow) {
+            if (options.isEmpty()) return false;
+            choices.add(options);
+            walkers.put(options.mob().enemy(), follow);
+            return true;
         }
 
         void follow(Breach.World walls) {
@@ -160,16 +167,13 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim, SiegeData data) 
         var path = new AssaultPath();
         var survey = path.survey(mob, aim, obstacle.orElse(null), this::collisions, this::seesPassage, traps,
                 builder, terrain);
-        if (survey.choices().isEmpty()) return false;
-        orders.choices.add(survey.choices());
-        orders.walkers.put(mob.getUUID(), route -> {
+        return orders.consider(survey.choices(), route -> {
             if (!route.construction().isEmpty()) {
                 if (path.cross(navigation, data, level.getGameTime(), survey.way(), route, terrain)) {
                     mob.swing(InteractionHand.MAIN_HAND);
                 }
             } else path.follow(navigation, mob.getUUID(), route, blow -> attackObstacle(orders.blows, blow));
         });
-        return true;
     }
 
     private boolean seesPassage(Cell feet) {
