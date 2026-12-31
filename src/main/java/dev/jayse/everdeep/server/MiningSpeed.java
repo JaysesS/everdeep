@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.gear.CarriedArtifacts;
 import dev.jayse.everdeep.gear.HandDrillItem;
+import dev.jayse.everdeep.mixin.EquipmentAccess;
 import dev.jayse.everdeep.network.MiningSignal;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.MiningRings;
@@ -10,6 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -61,6 +63,17 @@ public final class MiningSpeed {
     private static MiningRings.Bonus sync(SiegeData data, ServerPlayer player, int blocks) {
         return data.mining.update(data.siege(), player.getUUID(), worn(player), blocks,
                 signal -> PacketDistributor.sendToPlayer(player, signal));
+    }
+
+    public static float measure(ServerPlayer player, Supplier<Float> measure) {
+        if (!player.getMainHandItem().is(ItemTags.PICKAXES)) return measure.get();
+        return measurePickaxe(worn(player), (EquipmentAccess) player, measure);
+    }
+
+    static float measurePickaxe(Artifacts worn, EquipmentAccess equipment, Supplier<Float> measure) {
+        // A slot selection and the first hit can arrive before the next equipment tick.
+        if (worn.hasMiningRing()) equipment.everdeep$updateEquipment();
+        return measure.get();
     }
 
     public static void harvested(ServerPlayer player, ItemStack tool) {

@@ -151,6 +151,10 @@ public final class Artifacts {
 
     GearRarity rarity(Kind kind) { return worn.get(kind); }
 
+    public boolean hasMiningRing() {
+        return worn.containsKey(Kind.MINER_RING) || worn.containsKey(Kind.PROSPECTOR_RING);
+    }
+
     int bonus(Kind kind) {
         var rarity = worn.get(kind);
         return rarity == null ? 0 : kind.bonus(rarity);

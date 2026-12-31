@@ -49,7 +49,7 @@ abstract class GameModeMixin {
             target = "Lnet/minecraft/world/level/block/state/BlockState;getDestroyProgress(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"))
     private float everdeep$pickaxe(BlockState state, Player miner, BlockGetter level, BlockPos pos,
                                    Operation<Float> measure, BlockPos target, Action action) {
-        float rate = measure.call(state, miner, level, pos);
+        float rate = MiningSpeed.measure(player, () -> measure.call(state, miner, level, pos));
         if (action == Action.START_DESTROY_BLOCK) {
             everdeep$current = Swing.start(player, pos, state, rate);
             return rate;

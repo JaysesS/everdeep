@@ -234,8 +234,32 @@ class ArtifactMiningTest {
                 int extra = maximum * Math.min(action, 5) / 5;
                 var result = siege.mining(id, Siege.artifacts(player));
                 assertEquals(fixed + extra, result.percent());
-                assertEquals(17 * (1 + (fixed + extra) / 100f), result.speed(17));
+                assertEquals((1700 + 17 * (fixed + extra)) / 100f, result.speed(17));
             }
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"EPIC,5", "LEGENDARY,4"})
+    void firstModelAnExactFourTickPassDoesNotRoundUpToFive(GearRarity prospector, int actions) {
+        wear(prospector);
+        player.inventory.get(12).rarity = GearRarity.LEGENDARY;
+        for (int i = 0; i < actions; i++) mined(9);
+        var drill = new HandDrill(GearRarity.UNCOMMON, 0);
+        var world = new HandDrill.World() {
+            @Override public HandDrill.Rock rock(Cell cell) {
+                return new HandDrill.Rock("cobbled_deepslate", HandDrill.Level.IRON, 3.5f, false, false, false);
+            }
+            @Override public float speed(Cell cell) {
+                return siege.mining(id, Siege.artifacts(player)).speed(6 * drill.speedMultiplier() + 5);
+            }
+            @Override public boolean mine(Cell cell) { return true; }
+            @Override public int applyWear() { return 1; }
+        };
+        assertEquals(110, bonus());
+        var center = new Cell(8, 24, 10);
+        var pass = siege.drill(miner, drill, center, HandDrill.Axis.Y, world).orElseThrow();
+        assertEquals(4, pass.ticks());
+        assertEquals(26.25f, world.speed(center));
     }
 }

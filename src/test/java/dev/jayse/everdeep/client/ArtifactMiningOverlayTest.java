@@ -4,11 +4,31 @@ import dev.jayse.everdeep.network.MiningSignal;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ArtifactMiningOverlayTest {
+    @Test
+    void swappingPickaxesBeforeAnAttributePacketOnlyChangesThePredictedEnchantment() {
+        var received = mock(AttributeInstance.class);
+        var prediction = mock(AttributeInstance.class);
+        var enchantment = new AttributeModifier(PickaxeEfficiency.EFFICIENCY, 26, AttributeModifier.Operation.ADD_VALUE);
+        var order = inOrder(prediction);
+        PickaxeEfficiency.predict(received, enchantment, prediction);
+        order.verify(prediction).replaceFrom(received);
+        order.verify(prediction).removeModifier(PickaxeEfficiency.EFFICIENCY);
+        order.verify(prediction).addTransientModifier(enchantment);
+        PickaxeEfficiency.predict(received, null, prediction);
+        order.verify(prediction).replaceFrom(received);
+        order.verify(prediction).removeModifier(PickaxeEfficiency.EFFICIENCY);
+        verify(prediction, times(1)).addTransientModifier(any());
+        verifyNoInteractions(received);
+    }
+
     @Test
     void eachConfirmedPercentageUpdatesBothTheLabelAndPredictedSpeedAndLogoutClearsIt() {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
@@ -19,7 +39,7 @@ class ArtifactMiningOverlayTest {
                 assertEquals(0, buffer.readableBytes());
                 assertEquals(percent == 0 ? null : Component.translatable("everdeep.mining.bonus", percent),
                         MiningOverlay.label());
-                assertEquals(14f * (1 + percent / 100f), MiningOverlay.bonus().speed(14f));
+                assertEquals((1400 + 14 * percent) / 100f, MiningOverlay.bonus().speed(14f));
             }
         } finally {
             buffer.release();

@@ -19,7 +19,7 @@ public final class MiningRings {
 
     public record Bonus(int percent) {
         public float speed(float base) {
-            return base * (1 + percent / 100f);
+            return (float) (base * (100.0 + percent) / 100.0);
         }
     }
 

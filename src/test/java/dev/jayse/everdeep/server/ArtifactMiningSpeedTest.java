@@ -3,10 +3,12 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.network.MiningSignal;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.GearRarity;
+import dev.jayse.everdeep.siege.MiningRings;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
@@ -60,5 +62,19 @@ class ArtifactMiningSpeedTest {
         speed.logout(second);
         speed.update(siege, second, worn, 0, ally::add);
         assertEquals(List.of(new MiningSignal(fixed), new MiningSignal(fixed)), ally);
+    }
+
+    @Test
+    void firstHitUsesTheNewPickaxesEfficiencyEvenBeforeTheNextPlayerTick() {
+        var bonus = new MiningRings.Bonus(50);
+        int[] efficiency = {26};
+        Supplier<Float> stone = () -> bonus.speed(8 + efficiency[0]) / 1.5f / 30;
+        float ordinary = MiningSpeed.measurePickaxe(rings(), () -> efficiency[0] = 0, stone);
+        assertEquals(12f / 45, ordinary);
+        assertTrue(ordinary < 1);
+        float enchanted = MiningSpeed.measurePickaxe(rings(), () -> efficiency[0] = 26, stone);
+        assertEquals(51f / 45, enchanted);
+        assertTrue(enchanted >= 1);
+        assertEquals(enchanted, MiningSpeed.measurePickaxe(new Artifacts(), () -> fail("no rings"), stone));
     }
 }

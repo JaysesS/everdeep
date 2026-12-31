@@ -3,7 +3,13 @@
   "minVersion": "0.8.5",
   "package": "dev.jayse.everdeep.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["CreativeMoveMixin", "CreativeSlotCaptureMixin", "CreativePickMixin"],
+  "client": [
+    "CreativeMoveMixin",
+    "CreativeSlotCaptureMixin",
+    "CreativePickMixin",
+    "MiningSlotMixin",
+    "PickaxeEfficiencyMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
