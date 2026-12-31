@@ -10,19 +10,34 @@ import net.minecraft.world.level.block.ScaffoldingBlock;
 
 // DISTANCE can be several neighbor ticks behind a player's actions.
 record ScaffoldSupports(WallBlocks blocks) {
-    Map<BlockPos, Integer> above(BlockPos removed) {
+    Set<BlockPos> above(BlockPos removed) {
         var start = scaffold(removed) ? removed : removed.above();
-        if (!scaffold(start)) return Map.of();
-        var affected = reach(Set.of(start), Direction.UP);
-        return distances(affected.keySet());
+        if (!scaffold(start)) return Set.of();
+        var affected = reach(Set.of(start), Direction.UP).keySet();
+        affected.retainAll(distances(affected).keySet());
+        return affected;
     }
 
     Map<BlockPos, Integer> distances(Set<BlockPos> affected) {
         var sources = reach(affected, Direction.DOWN);
         sources.keySet().removeIf(pos -> !blocks.support(pos).grounded());
-        var distances = reach(sources.keySet(), Direction.UP);
-        distances.keySet().retainAll(affected);
-        return distances;
+        var distance = reach(sources.keySet(), Direction.UP);
+        // Include each supporting path. Otherwise a stale neighbor just beyond the
+        // affected area can make vanilla remove a supported block on its next tick.
+        var supported = new HashMap<BlockPos, Integer>();
+        var pending = new ArrayDeque<>(affected);
+        while (!pending.isEmpty()) {
+            var pos = pending.remove();
+            var cost = distance.get(pos);
+            if (cost == null || supported.putIfAbsent(pos, cost) != null) continue;
+            if (cost.equals(distance.get(pos.below()))) pending.add(pos.below());
+            if (cost == 0) continue;
+            for (var side : Direction.Plane.HORIZONTAL) {
+                var next = pos.relative(side);
+                if (distance.getOrDefault(next, -1) == cost - 1) pending.add(next);
+            }
+        }
+        return supported;
     }
 
     // Each horizontal step consumes one of the six blocks of overhang. Vertical steps are free.

@@ -85,7 +85,11 @@ class SiegeWallsTest {
             var state = standing.get((BlockPos) call.getArgument(0));
             return state == null ? null : state.get();
         });
-        when(level.destroyBlock(any(), eq(false))).thenAnswer(call -> standing.remove((BlockPos) call.getArgument(0)) != null);
+        when(level.destroyBlock(any(), eq(false))).thenAnswer(call -> {
+            BlockPos pos = call.getArgument(0);
+            distances.remove(pos);
+            return standing.remove(pos) != null;
+        });
         doAnswer(call -> {
             distances.put(call.getArgument(0), call.getArgument(1));
             return null;
@@ -209,14 +213,27 @@ class SiegeWallsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {6, 7})
+    void onlyThePreviouslySupportedPartOfTheBrokenRowIsRemoved(int storedDistance) {
+        var target = placeSupport();
+        standing.put(target.west(5).below(), () -> ordinary(true));
+        for (int i = 0; i <= 6; i++) scaffold(target.west(5).east(i), i);
+        scaffold(target.east(2), storedDistance);
+        assertTrue(walls.removeWithoutDrops(left));
+        assertFalse(standing.containsKey(target.east()));
+        assertTrue(standing.containsKey(target.east(2)));
+        assertEquals(storedDistance, distances.get(target.east(2)));
+    }
+
+    @ParameterizedTest
     @CsvSource({"0,0", "0,1", "2,1"})
-    void removingTheLastRealSupportBreaksTheWholeRowRegardlessOfStaleDistances(int a, int b) {
+    void removingTheLastRealSupportBreaksTheWholeRowRegardlessOfStaleDistances(int firstDistance, int middleDistance) {
         var target = placeSupport();
         var last = target.above();
         var middle = last.west();
         var first = middle.west();
-        scaffold(first, a);
-        scaffold(middle, b);
+        scaffold(first, firstDistance);
+        scaffold(middle, middleDistance);
         scaffold(last, 0);
         assertTrue(walls.removeWithoutDrops(left));
         assertTrue(standing.isEmpty());
@@ -236,7 +253,31 @@ class SiegeWallsTest {
         assertFalse(standing.containsKey(base.above(3).east()));
         assertTrue(standing.containsKey(base.above(3).east(2)));
         assertEquals(6, distances.get(base.above(3).east(2)));
+        assertTrue(standing.containsKey(other.above(3)));
         assertEquals(0, distances.get(other.above(3)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {5, 6})
+    void aNewSupportInTheSameTickKeepsTheWholeTopOfTheWalkwayStable(int length) {
+        var target = placeSupport();
+        int right = length + 2;
+        standing.put(target.east(right + 5), () -> ordinary(true));
+        for (int i = 0; i <= length; i++) scaffold(target.above().east(i), i);
+        for (int i = 0; i <= 5; i++) scaffold(target.above().east(right + i), 5 - i);
+        var top = target.above(2).east(length);
+        scaffold(top, length);
+        scaffold(top.east(), 6);
+        scaffold(top.east(2), 5);
+        standing.put(target.east(right), () -> ordinary(true));
+        assertTrue(walls.removeWithoutDrops(left));
+        assertFalse(standing.containsKey(top.below()));
+        assertTrue(standing.containsKey(top));
+        assertTrue(distances.get(top.east()) + 1 < 7, "the next vanilla tick would break the left end");
+        assertEquals(2, distances.get(top));
+        assertEquals(1, distances.get(top.east()));
+        assertEquals(0, distances.get(top.east(2)));
+        assertEquals(0, distances.get(top.east(2).below()));
     }
 
     @Test

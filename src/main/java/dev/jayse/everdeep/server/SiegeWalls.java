@@ -4,8 +4,10 @@ import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -27,7 +29,7 @@ final class SiegeWalls implements Breach.World {
     private final Map<Cell, Integer> cracks = new HashMap<>();
     private int nextId = -1;
     private final ScaffoldSupports scaffolds;
-    private final Map<BlockPos, Integer> previousSupports = new HashMap<>();
+    private final Set<BlockPos> supportedBefore = new HashSet<>();
     private ArrayDeque<BlockPos> pending;
 
     SiegeWalls(Level level, WallBlocks blocks, Supplier<List<Viewer>> viewers) {
@@ -90,19 +92,19 @@ final class SiegeWalls implements Breach.World {
             var target = SiegeData.pos(part);
             checkNeighbors(target);
             if (!level.destroyBlock(target, false)) return false;
-            while (!pending.isEmpty() || !previousSupports.isEmpty()) {
+            while (!pending.isEmpty() || !supportedBefore.isEmpty()) {
                 while (!pending.isEmpty()) settle(pending.remove());
-                if (!previousSupports.isEmpty()) settleScaffolds();
+                if (!supportedBefore.isEmpty()) settleScaffolds();
             }
             return true;
         } finally {
             pending = null;
-            previousSupports.clear();
+            supportedBefore.clear();
         }
     }
 
     private void checkNeighbors(BlockPos pos) {
-        scaffolds.above(pos).forEach(previousSupports::putIfAbsent);
+        supportedBefore.addAll(scaffolds.above(pos));
         checkAttachments(pos);
     }
 
@@ -130,20 +132,22 @@ final class SiegeWalls implements Breach.World {
     }
 
     private void settleScaffolds() {
-        var before = Map.copyOf(previousSupports);
-        previousSupports.clear();
-        var remaining = scaffolds.distances(before.keySet());
-        before.forEach((pos, oldDistance) -> {
+        var before = Set.copyOf(supportedBefore);
+        supportedBefore.clear();
+        var remaining = scaffolds.distances(before);
+        remaining.forEach((pos, distance) -> {
             var state = blocks.support(pos);
-            if (state == null || !state.scaffold()) return;
-            var distance = remaining.get(pos);
-            if (distance == null) {
-                checkAttachments(pos);
-                level.destroyBlock(pos, false);
-            } else if (distance > oldDistance && distance != state.distance()) {
+            if (state != null && state.scaffold() && distance != state.distance()) {
                 blocks.setDistance(pos, distance);
             }
         });
+        for (var pos : before) {
+            if (remaining.containsKey(pos)) continue;
+            var state = blocks.support(pos);
+            if (state == null || !state.scaffold()) continue;
+            checkAttachments(pos);
+            level.destroyBlock(pos, false);
+        }
     }
 
     void onFall(Consumer<Boolean> dropItem) {
