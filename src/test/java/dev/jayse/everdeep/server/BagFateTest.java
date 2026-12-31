@@ -16,6 +16,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -41,10 +42,10 @@ class BagFateTest implements Expeditions.Travel {
     private final Cell entrance = new Cell(15, 70, -5);
     private final Cell exit = new Cell(0, 85, 0);
     private final UUID enemy = new UUID(33, 1);
-    private final List<Participant.Notice> left = new ArrayList<>();
-    private final List<Participant.Notice> right = new ArrayList<>();
+    private final List<Participant.Notice> minerNotices = new ArrayList<>();
+    private final List<Participant.Notice> allyNotices = new ArrayList<>();
     private final Participant miner = new Participant(new UUID(31, 1), OVERWORLD, true, false, this::receive);
-    private final Participant ally = new Participant(new UUID(31, 2), OVERWORLD, true, false, right::add);
+    private final Participant ally = new Participant(new UUID(31, 2), OVERWORLD, true, false, allyNotices::add);
     private final List<Participant> team = List.of(miner, ally);
     private final Wave wave = new Wave(1, 2, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)));
     private SiegeData data = new SiegeData(new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave)));
@@ -57,14 +58,19 @@ class BagFateTest implements Expeditions.Travel {
     private void receive(Participant.Notice notice) {
         if (notice.announcement()) SiegePlayers.beforeAnnouncement(notice.view(), miner.id(), () -> {}, () -> {},
                 () -> data.restoreCondition(miner.id(), persistent, () -> 1f, hp -> {}, () -> {}, this::discard));
-        left.add(notice);
+        minerNotices.add(notice);
+    }
+
+    private InventoryMenu personalMenu() {
+        var menu = mock(InventoryMenu.class);
+        doAnswer(call -> sent.add(inventory.copy())).when(menu).sendAllDataToRemote();
+        return menu;
     }
 
     private void discard() {
         var carried = mock(Inventory.class);
-        var menu = mock(InventoryMenu.class);
+        var menu = personalMenu();
         doAnswer(call -> { inventory.clear(); return null; }).when(carried).clearContent();
-        doAnswer(call -> sent.add(inventory.copy())).when(menu).sendAllDataToRemote();
         InventoryLoss.discard(carried, menu, menu, () -> fail(), null);
     }
 
@@ -110,6 +116,7 @@ class BagFateTest implements Expeditions.Travel {
         assertEquals(MINING, position.dimension());
         MiningWorlds.entered(persistent, siege.expeditions().generation(), entrance);
         reconnect();
+        checkBothBags(sent.getLast());
         assertEquals(original, inventory);
         assertEquals(Expeditions.Result.RETURNED, siege.useGate(miner.id(), position.dimension(), exit, this));
         assertEquals(new ReturnPoint(OVERWORLD, entrance), position);
@@ -145,7 +152,7 @@ class BagFateTest implements Expeditions.Travel {
         inventory = saved.getList("Inventory", Tag.TAG_COMPOUND).copy();
         var loaded = MiningWorlds.redirect(saved, data, miner.id(), persistent, inventory::clear);
         assertEquals(saved.getString("Dimension"), loaded.getString("Dimension"));
-        sent.add(inventory.copy());
+        personalMenu().sendAllDataToRemote();
         data.restoreCondition(miner.id(), persistent, () -> 1f, hp -> {}, () -> {}, this::discard);
         if (data.siege().view().filter(view -> view.revivals().containsKey(miner.id())).isPresent()) revive();
         data.onJoin(new Participant(miner.id(), position.dimension(), true, false, this::receive));
@@ -153,17 +160,18 @@ class BagFateTest implements Expeditions.Travel {
 
     private void revive() {
         var siege = data.siege();
-        var pending = siege.view().orElseThrow().revivals().get(miner.id());
-        assertTrue(siege.revive(miner.id(), core, this::inspect, this::surfaceExit, this::move));
-        data.recordRevival(miner.id(), pending, persistent);
+        int before = sent.size();
+        assertTrue(ObserverReturn.returnWithItems(data, miner.id(), persistent,
+                () -> siege.revive(miner.id(), core, this::inspect, this::surfaceExit, this::move),
+                tag -> {
+                    assertEquals(cursorBag(), tag);
+                    tag.putByte("Slot", (byte) 0);
+                    inventory.add(0, tag);
+                    return null;
+                }, personalMenu()));
         assertTrue(data.canClaimItems(observation()));
-        ObserverItems.deliver(observation(), tag -> {
-            assertEquals(cursorBag(), tag);
-            tag.putByte("Slot", (byte) 0);
-            inventory.add(0, tag);
-            return null;
-        });
-        sent.add(inventory.copy());
+        assertEquals(before + 1, sent.size());
+        checkBothBags(sent.getLast());
     }
 
     @ParameterizedTest
@@ -171,17 +179,20 @@ class BagFateTest implements Expeditions.Travel {
     void scenario28AnObserverKeepsExactlyTheOriginalSlotsThroughAWinAndRejoin(boolean withCursor) throws IOException {
         carryBothBagsAndFall(withCursor);
         reconnect();
-        assertEquals(Siege.Admission.OBSERVER, left.getLast().view().admission(miner.id()));
+        assertEquals(Siege.Admission.OBSERVER, minerNotices.getLast().view().admission(miner.id()));
         assertFalse(data.canClaimItems(observation()));
         assertEquals(original, sent.getLast());
         assertEquals(original, inventory);
         var siege = data.siege();
         assertTrue(siege.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        assertFalse(ObserverReturn.returnWithItems(data, miner.id(), persistent,
+                () -> false, tag -> fail("delivery before teleport"), personalMenu()));
+        assertFalse(data.canClaimItems(observation()));
         revive();
         assertTrue(siege.openVote(team));
-        assertEquals(Siege.Admission.VOTER, left.getLast().view().admission(miner.id()));
-        assertEquals(left.getLast().view(), right.getLast().view());
+        assertEquals(Siege.Admission.VOTER, minerNotices.getLast().view().admission(miner.id()));
+        assertEquals(minerNotices.getLast().view(), allyNotices.getLast().view());
         var expected = original.copy();
         if (withCursor) {
             var cursor = cursorBag();
@@ -192,9 +203,9 @@ class BagFateTest implements Expeditions.Travel {
         assertEquals(expected, inventory);
         restart();
         reconnect();
-        assertFalse(data.siege().revive(miner.id(), core, p -> fail(), c -> fail(), p -> fail()));
-        ObserverItems.deliver(observation(), extra -> fail("duplicate"));
+        assertAlreadyRevived();
         assertEquals(expected, sent.getLast());
+        checkBothBags(sent.getLast());
         assertEquals(expected, inventory);
     }
 
@@ -205,15 +216,21 @@ class BagFateTest implements Expeditions.Travel {
         var siege = data.siege();
         assertTrue(siege.enemyDied(enemy, online));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(online));
-        assertEquals(Siege.Admission.VOTER, right.getLast().view().admission(ally.id()));
-        assertEquals(Siege.Admission.RETURNING, right.getLast().view().admission(miner.id()));
+        assertEquals(Siege.Admission.VOTER, allyNotices.getLast().view().admission(ally.id()));
+        assertEquals(Siege.Admission.RETURNING, allyNotices.getLast().view().admission(miner.id()));
         restart();
         reconnect();
-        assertEquals(Siege.Admission.VOTER, left.getLast().view().admission(miner.id()));
+        assertEquals(Siege.Admission.VOTER, minerNotices.getLast().view().admission(miner.id()));
         assertEquals(original, sent.getLast());
         reconnect();
         assertEquals(original, inventory);
-        assertFalse(data.siege().revive(miner.id(), core, p -> fail(), c -> fail(), p -> fail()));
+        assertAlreadyRevived();
+    }
+
+    private void assertAlreadyRevived() {
+        assertFalse(ObserverReturn.returnWithItems(data, miner.id(), persistent,
+                () -> fail("second teleport"), extra -> fail("second delivery"), personalMenu()));
+        ObserverItems.deliver(observation(), extra -> fail("duplicate"));
     }
 
     private void restart() throws IOException {
@@ -233,7 +250,7 @@ class BagFateTest implements Expeditions.Travel {
         carryBothBagsAndFall(true);
         if (!late) {
             reconnect();
-            assertEquals(Siege.Admission.OBSERVER, left.getLast().view().admission(miner.id()));
+            assertEquals(Siege.Admission.OBSERVER, minerNotices.getLast().view().admission(miner.id()));
             assertEquals(original, sent.getLast());
         }
         sent.clear();
@@ -246,9 +263,9 @@ class BagFateTest implements Expeditions.Travel {
             restart();
             reconnect();
         }
-        assertEquals(Siege.Admission.DEFEATED, left.getLast().view().admission(miner.id()));
-        assertEquals(Siege.Admission.DEFEATED, right.getLast().view().admission(ally.id()));
-        assertEquals(right.getLast().view(), left.getLast().view());
+        assertEquals(Siege.Admission.DEFEATED, minerNotices.getLast().view().admission(miner.id()));
+        assertEquals(Siege.Admission.DEFEATED, allyNotices.getLast().view().admission(ally.id()));
+        assertEquals(allyNotices.getLast().view(), minerNotices.getLast().view());
         assertEquals(List.of(new ListTag()), sent);
         assertTrue(inventory.isEmpty());
         ObserverItems.deliver(observation(), extra -> fail("lost bag returned"));
@@ -260,5 +277,59 @@ class BagFateTest implements Expeditions.Travel {
         assertEquals(List.of(replacement), inventory);
         assertEquals(inventory, sent.getLast());
         ObserverItems.deliver(observation(), extra -> fail("lost bag returned after reload"));
+    }
+
+    private void checkBothBags(ListTag visible) {
+        var owner = new SavedInventory(visible);
+        owner.check(5, Bag.Kind.MINERS_BAG, GearRarity.EPIC, "minecraft:raw_iron");
+        owner.check(Inventory.SLOT_OFFHAND, Bag.Kind.BACKPACK, GearRarity.LEGENDARY, "minecraft:cobblestone");
+    }
+
+    private record SavedInventory(ListTag items) implements Bag.Owner<CompoundTag> {
+        @Override public CompoundTag item(int slot) {
+            int stored = slot == Inventory.SLOT_OFFHAND ? 150 : slot;
+            for (var entry : items) {
+                var tag = (CompoundTag) entry;
+                if (Byte.toUnsignedInt(tag.getByte("Slot")) == stored) return tag;
+            }
+            return fail("Missing item in slot " + slot);
+        }
+
+        @Override public Bag bag(CompoundTag item) {
+            var rarity = item.getCompound("components").get("everdeep:gear_rarity");
+            var kind = switch (item.getString("id")) {
+                case "everdeep:miners_bag" -> Bag.Kind.MINERS_BAG;
+                case "everdeep:backpack" -> Bag.Kind.BACKPACK;
+                default -> throw new AssertionError(item);
+            };
+            return new Bag(kind, BagItem.RARITY.parse(NbtOps.INSTANCE, rarity).getOrThrow());
+        }
+
+        @Override public List<CompoundTag> contents(CompoundTag item) {
+            var cells = item.getCompound("components").getList("minecraft:container", Tag.TAG_COMPOUND);
+            var contents = new ArrayList<CompoundTag>(Collections.nCopies(cells.size(), null));
+            for (int i = 0; i < cells.size(); i++) {
+                var entry = cells.getCompound(i);
+                contents.set(entry.getInt("slot"), entry.getCompound("item"));
+            }
+            return contents;
+        }
+
+        @Override public void save(CompoundTag item, List<CompoundTag> contents) {
+            fail("Opening a bag must not overwrite it");
+        }
+
+        void check(int slot, Bag.Kind kind, GearRarity rarity, String material) {
+            var session = Siege.openBag(this, slot).orElseThrow();
+            var bag = session.open().bag();
+            assertEquals(new Bag(kind, rarity), bag);
+            var slots = new ArrayList<CompoundTag>(Collections.nCopies(bag.slots(), null));
+            session.bind(slots, change -> {});
+            for (int i = 0; i < slots.size(); i++) {
+                assertNotNull(slots.get(i));
+                assertEquals(material, slots.get(i).getString("id"));
+                assertEquals(64 - i, slots.get(i).getInt("count"));
+            }
+        }
     }
 }

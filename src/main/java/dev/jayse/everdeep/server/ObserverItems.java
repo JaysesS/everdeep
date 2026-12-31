@@ -53,16 +53,21 @@ final class ObserverItems {
     }
 
     static void deliver(ServerPlayer player, SiegeData data) {
-        var saved = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-        if (!saved.contains(CURSOR) || !data.canClaimItems(saved) || !player.isAlive()
-                || player.isRemoved() || SiegePause.restricted(player)) return;
+        deliver(data, player.getPersistentData(), tag -> insert(player, tag));
+    }
+
+    static void deliver(SiegeData data, CompoundTag player, UnaryOperator<CompoundTag> insert) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (saved.contains(CURSOR) && data.canClaimItems(saved)) deliver(saved, insert);
+    }
+
+    static CompoundTag insert(ServerPlayer player, CompoundTag tag) {
+        if (!player.isAlive() || player.isRemoved() || SiegePause.restricted(player)) return tag;
         var inventory = new PlayerMainInvWrapper(player.getInventory());
-        deliver(saved, tag -> {
-            var stack = ItemStack.parseOptional(player.registryAccess(), tag);
-            if (stack.isEmpty()) return tag;
-            var rest = ItemHandlerHelper.insertItemStacked(inventory, stack, false);
-            return rest.isEmpty() ? null : (CompoundTag) rest.save(player.registryAccess());
-        });
+        var stack = ItemStack.parseOptional(player.registryAccess(), tag);
+        if (stack.isEmpty()) return tag;
+        var rest = ItemHandlerHelper.insertItemStacked(inventory, stack, false);
+        return rest.isEmpty() ? null : (CompoundTag) rest.save(player.registryAccess());
     }
 
     static void deliver(CompoundTag saved, UnaryOperator<CompoundTag> insert) {

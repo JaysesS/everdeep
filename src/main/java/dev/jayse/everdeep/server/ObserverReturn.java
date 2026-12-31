@@ -1,11 +1,15 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Siege;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 
 final class ObserverReturn {
@@ -43,22 +47,33 @@ final class ObserverReturn {
                 || player.isRemoved() || player.wonGame) return false;
         // A world saved before victory can be loaded alongside an already returned player.
         data.restoreObserver(id, player.getPersistentData(), player.getHealth(), player::setHealth);
-        var pending = siege.view().orElseThrow().revivals().get(id);
-        if (pending == null) {
+        if (!siege.view().orElseThrow().revivals().containsKey(id)) {
             data.waitingMode.apply(player);
             return true;
         }
+        return returnWithItems(data, id, player.getPersistentData(), () -> returnToBase(player, data, before),
+                tag -> ObserverItems.insert(player, tag), player.inventoryMenu);
+    }
+
+    static boolean returnWithItems(SiegeData data, UUID id, CompoundTag player, BooleanSupplier returnToBase,
+                                   UnaryOperator<CompoundTag> insert, InventoryMenu menu) {
+        var pending = data.siege().view().orElseThrow().revivals().get(id);
+        if (pending == null || !returnToBase.getAsBoolean()) return false;
+        data.recordRevival(id, pending, player);
+        ObserverItems.deliver(data, player, insert);
+        menu.sendAllDataToRemote();
+        return true;
+    }
+
+    private static boolean returnToBase(ServerPlayer player, SiegeData data, Siege.View before) {
         var world = player.server.overworld();
-        if (!siege.revive(id, SiegeData.cell(world.getSharedSpawnPos()), point -> SafeTravel.inspect(player, point),
+        if (!data.siege().revive(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()), point -> SafeTravel.inspect(player, point),
                 origin -> SafeTravel.surface(player, world, world.getWorldBorder().clampToBounds(SiegeData.pos(origin))),
                 point -> SafeTravel.move(player, point))) return false;
         MiningWorlds.returned(player);
         data.waitingMode.apply(player);
         SiegePlayers.applyHearts(player, player, before);
         resetCondition(player);
-        data.recordRevival(id, pending, player.getPersistentData());
-        ObserverItems.deliver(player, data);
-        player.inventoryMenu.sendAllDataToRemote();
         return true;
     }
 
