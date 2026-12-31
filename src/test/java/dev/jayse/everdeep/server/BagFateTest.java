@@ -1,6 +1,6 @@
 package dev.jayse.everdeep.server;
 
-import dev.jayse.everdeep.gear.BagItem;
+import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Expeditions;
@@ -91,7 +91,7 @@ class BagFateTest implements Expeditions.Travel {
         item.putString("id", "everdeep:" + kind.path());
         item.putInt("count", 1);
         var components = new CompoundTag();
-        components.put("everdeep:gear_rarity", BagItem.RARITY.encodeStart(NbtOps.INSTANCE, rarity).getOrThrow());
+        components.put("everdeep:gear_rarity", GearItem.RARITY.encodeStart(NbtOps.INSTANCE, rarity).getOrThrow());
         var cells = new ListTag();
         for (int i = 0; i < new Bag(kind, rarity).slots(); i++) {
             var stack = new CompoundTag();
@@ -302,7 +302,7 @@ class BagFateTest implements Expeditions.Travel {
                 case "everdeep:backpack" -> Bag.Kind.BACKPACK;
                 default -> throw new AssertionError(item);
             };
-            return new Bag(kind, BagItem.RARITY.parse(NbtOps.INSTANCE, rarity).getOrThrow());
+            return new Bag(kind, GearItem.RARITY.parse(NbtOps.INSTANCE, rarity).getOrThrow());
         }
 
         @Override public List<CompoundTag> contents(CompoundTag item) {

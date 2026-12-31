@@ -10,6 +10,13 @@ public enum GearRarity {
     EPIC("minecraft:netherite_ingot"),
     LEGENDARY(null);
 
+    public interface Crafting<T> {
+        GearRarity rarity(T stack);
+        String id(T stack);
+        T copy(T stack);
+        void setRarity(T stack, GearRarity rarity);
+    }
+
     private final String material;
 
     GearRarity(String material) {

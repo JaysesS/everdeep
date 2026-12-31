@@ -308,18 +308,26 @@ public final class Siege {
         return Optional.of(new Bag.Session<>(bag.open(held), owner, source));
     }
 
-    public static <T> Optional<T> upgradeBag(List<T> ingredients, Bag.Crafting<T> table) {
+    public static <T> Optional<T> upgradeGear(List<T> ingredients, GearRarity.Crafting<T> table) {
         if (ingredients.size() != 2) return Optional.empty();
-        int index = table.bag(ingredients.getFirst()) == null ? 1 : 0;
+        int index = table.rarity(ingredients.getFirst()) == null ? 1 : 0;
         var original = ingredients.get(index);
         var material = ingredients.get(1 - index);
-        var bag = table.bag(original);
-        if (bag == null || table.bag(material) != null) return Optional.empty();
-        return bag.rarity().upgrade(table.id(material)).map(rarity -> {
+        var level = table.rarity(original);
+        if (level == null || table.rarity(material) != null) return Optional.empty();
+        return level.upgrade(table.id(material)).map(rarity -> {
             var result = table.copy(original);
             table.setRarity(result, rarity);
             return result;
         });
+    }
+
+    public Optional<HandDrill.Pass> drill(Participant miner, HandDrill tool, Cell center,
+                                          HandDrill.Axis axis, HandDrill.World world) {
+        if (!miner.alive() || miner.spectator() || miner.awaitingMineReturn()) return Optional.empty();
+        return tool.start(center, axis, world, cell -> !paused && !watchOnly(miner.id())
+                && !mustLeaveMine(miner.dimension(), true)
+                && (miner.dimension() != Dimension.OVERWORLD || canRemoveOrMove(cell)));
     }
 
     public Expeditions expeditions() {

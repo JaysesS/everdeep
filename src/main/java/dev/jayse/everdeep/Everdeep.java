@@ -4,7 +4,9 @@ import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
 import dev.jayse.everdeep.gear.BagItem;
 import dev.jayse.everdeep.gear.BagMenu;
-import dev.jayse.everdeep.gear.BagUpgrade;
+import dev.jayse.everdeep.gear.GearItem;
+import dev.jayse.everdeep.gear.GearUpgrade;
+import dev.jayse.everdeep.gear.HandDrillItem;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.StoragePackets;
@@ -51,11 +53,11 @@ public final class Everdeep {
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GearRarity>> GEAR_RARITY =
-            COMPONENTS.registerComponentType("gear_rarity", builder -> builder.persistent(BagItem.RARITY));
+            COMPONENTS.registerComponentType("gear_rarity", builder -> builder.persistent(GearItem.RARITY));
     public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> BAG_MENU =
             MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
-    public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<BagUpgrade>> BAG_UPGRADE =
-            RECIPES.register("bag_upgrade", () -> new SimpleCraftingRecipeSerializer<>(BagUpgrade::new));
+    public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GearUpgrade>> BAG_UPGRADE =
+            RECIPES.register("bag_upgrade", () -> new SimpleCraftingRecipeSerializer<>(GearUpgrade::new));
 
     public static final DeferredHolder<EntityType<?>, EntityType<BreachGolem>> BREACH_GOLEM = ENTITIES.register(
             "breach_golem", id -> EntityType.Builder.of(BreachGolem::new, MobCategory.MONSTER)
@@ -93,6 +95,7 @@ public final class Everdeep {
         }, CoreStorage::take));
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
+        ITEMS.registerItem("hand_drill", HandDrillItem::new);
         for (var kind : Bag.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
         }

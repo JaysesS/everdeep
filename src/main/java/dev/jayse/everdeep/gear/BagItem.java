@@ -1,10 +1,6 @@
 package dev.jayse.everdeep.gear;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.DataResult;
-import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Bag;
-import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
@@ -18,20 +14,13 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
 
-public final class BagItem extends Item {
-    public static final Codec<GearRarity> RARITY = Codec.STRING.comapFlatMap(id -> {
-        for (var rarity : GearRarity.values()) {
-            if (rarity.id().equals(id)) return DataResult.success(rarity);
-        }
-        return DataResult.error(() -> "Unknown gear rarity " + id);
-    }, GearRarity::id);
+public final class BagItem extends GearItem {
     private final Bag.Kind kind;
 
     public BagItem(Properties properties, Bag.Kind kind) {
@@ -41,7 +30,7 @@ public final class BagItem extends Item {
 
     static Bag read(ItemStack stack) {
         if (!(stack.getItem() instanceof BagItem item)) return null;
-        return new Bag(item.kind, stack.getOrDefault(Everdeep.GEAR_RARITY.get(), GearRarity.COMMON));
+        return new Bag(item.kind, rarity(stack));
     }
 
     static ItemContainerContents contents(ItemStack stack) {
@@ -75,17 +64,6 @@ public final class BagItem extends Item {
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
-    public static Component rarityName(GearRarity rarity) {
-        int color = switch (rarity) {
-            case COMMON -> 0xffffff;
-            case UNCOMMON -> 0x55ff55;
-            case RARE -> 0x5599ff;
-            case EPIC -> 0xd580ff;
-            case LEGENDARY -> 0xff982e;
-        };
-        return Component.translatable("everdeep.rarity." + rarity.id()).withColor(color);
-    }
-
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var bag = read(stack);
@@ -94,7 +72,6 @@ public final class BagItem extends Item {
         lines.add(Component.translatable("everdeep.bag.fill", contents.nonEmptyStream().count(), bag.slots()));
         if (kind == Bag.Kind.MINERS_BAG) lines.add(Component.translatable("everdeep.bag.minerals"));
         lines.add(Component.translatable("everdeep.bag.no_storage"));
-        bag.rarity().upgradeMaterial().ifPresent(id -> lines.add(Component.translatable("everdeep.bag.upgrade",
-                BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription())));
+        upgradeHint(bag.rarity(), lines);
     }
 }

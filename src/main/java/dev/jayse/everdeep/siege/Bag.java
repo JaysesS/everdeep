@@ -83,11 +83,4 @@ public record Bag(Kind kind, GearRarity rarity) {
             case OTHER -> kind == Kind.BACKPACK;
         };
     }
-
-    public interface Crafting<T> {
-        Bag bag(T stack);
-        String id(T stack);
-        T copy(T stack);
-        void setRarity(T stack, GearRarity rarity);
-    }
 }

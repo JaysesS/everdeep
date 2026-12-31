@@ -1,8 +1,8 @@
 package dev.jayse.everdeep.client;
 
 import dev.jayse.everdeep.Everdeep;
-import dev.jayse.everdeep.gear.BagItem;
 import dev.jayse.everdeep.gear.BagMenu;
+import dev.jayse.everdeep.gear.GearItem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.locale.Language;
@@ -37,7 +37,7 @@ public final class BagScreen extends ContainerScreen {
         var name = Language.getInstance().getVisualOrder(font.substrByWidth(title, countX - titleLabelX - 4));
         graphics.drawString(font, name, titleLabelX, titleLabelY, 0x404040, false);
         graphics.drawString(font, count, countX, titleLabelY, 0x404040, false);
-        var rarity = BagItem.rarityName(bag.rarity());
+        var rarity = GearItem.rarityName(bag.rarity());
         var x = right - font.width(rarity);
         var inventory = Language.getInstance().getVisualOrder(font.substrByWidth(playerInventoryTitle, x - inventoryLabelX - 6));
         graphics.drawString(font, inventory, inventoryLabelX, inventoryLabelY, 0x404040, false);

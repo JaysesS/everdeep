@@ -1,6 +1,13 @@
 {
   "item.everdeep.miners_bag": "Miner's Bag",
   "item.everdeep.backpack": "Backpack",
+  "item.everdeep.hand_drill": "Hand Drill",
+  "everdeep.hand_drill.use": "Right-click a face with your main hand to drill 3×3",
+  "everdeep.hand_drill.speed": "Speed ×%s iron pickaxe · Mining level — %s",
+  "everdeep.hand_drill.durability": "Durability %s/%s",
+  "everdeep.hand_drill.start": "Drilling 3×3 · %s ticks",
+  "everdeep.hand_drill.blocked": "No suitable rock to drill",
+  "everdeep.hand_drill.result": "Blocks mined — %s · Durability left — %s",
   "everdeep.rarity.common": "Common",
   "everdeep.rarity.uncommon": "Uncommon",
   "everdeep.rarity.rare": "Rare",

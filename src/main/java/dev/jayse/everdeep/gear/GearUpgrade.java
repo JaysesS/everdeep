@@ -1,7 +1,6 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.Everdeep;
-import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.core.HolderLookup;
@@ -13,15 +12,15 @@ import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
 
-public final class BagUpgrade extends CustomRecipe implements Bag.Crafting<ItemStack> {
-    public BagUpgrade(CraftingBookCategory category) {
+public final class GearUpgrade extends CustomRecipe implements GearRarity.Crafting<ItemStack> {
+    public GearUpgrade(CraftingBookCategory category) {
         super(category);
     }
 
     private ItemStack result(CraftingInput input) {
         if (input.ingredientCount() != 2) return ItemStack.EMPTY;
         var items = input.items().stream().filter(stack -> !stack.isEmpty()).toList();
-        return Siege.upgradeBag(items, this).orElse(ItemStack.EMPTY);
+        return Siege.upgradeGear(items, this).orElse(ItemStack.EMPTY);
     }
 
     @Override
@@ -45,7 +44,9 @@ public final class BagUpgrade extends CustomRecipe implements Bag.Crafting<ItemS
     }
 
     @Override
-    public Bag bag(ItemStack stack) { return BagItem.read(stack); }
+    public GearRarity rarity(ItemStack stack) {
+        return stack.getItem() instanceof GearItem ? GearItem.rarity(stack) : null;
+    }
 
     @Override
     public String id(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
@@ -55,6 +56,6 @@ public final class BagUpgrade extends CustomRecipe implements Bag.Crafting<ItemS
 
     @Override
     public void setRarity(ItemStack stack, GearRarity rarity) {
-        stack.set(Everdeep.GEAR_RARITY.get(), rarity);
+        ((GearItem) stack.getItem()).setRarity(stack, rarity);
     }
 }

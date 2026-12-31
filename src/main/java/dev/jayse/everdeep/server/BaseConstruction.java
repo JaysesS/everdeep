@@ -73,6 +73,10 @@ public final class BaseConstruction {
         return true;
     }
 
+    static boolean marked(LevelChunk chunk, Cell part, String block) {
+        return chunk.hasData(PLACED) && chunk.getData(PLACED).matches(part, block);
+    }
+
     public static boolean allowRemovalCallback(LevelChunk chunk, BlockPos pos) {
         if (!(chunk.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD
                 || !chunk.hasData(PLACED)) return true;
@@ -144,7 +148,7 @@ public final class BaseConstruction {
             var pos = SiegeData.pos(part);
             var chunk = level.getChunkAt(pos);
             var actual = key(level.getBlockState(pos));
-            if (chunk.hasData(PLACED) && chunk.getData(PLACED).matches(part, actual)) return null;
+            if (marked(chunk, part, actual)) return null;
             return actual;
         }, part -> {
             world.discardStorage(part);

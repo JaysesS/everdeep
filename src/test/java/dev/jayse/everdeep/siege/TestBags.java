@@ -24,13 +24,15 @@ final class TestBags {
         }
     }
 
-    static final Bag.Crafting<Stack> table = new Bag.Crafting<>() {
-        public Bag bag(Stack item) {
-            for (var kind : Bag.Kind.values()) {
-                if (kind.path().equals(item.item)) return new Bag(kind, item.rarity);
-            }
-            return null;
+    static Bag bag(Stack item) {
+        for (var kind : Bag.Kind.values()) {
+            if (kind.path().equals(item.item)) return new Bag(kind, item.rarity);
         }
+        return null;
+    }
+
+    static final GearRarity.Crafting<Stack> table = new GearRarity.Crafting<>() {
+        public GearRarity rarity(Stack item) { return bag(item) == null ? null : item.rarity; }
         public String id(Stack item) { return item.item; }
         public Stack copy(Stack item) {
             var result = new Stack(item.item, item.count);
@@ -50,7 +52,7 @@ final class TestBags {
         Runnable changed;
 
         public Stack item(int slot) { return inventory.getOrDefault(slot, EMPTY); }
-        public Bag bag(Stack item) { return table.bag(item); }
+        public Bag bag(Stack item) { return TestBags.bag(item); }
         public List<Stack> contents(Stack item) { return List.copyOf(item.contents); }
         public void save(Stack item, List<Stack> contents) {
             item.contents.clear();

@@ -119,7 +119,7 @@
 - [x] [07.01 · Изготовить и улучшить две сумки](../expedition-gear/issues/01-bags.md) · [№27](../expedition-gear/spec.md#testing-decisions) · без блокировок
 - [x] [07.02 · Распределить добычу между сумками и инвентарём](../expedition-gear/issues/02-pickup.md) · [№28](../expedition-gear/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md)
 - [x] [07.03 · Вернуть или потерять заполненные сумки](../expedition-gear/issues/03-bag-fate.md) · [№28](../expedition-gear/spec.md#testing-decisions), [№17](../defeat/spec.md#testing-decisions) · после [07.01](../expedition-gear/issues/01-bags.md), [01.01](../worlds/issues/01-expedition.md), [04.02](../defeat/issues/02-observer.md), [04.06](../defeat/issues/06-inventory-loss.md)
-- [ ] [07.04 · Пройти ручным буром камень и руду за цикл](../expedition-gear/issues/04-hand-drill.md) · [№29](../expedition-gear/spec.md#testing-decisions) · без блокировок
+- [x] [07.04 · Пройти ручным буром камень и руду за цикл](../expedition-gear/issues/04-hand-drill.md) · [№29](../expedition-gear/spec.md#testing-decisions) · без блокировок
 - [ ] [07.05 · Заправить автоматический бур и получить первый слой](../expedition-gear/issues/05-auto-drill.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [02.05](../core/issues/05-storage.md)
 - [ ] [07.06 · Пройти смешанный слой и демонтировать бур](../expedition-gear/issues/06-mixed-layer.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md)
 - [ ] [07.07 · Снабжать базу во время обороны](../expedition-gear/issues/07-remote-drill.md) · [№48](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md), [03.04](../siege-cycle/issues/04-pause.md)
@@ -311,6 +311,8 @@
 - [07.02](../expedition-gear/issues/02-pickup.md) · Уголь, рудное сырьё и самоцветы идут в шахтёрские сумки по порядку слотов, затем в инвентарь. Остаток остаётся на земле. Открытая сумка получает добычу в свои текущие ячейки. В творческом режиме сервер напрямую обновляет изменённые слоты владельца при подборе. При переносе после смены вкладки обновляем и снимок ячейки для следующего клика, чтобы на сервере не оставалась копия.
 
 - [07.03](../expedition-gear/issues/03-bag-fate.md) · При переходах и победе обе заполненные сумки остаются в исходных слотах. При поражении сумки и отложенные вещи удаляются до показа инвентаря даже при позднем входе. Проверяем выдачу с курсора и повторно открываем обе сумки после серверной отправки личного меню.
+
+- [07.04](../expedition-gear/issues/04-hand-drill.md) · Ручной бур по ПКМ обрабатывает 3×3 в плоскости грани за время самого долгого доступного блока. Базовый расход равен числу добытых блоков. Улучшение сохраняет износ.
 
 ### История обсуждений
 

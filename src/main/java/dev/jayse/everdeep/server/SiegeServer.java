@@ -56,6 +56,7 @@ public final class SiegeServer {
         if (!data.readable()) return;
         if (server.getTickCount() % 100 == 0) data.walls(server.overworld()).refresh(data);
         if (data.siege().paused()) {
+            data.drills.clear();
             if (data.areaLoaded) {
                 updateApproaches(server.overworld(), data.siege().view().orElseThrow(), false);
                 data.areaLoaded = false;
@@ -70,6 +71,7 @@ public final class SiegeServer {
         }
         MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);
+        HandDrilling.tick(server, data);
         advance(server, data);
         data.repairs.process(server, data);
     }

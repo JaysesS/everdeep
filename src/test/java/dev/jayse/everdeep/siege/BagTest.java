@@ -39,14 +39,14 @@ class BagTest {
             var rarity = player.menu.open().bag().rarity();
             if (step == 4) {
                 assertTrue(rarity.upgradeMaterial().isEmpty());
-                assertTrue(Siege.upgradeBag(List.of(item, new Stack("minecraft:netherite_ingot")), table).isEmpty());
+                assertTrue(Siege.upgradeGear(List.of(item, new Stack("minecraft:netherite_ingot")), table).isEmpty());
                 player.open(4);
                 player.check(kind, GearRarity.LEGENDARY, expected, 5);
                 break;
             }
             var material = new Stack(rarity.upgradeMaterial().orElseThrow());
             var grid = step % 2 == 0 ? List.of(item, material) : List.of(material, item);
-            var upgraded = Siege.upgradeBag(grid, table).orElseThrow();
+            var upgraded = Siege.upgradeGear(grid, table).orElseThrow();
             assertEquals(levels.get(step), item.rarity);
             assertEquals(expected, item.contents);
             player.inventory.put(4, upgraded);
@@ -79,13 +79,13 @@ class BagTest {
         var second = new Stack(Bag.Kind.BACKPACK.path());
         var ore = new Stack("raw iron x12");
         item.contents.add(ore);
-        assertTrue(Siege.upgradeBag(List.of(item), table).isEmpty());
-        assertTrue(Siege.upgradeBag(List.of(second, item), table).isEmpty());
-        assertTrue(Siege.upgradeBag(List.of(item, new Stack("minecraft:cobblestone")), table).isEmpty());
-        assertTrue(Siege.upgradeBag(List.of(item, material, material), table).isEmpty());
-        assertTrue(Siege.upgradeBag(List.of(material, material), table).isEmpty());
-        var upgraded = Siege.upgradeBag(List.of(item, material), table).orElseThrow();
-        assertTrue(Siege.upgradeBag(List.of(upgraded, material), table).isEmpty());
+        assertTrue(Siege.upgradeGear(List.of(item), table).isEmpty());
+        assertTrue(Siege.upgradeGear(List.of(second, item), table).isEmpty());
+        assertTrue(Siege.upgradeGear(List.of(item, new Stack("minecraft:cobblestone")), table).isEmpty());
+        assertTrue(Siege.upgradeGear(List.of(item, material, material), table).isEmpty());
+        assertTrue(Siege.upgradeGear(List.of(material, material), table).isEmpty());
+        var upgraded = Siege.upgradeGear(List.of(item, material), table).orElseThrow();
+        assertTrue(Siege.upgradeGear(List.of(upgraded, material), table).isEmpty());
         assertEquals(List.of(ore), item.contents);
         assertEquals(List.of(ore), upgraded.contents);
     }

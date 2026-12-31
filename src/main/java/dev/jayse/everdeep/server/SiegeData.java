@@ -69,6 +69,7 @@ public final class SiegeData extends SavedData {
     final CoreStorage storage = new CoreStorage();
     final CoreRepairs repairs = new CoreRepairs();
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
+    final Map<UUID, HandDrilling> drills = new HashMap<>();
     BorderChangeListener miningBorder;
     boolean areaLoaded;
 

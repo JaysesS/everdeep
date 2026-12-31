@@ -1,6 +1,13 @@
 {
   "item.everdeep.miners_bag": "Шахтёрская сумка",
   "item.everdeep.backpack": "Походный рюкзак",
+  "item.everdeep.hand_drill": "Ручной бур",
+  "everdeep.hand_drill.use": "ПКМ по грани основной рукой · проходка 3×3",
+  "everdeep.hand_drill.speed": "Скорость ×%s от железной кирки · уровень добычи — %s",
+  "everdeep.hand_drill.durability": "Прочность %s/%s",
+  "everdeep.hand_drill.start": "Бурение 3×3 · длительность в тиках — %s",
+  "everdeep.hand_drill.blocked": "Нет доступной породы для бурения",
+  "everdeep.hand_drill.result": "Добыто блоков — %s · осталось прочности — %s",
   "everdeep.rarity.common": "Обычная",
   "everdeep.rarity.uncommon": "Необычная",
   "everdeep.rarity.rare": "Редкая",

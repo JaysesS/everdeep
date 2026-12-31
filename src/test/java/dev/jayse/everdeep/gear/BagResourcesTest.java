@@ -61,15 +61,15 @@ class BagResourcesTest {
     @Test
     void persistedRarityRestoresTheLocalizedAndColoredLabel() {
         for (var level : GearRarity.values()) {
-            var saved = BagItem.RARITY.encodeStart(NbtOps.INSTANCE, level).getOrThrow();
-            var restored = BagItem.RARITY.parse(NbtOps.INSTANCE, saved).getOrThrow();
+            var saved = GearItem.RARITY.encodeStart(NbtOps.INSTANCE, level).getOrThrow();
+            var restored = GearItem.RARITY.parse(NbtOps.INSTANCE, saved).getOrThrow();
             assertEquals(level, restored);
-            var label = BagItem.rarityName(restored);
+            var label = GearItem.rarityName(restored);
             var key = assertInstanceOf(TranslatableContents.class, label.getContents()).getKey();
             assertEquals("everdeep.rarity." + level.id(), key);
             assertNotNull(label.getStyle().getColor());
         }
-        assertTrue(BagItem.RARITY.parse(NbtOps.INSTANCE, StringTag.valueOf("sixth")).isError());
+        assertTrue(GearItem.RARITY.parse(NbtOps.INSTANCE, StringTag.valueOf("sixth")).isError());
     }
 
     private JsonObject json(String path) throws IOException {
@@ -116,7 +116,7 @@ class BagResourcesTest {
             var key = "everdeep.rarity." + level.id();
             assertEquals(names.get(level.ordinal()), ru.get(key).getAsString());
             assertFalse(en.get(key).getAsString().isBlank());
-            assertEquals(colors.get(level.ordinal()), BagItem.rarityName(level).getStyle().getColor().getValue());
+            assertEquals(colors.get(level.ordinal()), GearItem.rarityName(level).getStyle().getColor().getValue());
         }
         for (var kind : Bag.Kind.values()) {
             var name = kind.path();
