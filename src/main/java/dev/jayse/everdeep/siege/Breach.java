@@ -21,7 +21,7 @@ public final class Breach {
         }
 
         // Sweep the body horizontally. Contact on both axes must overlap in time.
-        private double contact(Assault mob, double radius, double height, double dx, double dz) {
+        double contact(Assault mob, double radius, double height, double dx, double dz) {
             if (maxY <= mob.y() || minY >= mob.y() + height) return Double.POSITIVE_INFINITY;
             double x0 = minX - radius - mob.x(), x1 = maxX + radius - mob.x();
             double z0 = minZ - radius - mob.z(), z1 = maxZ + radius - mob.z();

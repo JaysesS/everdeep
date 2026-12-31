@@ -76,20 +76,18 @@ final class AssaultPath {
                 }
 
                 public List<Cell> barriers(Cell from, Cell ahead) {
-                    Cell contact = null;
-                    if (from.equals(start)) {
-                        contact = ahead.equals(first) ? first
-                                : approach.sideContact(ahead, mob.getBbWidth(), mob.getBbHeight(), trace).orElse(null);
-                        if (contact == null) return List.of();
-                    }
-                    double floor = from.equals(start) ? mob.getY() : WalkNodeEvaluator.getFloorLevel(region, SiegeData.pos(from));
-                    var area = crossing(ahead, approach.alongX(), floor, mob.getBbWidth(), mob.getBbHeight());
-                    var collisions = new BlockCollisions<>(region, mob, area, false, (pos, shape) -> pos.immutable());
-                    return parts(contact == null ? null : SiegeData.pos(contact), () -> collisions, pos -> {
+                    Function<BlockPos, BlockPos> base = pos -> {
                         var block = region.getBlockState(pos);
                         return block.getBlock() instanceof DoorBlock && block.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER
                                 ? pos.below() : pos;
-                    });
+                    };
+                    if (from.equals(start)) {
+                        return fromStart(approach, ahead, mob.getBbWidth(), mob.getBbHeight(), trace, base);
+                    }
+                    double floor = WalkNodeEvaluator.getFloorLevel(region, SiegeData.pos(from));
+                    var area = crossing(ahead, approach.alongX(), floor, mob.getBbWidth(), mob.getBbHeight());
+                    var collisions = new BlockCollisions<>(region, mob, area, false, (pos, shape) -> pos.immutable());
+                    return parts(() -> collisions, base);
                 }
             }, visible);
         } finally {
@@ -97,10 +95,15 @@ final class AssaultPath {
         }
     }
 
+    static List<Cell> fromStart(Approach approach, Cell ahead, double width, double height, Breach.Trace trace,
+                                Function<BlockPos, BlockPos> base) {
+        var cells = approach.barriersFromStart(ahead, width, height, trace);
+        return parts(cells.stream().map(SiegeData::pos).toList(), base);
+    }
+
     // Both halves of a door disappear together. Still hit the half actually in reach.
-    static List<Cell> parts(BlockPos contact, Iterable<BlockPos> collisions, Function<BlockPos, BlockPos> base) {
+    static List<Cell> parts(Iterable<BlockPos> collisions, Function<BlockPos, BlockPos> base) {
         var obstacles = new LinkedHashMap<BlockPos, Cell>();
-        if (contact != null) obstacles.put(base.apply(contact), SiegeData.cell(contact));
         for (var pos : collisions) obstacles.putIfAbsent(base.apply(pos), SiegeData.cell(pos));
         return List.copyOf(obstacles.values());
     }

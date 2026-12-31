@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.mixin.ClimberAccess;
 import dev.jayse.everdeep.mixin.NavigationAccess;
+import dev.jayse.everdeep.siege.Approach;
 import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.Cell;
@@ -81,12 +82,51 @@ class AssaultNavigationTest {
     }
 
     @Test
+    void aSpiderHitsTheWoodenDoorWhenTheBedrockBesideItDoesNotBlockItsBody() {
+        var core = new Cell(5, 70, 0);
+        var start = new Cell(0, 70, 10);
+        var wood = new Cell(2, 70, 9);
+        var bedrock = new Cell(3, 70, 9);
+        var iron = new Cell(0, 70, 9);
+        var spider = new Assault(new UUID(2, 1), 0.95, 70, 10.8);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> new UUID(2, siege.view().orElseThrow().deployed() + 1)));
+        var blocks = mock(WallBlocks.class);
+        when(blocks.material(SiegeData.pos(wood))).thenReturn(new Breach.Block("minecraft:oak_door", 60));
+        when(blocks.material(SiegeData.pos(iron))).thenReturn(new Breach.Block("minecraft:iron_door", 100));
+        when(blocks.material(SiegeData.pos(bedrock))).thenReturn(new Breach.Block("minecraft:bedrock", 0));
+        var walls = new SiegeWalls(mock(Level.class), blocks, List::of);
+        var shapes = List.of(new Breach.Shape(wood, 2, 70, 9, 3, 71, 9.1875),
+                new Breach.Shape(bedrock, 3, 70, 9, 4, 71, 10),
+                new Breach.Shape(iron, 0, 70, 9, 0.1875, 71, 10));
+        Breach.Trace trace = (dx, dz) -> shapes;
+        var aim = siege.aim(20, spider, List.of()).orElseThrow();
+        var first = aim.barrier(1.4, 0.9, trace).orElseThrow();
+        assertEquals(wood, first);
+        var approach = new Approach(spider, core, start, first, 1);
+        var options = approach.survey(new Approach.Ground() {
+            public List<Cell> steps(Cell from) { return List.of(); }
+            public List<Cell> barriers(Cell from, Cell ahead) {
+                return AssaultPath.fromStart(approach, ahead, 1.4, 0.9, trace, pos -> pos);
+            }
+        }, cell -> true);
+        var choice = siege.routes(20, List.of(options), walls).get(spider.enemy());
+        assertEquals(List.of(wood), choice.obstacles());
+        assertTrue(siege.breach(20, List.of(choice.blow(spider.enemy()).orElseThrow()), walls));
+        assertEquals(55, siege.remaining(wood, walls.block(wood)));
+        assertEquals(100, siege.remaining(iron, walls.block(iron)));
+    }
+
+    @Test
     void planningCountsBothRowsOfStoneButOnlyOneHalfOfEachDoor() {
         var lower = new BlockPos(-4, 70, 8);
         var upper = lower.above();
         var stone = lower.east();
         var stacked = upper.above();
-        var hit = AssaultPath.parts(upper, List.of(lower, upper, stone, stone.above(), stacked, stacked.above()),
+        var hit = AssaultPath.parts(List.of(upper, lower, upper, stone, stone.above(), stacked, stacked.above()),
                 pos -> pos.getX() != -4 ? pos : pos.getY() < 72 ? lower : stacked);
         assertEquals(List.of(SiegeData.cell(upper), SiegeData.cell(stone), SiegeData.cell(stone.above()),
                 SiegeData.cell(stacked)), hit);

@@ -18,9 +18,38 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
     }
 
     public Optional<Cell> sideContact(Cell ahead, double width, double height, Breach.Trace trace) {
-        var beyond = new Cell(2 * ahead.x() - start.x(), ahead.y(), 2 * ahead.z() - start.z());
-        return Breach.barrier(mob, beyond, width, height, trace)
+        return Breach.barrier(mob, beyond(ahead), width, height, trace)
                 .filter(hit -> hit.x() == ahead.x() && hit.z() == ahead.z());
+    }
+
+    private Cell beyond(Cell ahead) {
+        return new Cell(2 * ahead.x() - start.x(), ahead.y(), 2 * ahead.z() - start.z());
+    }
+
+    public List<Cell> barriersFromStart(Cell ahead, double width, double height, Breach.Trace trace) {
+        boolean direct = ahead.equals(first);
+        var contact = direct ? first : sideContact(ahead, width, height, trace).orElse(null);
+        if (contact == null) return List.of();
+        var target = direct ? core : beyond(ahead);
+        double dx = target.x() + 0.5 - mob.x();
+        double dz = target.z() + 0.5 - mob.z();
+        boolean x = alongX();
+        double delta = x ? dx : dz;
+        // Stop once the back of the body has crossed the row, or at the core.
+        int row = x ? ahead.x() : ahead.z();
+        double farEdge = delta > 0 ? row + 1 + width / 2 : row - width / 2;
+        double scale = delta == 0 ? 1 : Math.max(0, (farEdge - (x ? mob.x() : mob.z())) / delta);
+        if (direct) scale = Math.min(1, scale);
+        dx *= scale;
+        dz *= scale;
+        var parts = new ArrayList<Cell>();
+        parts.add(contact);
+        for (var shape : trace.collisions(dx, dz)) {
+            var part = shape.part();
+            if ((x ? part.x() : part.z()) != row || parts.contains(part)) continue;
+            if (Double.isFinite(shape.contact(mob, width / 2, height, dx, dz))) parts.add(part);
+        }
+        return parts;
     }
 
     public Route.Options survey(Ground ground, Predicate<Cell> visible) {

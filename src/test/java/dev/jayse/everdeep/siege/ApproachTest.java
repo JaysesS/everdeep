@@ -248,6 +248,28 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void aDiagonalBreachCountsOnlyIntersectedBlocksInTheFirstRow() {
+        var attacker = new Assault(walker.enemy(), 4.5, 70, 4.5);
+        var origin = new Cell(4, 70, 4);
+        var firstX = new Cell(3, 70, 4);
+        var firstZ = new Cell(4, 70, 3);
+        var corner = new Cell(3, 70, 3);
+        var acrossX = new Cell(3, 70, 2);
+        var acrossZ = new Cell(2, 70, 3);
+        var nextRow = new Cell(2, 70, 2);
+        var outside = new Cell(1, 70, 3);
+        for (var first : List.of(firstX, firstZ, corner)) {
+            var shapes = List.of(first, corner, acrossX, acrossZ, nextRow, outside).stream().map(cell ->
+                    new Breach.Shape(cell, cell.x(), 70, cell.z(), cell.x() + 1, 71, cell.z() + 1)).toList();
+            var approach = new Approach(attacker, core, origin, first, 1);
+            var parts = approach.barriersFromStart(first, 0.6, 1.95, (dx, dz) -> shapes);
+            if (first.equals(firstX)) assertEquals(List.of(firstX, corner, acrossX), parts);
+            if (first.equals(firstZ)) assertEquals(List.of(firstZ, corner, acrossZ), parts);
+            if (first.equals(corner)) assertEquals(List.of(corner, acrossZ), parts);
+        }
+    }
+
+    @Test
     void aSideLaneCannotStartWithAnAttackThroughAnEarlierObstacle() {
         var diagonal = new Approach(walker, core, start, gate, 1);
         var panel = new Breach.Shape(stone, 0, 70, 8, 1, 72, 8.125);
