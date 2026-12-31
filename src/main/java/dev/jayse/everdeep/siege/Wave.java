@@ -3,28 +3,45 @@ package dev.jayse.everdeep.siege;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
-public record Wave(int number, int participants, List<Group> groups) {
+public record Wave(int number, int participants, List<Group> groups, Cell portal) {
     public enum Enemy { ZOMBIE, SKELETON, SPIDER }
-    public enum From { NORTH, SOUTH }
+    public enum From {
+        NORTH(0, -1), SOUTH(0, 1), EAST(1, 0), WEST(-1, 0);
+
+        final int x;
+        final int z;
+
+        From(int x, int z) {
+            this.x = x;
+            this.z = z;
+        }
+    }
+
     public record Group(Enemy enemy, int count, From direction) {}
+    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface) {}
+
+    public Wave(int number, int participants, List<Group> groups) {
+        this(number, participants, groups, null);
+    }
 
     public Wave {
         groups = List.copyOf(groups);
     }
 
-    public static Wave announce(int number, int participants, Cell center, IntUnaryOperator draw) {
+    public static Wave announce(int number, int participants, Cell center, Planner planner) {
+        var portal = InvasionPortal.plan(center, planner.surface);
         int budget = (number + 3) * (participants + 1);
         var types = Enemy.values();
         var counts = new EnumMap<Enemy, Integer>(Enemy.class);
         for (int point = 0; point < budget; point++) {
-            counts.merge(types[draw.applyAsInt(types.length)], 1, Integer::sum);
+            counts.merge(types[planner.draw.applyAsInt(types.length)], 1, Integer::sum);
         }
-        var from = center.z() < 0 ? From.SOUTH : From.NORTH;
         var groups = new ArrayList<Group>();
-        counts.forEach((type, count) -> groups.add(new Group(type, count, from)));
-        return new Wave(number, participants, groups);
+        counts.forEach((type, count) -> groups.add(new Group(type, count, portal.side())));
+        return new Wave(number, participants, groups, portal.feet());
     }
 
     public int count() {

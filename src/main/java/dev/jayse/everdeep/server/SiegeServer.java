@@ -95,6 +95,9 @@ public final class SiegeServer {
             return;
         }
         if (view.stage() == Siege.Stage.PREPARATION) {
+            if (view.wave().portal() != null && level.getGameTime() % 20 == 0) {
+                WaveAttack.showPortal(level, view.center(), view.wave().portal());
+            }
             siege.advance(1, online);
             data.setDirty();
             view = siege.view().orElseThrow();
@@ -159,7 +162,8 @@ public final class SiegeServer {
 
     private static void deploy(ServerLevel level, SiegeData data, Siege.View battle) {
         if (battle.deployed() < battle.wave().count()
-                && data.siege().deploy(group -> WaveAttack.spawn(level, battle, group, data.siege().battleId()))) {
+                && data.siege().deploy(feet -> WaveAttack.showPortal(level, battle.center(), feet),
+                        (group, feet) -> WaveAttack.spawn(level, battle, group, feet, data.siege().battleId()))) {
             data.setDirty();
         }
     }

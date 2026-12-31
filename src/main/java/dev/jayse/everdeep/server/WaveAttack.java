@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.core.CoreBlock;
+import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
@@ -13,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -25,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -47,32 +50,59 @@ final class WaveAttack {
         };
     }
 
-    static UUID spawn(ServerLevel level, Siege.View battle, Wave.Group group, long battleId) {
-        var center = SiegeData.pos(battle.center());
-        int offset = group.direction() == Wave.From.NORTH ? -48 : 48;
-        var approach = center.offset(0, 0, offset);
+    static Cell surface(Level level, Cell column) {
+        var feet = openSpace(level, column);
+        if (feet == null || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)) return null;
+        return SiegeData.cell(feet);
+    }
+
+    static BlockPos openSpace(Level level, Cell column) {
+        var pos = SiegeData.pos(column);
+        var border = level.getWorldBorder();
+        if (!border.isWithinBounds(pos)) return null;
+        var feet = SafeTravel.top(level, pos, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
+        if (!level.isInWorldBounds(feet.below()) || !level.isInWorldBounds(feet.above())
+                || level.containsAnyLiquid(new AABB(feet.below()).expandTowards(0, 2, 0))) return null;
+        // Allow both a spider's width and a skeleton's height at the shared opening.
+        var space = new AABB(feet).inflate(0.2, 0, 0.2).expandTowards(0, 1, 0);
+        if (!border.isWithinBounds(space) || !level.noCollision(space)
+                || !level.getEntities((Entity) null, space, e -> e.isAlive() && !e.isSpectator() && e.isPickable()).isEmpty()) {
+            return null;
+        }
+        return feet;
+    }
+
+    static void showPortal(ServerLevel level, Cell center, Cell feet) {
+        boolean acrossX = Math.abs(feet.z() - center.z()) >= Math.abs(feet.x() - center.x());
+        double x = feet.x() + 0.5;
+        double z = feet.z() + 0.5;
+        for (var player : level.players()) {
+            // The core is normally outside the standard 32-block particle range.
+            for (int side : new int[]{-1, 1}) {
+                level.sendParticles(player, ParticleTypes.REVERSE_PORTAL, true,
+                        x + (acrossX ? side * 1.6 : 0), feet.y() + 2, z + (acrossX ? 0 : side * 1.6),
+                        48, 0.12, 1, 0.12, 0.035);
+                level.sendParticles(player, ParticleTypes.PORTAL, true,
+                        x, feet.y() + 2 + side * 1.8, z, 32, acrossX ? 0.8 : 0.1, 0.1, acrossX ? 0.1 : 0.8, 0.04);
+            }
+        }
+    }
+
+    static UUID spawn(ServerLevel level, Siege.View battle, Wave.Group group, Cell feet, long battleId) {
         var mob = type(group.enemy()).create(level);
         if (mob == null) return null;
-
-        for (var column : BlockPos.spiralAround(approach, 12, Direction.EAST, Direction.SOUTH)) {
-            if (!level.getWorldBorder().isWithinBounds(column)) continue;
-            var feet = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
-            if (!level.isInWorldBounds(feet.above()) || !level.getFluidState(feet).isEmpty()
-                    || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)) continue;
-            mob.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, 0, 0);
-            if (!level.noCollision(mob) || !level.isUnobstructed(mob)) continue;
-            // Vanilla group initialization could add unannounced riders.
-            if (group.enemy() == Wave.Enemy.SKELETON) {
-                mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
-            }
-            mob.setCustomName(SiegeMessages.enemy(group.enemy(), battle.wave().number()));
-            mob.setPersistenceRequired();
-            mob.addTag(WAVE);
-            mob.getPersistentData().putLong(BATTLE, battleId);
-            mob.getPersistentData().putInt(WAVE, battle.wave().number());
-            return level.addFreshEntity(mob) ? mob.getUUID() : null;
+        mob.moveTo(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0);
+        if (!level.noCollision(mob) || !level.isUnobstructed(mob)) return null;
+        // Vanilla group initialization could add unannounced riders.
+        if (group.enemy() == Wave.Enemy.SKELETON) {
+            mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         }
-        return null;
+        mob.setCustomName(SiegeMessages.enemy(group.enemy(), battle.wave().number()));
+        mob.setPersistenceRequired();
+        mob.addTag(WAVE);
+        mob.getPersistentData().putLong(BATTLE, battleId);
+        mob.getPersistentData().putInt(WAVE, battle.wave().number());
+        return level.addFreshEntity(mob) ? mob.getUUID() : null;
     }
 
     static void loadPreviousBattle(ServerLevel level, SiegeData data, Siege.View battle) {

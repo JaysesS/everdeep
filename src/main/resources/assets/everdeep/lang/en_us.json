@@ -35,6 +35,8 @@
   "everdeep.siege.enemy": "%s · Wave %s",
   "everdeep.direction.north": "From the north",
   "everdeep.direction.south": "From the south",
+  "everdeep.direction.east": "From the east",
+  "everdeep.direction.west": "From the west",
   "everdeep.siege.reward": "Wave %1$s cleared · Reward vote · %3$s",
   "everdeep.reward.title": "Wave %s reward",
   "everdeep.reward.time": "Voting ends in %s s",

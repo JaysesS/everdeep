@@ -5,13 +5,16 @@ import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.CoreRepair.Result;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
@@ -185,7 +188,7 @@ public final class Siege {
         boolean install(List<Cell> parts);
     }
 
-    private final IntUnaryOperator waveDraw;
+    private final Wave.Planner planner;
     private View current;
     private boolean paused;
     private boolean pauseAfterFall;
@@ -207,26 +210,26 @@ public final class Siege {
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
 
-    public Siege(IntUnaryOperator waveDraw) {
-        this.waveDraw = waveDraw;
+    public Siege(Wave.Planner planner) {
+        this.planner = planner;
     }
 
-    public Siege(IntUnaryOperator waveDraw, View saved) {
-        this(waveDraw, saved, FIRST_BATTLE);
+    public Siege(Wave.Planner planner, View saved) {
+        this(planner, saved, FIRST_BATTLE);
     }
 
-    public Siege(IntUnaryOperator waveDraw, View saved, long battleId) {
-        this(waveDraw, saved, battleId, new History(0, 0), Set.of());
+    public Siege(Wave.Planner planner, View saved, long battleId) {
+        this(planner, saved, battleId, new History(0, 0), Set.of());
     }
 
-    public Siege(IntUnaryOperator waveDraw, View saved, long battleId, History history, Set<UUID> awaitingReturn) {
-        this(waveDraw, saved, battleId, history, awaitingReturn, Map.of());
+    public Siege(Wave.Planner planner, View saved, long battleId, History history, Set<UUID> awaitingReturn) {
+        this(planner, saved, battleId, history, awaitingReturn, Map.of());
         awaitingReturn.forEach(id -> returnDefeats.put(id, history.defeats));
     }
 
-    public Siege(IntUnaryOperator waveDraw, View saved, long battleId, History history, Set<UUID> awaitingReturn,
+    public Siege(Wave.Planner planner, View saved, long battleId, History history, Set<UUID> awaitingReturn,
                  Map<UUID, Integer> returns) {
-        this(waveDraw);
+        this(planner);
         pendingReturns.addAll(awaitingReturn);
         if (saved != null && saved.stage == Stage.DEFEAT) {
             lastDefeat = saved;
@@ -657,7 +660,7 @@ public final class Siege {
         if (!site.install(parts)) return Placement.UNSUITABLE;
         var admitted = livingPlayers(online);
         lastDefeat = null;
-        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), center, waveDraw));
+        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), center, planner));
         siegeMembers.addAll(admitted);
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
@@ -855,7 +858,12 @@ public final class Siege {
     }
 
     public boolean deploy(Function<Wave.Group, UUID> spawnOne) {
+        return deploy(portal -> {}, (group, feet) -> spawnOne.apply(group));
+    }
+
+    public boolean deploy(Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
         if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
+        var exits = new EnumMap<Wave.From, Iterator<Cell>>(Wave.From.class);
         var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;
         int deployed = 0;
@@ -863,8 +871,14 @@ public final class Siege {
             for (int i = 0; i < group.count(); i++) {
                 if (deployed >= alreadyDeployed) {
                     if (enemies.size() >= 100) break outer;
-                    UUID enemy = spawnOne.apply(group);
+                    boolean first = !exits.containsKey(group.direction());
+                    var positions = exits.computeIfAbsent(group.direction(), side ->
+                            new InvasionPortal(side, current.wave.portal()).exits(current.center, planner.surface()));
+                    if (!positions.hasNext()) break outer;
+                    var feet = positions.next();
+                    UUID enemy = spawnOne.apply(group, feet);
                     if (enemy == null || enemies.putIfAbsent(enemy, CoreAttack.NEVER_HIT) != null) break outer;
+                    if (first) open.accept(feet);
                 }
                 deployed++;
             }
@@ -1122,7 +1136,7 @@ public final class Siege {
         var result = rewards.resolve(eligible, draw);
         double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_HEALTH / 10.0 : 0);
         var admitted = livingPlayers(online);
-        var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center, waveDraw);
+        var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center, planner);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
                 Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
         siegeMembers.addAll(admitted);

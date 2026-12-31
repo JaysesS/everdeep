@@ -18,9 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
-import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -37,9 +35,6 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final IntUnaryOperator WAVE_DRAW = bound -> ThreadLocalRandom.current().nextInt(bound);
-    private static final Factory<SiegeData> FACTORY = new Factory<>(
-            () -> new SiegeData(WAVE_DRAW), (tag, registries) -> load(tag, WAVE_DRAW));
     private static final int FORMAT = 5;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -68,8 +63,8 @@ public final class SiegeData extends SavedData {
     BorderChangeListener miningBorder;
     boolean areaLoaded;
 
-    SiegeData(IntUnaryOperator waveDraw) {
-        this(new Siege(waveDraw));
+    SiegeData(Wave.Planner planner) {
+        this(new Siege(planner));
     }
 
     SiegeData(Siege siege) {
@@ -77,7 +72,10 @@ public final class SiegeData extends SavedData {
     }
 
     public static SiegeData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "everdeep_siege");
+        var level = server.overworld();
+        var planner = new Wave.Planner(level.random::nextInt, column -> WaveAttack.surface(level, column));
+        var factory = new Factory<>(() -> new SiegeData(planner), (tag, registries) -> load(tag, planner));
+        return level.getDataStorage().computeIfAbsent(factory, "everdeep_siege");
     }
 
     public void checkpoint(MinecraftServer server) {
@@ -103,10 +101,10 @@ public final class SiegeData extends SavedData {
         return new BlockPos(cell.x(), cell.y(), cell.z());
     }
 
-    static SiegeData load(CompoundTag tag, IntUnaryOperator waveDraw) {
+    static SiegeData load(CompoundTag tag, Wave.Planner planner) {
         int format = tag.getInt("format");
         if (format < 1 || format > FORMAT) {
-            var data = new SiegeData(waveDraw);
+            var data = new SiegeData(planner);
             data.unsupported = tag.copy();
             return data;
         }
@@ -133,7 +131,7 @@ public final class SiegeData extends SavedData {
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
                     lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals"));
-            data = new SiegeData(new Siege(waveDraw, current, battleId, history, awaitingReturn, returns));
+            data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
         } else {
             Siege.View last = null;
@@ -144,7 +142,7 @@ public final class SiegeData extends SavedData {
                         readIds(defeat, "defenders"), readIds(defeat, "fallen"), wave.count(),
                         Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
             }
-            data = new SiegeData(new Siege(waveDraw, last, battleId, history, awaitingReturn, returns));
+            data = new SiegeData(new Siege(planner, last, battleId, history, awaitingReturn, returns));
         }
         data.siege.restoreRevivals(readRevivals(tag, "completedRevivals"));
         var members = readIds(tag, "siegeMembers");
@@ -536,7 +534,8 @@ public final class SiegeData extends SavedData {
             groups.add(new Wave.Group(Wave.Enemy.valueOf(group.getString("enemy")), group.getInt("count"),
                     Wave.From.valueOf(group.getString("direction"))));
         }
-        return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups);
+        Cell portal = tag.contains("invasionPortal", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("invasionPortal"))) : null;
+        return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups, portal);
     }
 
     private static void writeBattle(CompoundTag tag, Siege.View view) {
@@ -545,6 +544,7 @@ public final class SiegeData extends SavedData {
         tag.put("fallen", writeIds(view.fallen()));
         tag.putInt("wave", view.wave().number());
         tag.putInt("participants", view.wave().participants());
+        if (view.wave().portal() != null) tag.putLong("invasionPortal", pos(view.wave().portal()).asLong());
         var groups = new ListTag();
         for (var group : view.wave().groups()) {
             var saved = new CompoundTag();

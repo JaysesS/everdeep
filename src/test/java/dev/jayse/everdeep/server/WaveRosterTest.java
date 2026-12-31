@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.onFlatGround;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WaveRosterTest {
@@ -67,7 +68,7 @@ class WaveRosterTest {
 
     private SiegeData announce(int number, List<Participant> present, IntUnaryOperator draw) {
         if (number == 1) {
-            var data = new SiegeData(draw);
+            var data = new SiegeData(onFlatGround(draw));
             place(data.siege(), present);
             return data;
         }
@@ -75,7 +76,7 @@ class WaveRosterTest {
         var voter = present.getFirst().id();
         var reward = new Siege.View(center, 1000, previous, 20, Siege.Stage.REWARD, Set.of(voter),
                 Set.of(), previous.count(), Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
-        var data = new SiegeData(new Siege(draw, reward, number));
+        var data = new SiegeData(new Siege(onFlatGround(draw), reward, number));
         assertTrue(data.siege().vote(number - 1, voter, WaveRewards.Bonus.CORE, present, n -> fail()));
         return data;
     }
@@ -106,7 +107,7 @@ class WaveRosterTest {
         var late = player(4, number == 1 ? Siege.Dimension.NETHER : Siege.Dimension.MINING, false);
         present.add(late);
         data.onJoin(late);
-        var loaded = SiegeData.load(data.save(new CompoundTag(), null), n -> fail("no redraw"));
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), onFlatGround(n -> fail("no redraw")));
         for (var member : present) loaded.onJoin(member);
         var siege = loaded.siege();
         assertTrue(siege.advance(wave.preparationTicks(), present));
@@ -150,7 +151,7 @@ class WaveRosterTest {
         saved.putInt("wave", 1);
         saved.putInt("ticks", 10);
         saved.putDouble("health", 1000);
-        var loaded = SiegeData.load(saved, n -> fail("no redraw during migration"));
+        var loaded = SiegeData.load(saved, onFlatGround(n -> fail("no redraw during migration")));
         var wave = loaded.siege().view().orElseThrow().wave();
         assertEquals(List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 8, Wave.From.NORTH)), wave.groups());
     }
@@ -170,7 +171,7 @@ class WaveRosterTest {
         }));
         for (var id : ids) assertTrue(data.siege().enemyDied(id, online));
         assertEquals(Siege.Outcome.VICTORY, data.siege().finishBattle(online));
-        var loaded = SiegeData.load(data.save(new CompoundTag(), null), bound -> 1);
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), onFlatGround(bound -> 1));
         assertTrue(loaded.siege().vote(1, one.id(), WaveRewards.Bonus.CORE, online, n -> fail("unanimous")));
         var next = announced.get(one.id()).getLast();
         assertEquals(next, announced.get(online.getLast().id()).getLast());

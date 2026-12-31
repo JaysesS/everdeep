@@ -35,6 +35,8 @@
   "everdeep.siege.enemy": "%s · Волна %s",
   "everdeep.direction.north": "С севера",
   "everdeep.direction.south": "С юга",
+  "everdeep.direction.east": "С востока",
+  "everdeep.direction.west": "С запада",
   "everdeep.siege.reward": "Волна %1$s пройдена · Выбор награды · %3$s",
   "everdeep.reward.title": "Награда за волну %s",
   "everdeep.reward.time": "До конца голосования %s с",

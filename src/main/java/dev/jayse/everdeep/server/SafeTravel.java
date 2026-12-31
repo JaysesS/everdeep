@@ -105,7 +105,7 @@ final class SafeTravel {
         return true;
     }
 
-    private static BlockPos top(Level level, BlockPos pos, Heightmap.Types type) {
+    static BlockPos top(Level level, BlockPos pos, Heightmap.Types type) {
         var chunk = level.getChunkAt(pos);
         return pos.atY(chunk.getHeight(type, pos.getX() & 15, pos.getZ() & 15) + 1);
     }
