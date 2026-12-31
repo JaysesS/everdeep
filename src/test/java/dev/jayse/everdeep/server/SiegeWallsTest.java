@@ -281,6 +281,44 @@ class SiegeWallsTest {
     }
 
     @Test
+    void breakingTheWholeLeftSpanDoesNotDropTheFirstBlockOfTheNewRightSpan() {
+        var target = placeSupport();
+        var row = target.above();
+        standing.put(target.east(14), () -> ordinary(true));
+        standing.put(target.east(), () -> ordinary(true));
+        scaffold(row, 0);
+        for (int i = 1; i <= 14; i++) scaffold(row.east(i), Math.min(i - 1, 14 - i));
+        standing.remove(target.east());
+        standing.put(target.east(13), () -> ordinary(true));
+        assertTrue(walls.removeWithoutDrops(left));
+        for (int i = 0; i <= 6; i++) assertFalse(standing.containsKey(row.east(i)));
+        assertTrue(standing.containsKey(row.east(7)));
+        assertTrue(distances.get(row.east(8)) + 1 < 7, "the next vanilla tick would break the new edge");
+        for (int i = 7; i <= 13; i++) assertEquals(13 - i, distances.get(row.east(i)));
+    }
+
+    @Test
+    void distanceUpdateDoesNotDropTheAdjoiningBranchWhenPlayersMoveASupport() {
+        var target = placeSupport();
+        var center = target.above().south(6);
+        standing.put(center.south(5).below(), () -> ordinary(true));
+        standing.put(center.north().west(5).below(), () -> ordinary(true));
+        standing.put(center.east(8).below(), () -> ordinary(true));
+        for (int i = 0; i <= 6; i++) scaffold(center.north(i), Math.min(5 + i, 6 - i));
+        for (int i = 1; i <= 5; i++) {
+            scaffold(center.south(i), 5 - i);
+            scaffold(center.north().west(i), 5 - i);
+        }
+        for (int i = 1; i <= 8; i++) scaffold(center.east(i), Math.min(5 + i, 8 - i));
+        standing.remove(center.south(5).below());
+        standing.put(center.east(7).below(), () -> ordinary(true));
+        assertTrue(walls.removeWithoutDrops(left));
+        assertEquals(6, distances.get(center));
+        assertEquals(6, distances.get(center.east()));
+        assertEquals(5, distances.get(center.east(2)));
+    }
+
+    @Test
     void aChorusBranchLosesItsDiagonalSupportWhenTheEndStoneIsBreached() {
         var endStone = placeSupport();
         var stem = endStone.above();

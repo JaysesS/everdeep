@@ -104,7 +104,7 @@ final class SiegeWalls implements Breach.World {
     }
 
     private void checkNeighbors(BlockPos pos) {
-        supportedBefore.addAll(scaffolds.above(pos));
+        supportedBefore.addAll(scaffolds.supportedAround(pos));
         checkAttachments(pos);
     }
 
