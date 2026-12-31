@@ -334,6 +334,13 @@ public final class Siege {
                 && (miner.dimension() != Dimension.OVERWORLD || canRemoveOrMove(cell)));
     }
 
+    public LavaCooler cool(Participant player, LavaCooler tool, Cell pos, LavaCooler.World world) {
+        if (paused || !canPrepare(player) || player.dimension() == Dimension.OVERWORLD && !canRemoveOrMove(pos)) {
+            return tool;
+        }
+        return tool.use(pos, world);
+    }
+
     public Expeditions expeditions() {
         return expeditions;
     }

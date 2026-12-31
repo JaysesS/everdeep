@@ -8,6 +8,7 @@ import dev.jayse.everdeep.gear.BagMenu;
 import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.gear.GearUpgrade;
 import dev.jayse.everdeep.gear.HandDrillItem;
+import dev.jayse.everdeep.gear.LavaCoolerItem;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.StoragePackets;
@@ -58,6 +59,8 @@ public final class Everdeep {
             COMPONENTS.registerComponentType("gear_rarity", builder -> builder.persistent(GearItem.RARITY));
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> DRILL_FUEL =
             COMPONENTS.registerComponentType("drill_fuel", builder -> builder.persistent(AutoDrillItem.FUEL));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> COOLER_USES =
+            COMPONENTS.registerComponentType("cooler_uses", builder -> builder.persistent(LavaCoolerItem.USES));
     public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> BAG_MENU =
             MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
     public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GearUpgrade>> BAG_UPGRADE =
@@ -104,6 +107,7 @@ public final class Everdeep {
         ITEMS.registerItem("base_core", properties -> new CoreItem(properties.stacksTo(1), BASE_CORE));
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
         ITEMS.registerItem("hand_drill", HandDrillItem::new);
+        ITEMS.registerItem("lava_cooler", LavaCoolerItem::new);
         ITEMS.registerItem("auto_drill", properties -> new AutoDrillItem(AUTO_DRILL.get(), properties));
         for (var kind : Bag.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
