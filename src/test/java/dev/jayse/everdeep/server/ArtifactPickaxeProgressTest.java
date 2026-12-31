@@ -50,4 +50,40 @@ class ArtifactPickaxeProgressTest {
         assertEquals(.2f, separate.rate(1, .2f, 0));
         assertEquals(.3f, separate.rate(2, .3f, 0));
     }
+
+    @Test
+    void switchingBetweenEquivalentPicksKeepsTheWorkAlreadyDone() {
+        record Pick(String kind, int wear) {}
+        var original = new Pick("diamond", 14);
+        var hand = new Pick[]{original};
+        var swing = new PickaxeProgress(obsidian(75), 75, () -> !original.kind().equals(hand[0].kind()));
+        float rate = 0;
+        for (int tick = 1; tick <= 117; tick++) {
+            if (tick == 100) hand[0] = new Pick("diamond", 0);
+            int bonus = tick <= 95 ? 75 : 0;
+            rate = swing.rate(tick, obsidian(bonus), bonus);
+        }
+        assertEquals(1.013333f, rate * 118, 1e-5);
+        hand[0] = new Pick("iron", 0);
+        assertEquals(.001f, swing.rate(118, .001f, 0));
+    }
+
+    @Test
+    void whileAnotherBlockIsFinishingTheCurrentOneStillUsesEachTicksBonus() {
+        var previous = new PickaxeProgress(.005f, 75);
+        var current = new PickaxeProgress(.07f, 75);
+        for (int i = 1; i <= 15; i++) {
+            int bonus = i <= 14 ? 75 : 0;
+            assertTrue(previous.rate(46 + i, .005f, bonus) * (47 + i) < 1);
+            current.whileDelayed(i, () -> bonus == 0 ? .04f : .07f, () -> bonus);
+        }
+        assertEquals(1.09f, current.rate(15, .04f, 0) * 16, 1e-6);
+    }
+
+    @Test
+    void aLateBonusDuringDelayedWorkCannotRetroactivelyQualifyAnEarlyStop() {
+        var swing = new PickaxeProgress(6f / 45, 0);
+        for (int tick = 1; tick <= 3; tick++) swing.whileDelayed(tick, () -> 6f / 45, () -> 0);
+        assertEquals(30.9f / 45, swing.rate(4, 6.9f / 45, 15) * 5, 1e-6);
+    }
 }

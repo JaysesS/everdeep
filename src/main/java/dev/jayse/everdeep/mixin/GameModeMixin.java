@@ -24,6 +24,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ServerPlayerGameMode.class)
@@ -32,8 +33,17 @@ abstract class GameModeMixin {
     @Shadow private int gameTicks;
     @Shadow private int destroyProgressStart;
     @Shadow private boolean hasDelayedDestroy;
+    @Shadow private boolean isDestroyingBlock;
     @Unique private Swing everdeep$current;
     @Unique private Swing everdeep$delayed;
+
+    // Vanilla increments gameTicks next and samples only the delayed target in this branch.
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void everdeep$parallelProgress(CallbackInfo callback) {
+        if (hasDelayedDestroy && isDestroyingBlock && everdeep$current != null) {
+            everdeep$current.whileDelayed(player, gameTicks + 1 - destroyProgressStart);
+        }
+    }
 
     @WrapOperation(method = "handleBlockBreakAction", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/state/BlockState;getDestroyProgress(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"))
