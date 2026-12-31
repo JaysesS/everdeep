@@ -5,9 +5,12 @@ import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.siege.AutoDrill;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Siege;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ObjIntConsumer;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -41,13 +44,9 @@ public final class AutoDrillBlock extends Block {
             }
             var siege = data.siege();
             var cell = SiegeData.cell(pos);
-            if (stack.is(Items.COAL)) {
-                int accepted = siege.fuelDrill(cell, stack.getCount());
-                if (accepted > 0) {
-                    stack.consume(accepted, miner);
-                    data.setDirty();
-                }
-            }
+            if (refuel(siege, cell, hand,
+                    source -> miner.getItemInHand(source).is(Items.COAL) ? miner.getItemInHand(source).getCount() : 0,
+                    (source, count) -> miner.getItemInHand(source).consume(count, miner))) data.setDirty();
             siege.drillAt(cell).ifPresent(drill -> {
                 miner.sendSystemMessage(Component.empty().append(GearItem.rarityName(drill.rarity()))
                         .append(" · ").append(AutoDrillItem.speed(drill)));
@@ -56,6 +55,19 @@ public final class AutoDrillBlock extends Block {
             });
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    static boolean refuel(Siege siege, Cell cell, InteractionHand hand, ToIntFunction<InteractionHand> coal,
+                          ObjIntConsumer<InteractionHand> consume) {
+        int offered = coal.applyAsInt(hand);
+        if (offered == 0 && hand == InteractionHand.MAIN_HAND) {
+            hand = InteractionHand.OFF_HAND;
+            offered = coal.applyAsInt(hand);
+        }
+        int accepted = siege.fuelDrill(cell, offered);
+        if (accepted == 0) return false;
+        consume.accept(hand, accepted);
+        return true;
     }
 
     @Override

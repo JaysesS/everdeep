@@ -8,6 +8,7 @@ import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -15,17 +16,21 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class AutoDrillItem extends BlockItem implements GearItem {
+public class AutoDrillItem extends BlockItem implements GearItem {
     public AutoDrillItem(Block block, Properties properties) {
         super(block, properties.stacksTo(1));
     }
 
     @Override
+    public InteractionResult place(BlockPlaceContext context) {
+        // A rejected placement does not resend an unchanged server inventory slot.
+        if (context.getLevel().isClientSide()) return InteractionResult.SUCCESS;
+        return super.place(context);
+    }
+
+    @Override
     protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
         var world = SiegePlayers.dimension(context.getLevel());
-        if (context.getLevel().isClientSide) {
-            return world == Siege.Dimension.MINING && super.placeBlock(context, state);
-        }
         if (!(context.getPlayer() instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator()
                 || SiegePause.restricted(player)) return false;
         var data = SiegeData.get(player.server);
