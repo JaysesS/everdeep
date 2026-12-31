@@ -108,6 +108,43 @@ class AssaultNavigationTest {
     }
 
     @Test
+    void aRecalculationQueuedBeforeAJumpCannotEraseTheRouteOnTheFollowingTick() {
+        var navigation = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
+                .extraInterfaces(NavigationAccess.class));
+        var target = new BlockPos(4, 70, 0);
+        var path = new Path(List.of(new Node(4, 70, 0)), target, true);
+        path.advance();
+        navigation.moveTo(path, 1);
+        path.setNextNodeIndex(0);
+        var delayed = new AtomicBoolean(true);
+        var destination = new AtomicReference<>(target);
+        doAnswer(call -> {
+            delayed.set(call.getArgument(0));
+            return null;
+        }).when((NavigationAccess) navigation).everdeep$delayed(anyBoolean());
+        doAnswer(call -> {
+            destination.set(call.getArgument(0));
+            return null;
+        }).when((NavigationAccess) navigation).everdeep$destination(any());
+        doReturn(null).when(navigation).createPath(eq(target), anyInt());
+        // A pending vanilla recomputation clears the route before attempting to replace it.
+        doAnswer(call -> {
+            if (delayed.get() && destination.get() != null) {
+                navigation.stop();
+                navigation.moveTo(navigation.createPath(destination.get(), 0), 1);
+            }
+            return null;
+        }).when(navigation).tick();
+        pursue(navigation, 4.5, false, false, false);
+        assertSame(path, navigation.getPath());
+        navigation.tick();
+        assertSame(path, navigation.getPath());
+        delayed.set(true);
+        navigation.tick();
+        assertSame(path, navigation.getPath());
+    }
+
+    @Test
     void aZombieJustOutsideMeleeReachWalksIntoTheAdjacentCell() {
         var nav = mock(PathNavigation.class, CALLS_REAL_METHODS);
         var start = new Node(0, 70, 0);

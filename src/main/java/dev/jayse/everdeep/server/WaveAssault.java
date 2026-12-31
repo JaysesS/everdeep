@@ -94,6 +94,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         // While jumping we may be unable to recalculate a valid path to the same player.
         var path = navigation.createPath(destination.x, destination.y, destination.z, 0);
         if (path != null) navigation.moveTo(path, 1);
+        else if (!navigation.isDone()) cancelRecalculation(navigation);
     }
 
     private boolean clearShot(Cell feet, ServerPlayer player) {
@@ -105,11 +106,15 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
 
     static void stop(PathNavigation navigation) {
         navigation.stop();
-        // Vanilla stop() only forgets the current path, not pending or climbing destinations.
+        cancelRecalculation(navigation);
+        if (navigation instanceof ClimberAccess climber) climber.everdeep$climbTarget(null);
+    }
+
+    private static void cancelRecalculation(PathNavigation navigation) {
+        // A later vanilla recomputation clears the current route before testing if it can build a new one.
         var access = (NavigationAccess) navigation;
         access.everdeep$delayed(false);
         access.everdeep$destination(null);
-        if (navigation instanceof ClimberAccess climber) climber.everdeep$climbTarget(null);
     }
 
     private static boolean bow(Mob mob) {
