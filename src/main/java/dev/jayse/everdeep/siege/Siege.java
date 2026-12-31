@@ -1001,6 +1001,26 @@ public final class Siege {
         return current.livingDefender(id) && !offlineDefenders.contains(id) && !awaitingSafeReturn(id);
     }
 
+    public boolean returnStranded(long tick, Assault.Aim aim, Function<Cell, Isolation.Space> inspect,
+                                  Consumer<Cell> move) {
+        long battle = battleId;
+        if (tick % CoreAttack.INTERVAL != 0 || !canDeploy(battle) || !aim.atCore()
+                || !current.center.equals(aim.center())) return false;
+        var id = aim.attacker().enemy();
+        var last = current.lastCoreHits.get(id);
+        if (last == null || last != CoreAttack.NEVER_HIT && tick - last < CoreAttack.INTERVAL
+                || !Isolation.sealed(aim.attacker(), inspect)
+                || !InvasionPortal.approachesLoaded(current.center, planner)) return false;
+        var portal = new InvasionPortal(current.wave.groups().getFirst().direction(), current.wave.portal());
+        var exits = portal.exits(current.center, planner.surface());
+        if (!exits.hasNext() || !canDeploy(battle) || !current.enemies().contains(id)) return false;
+        var hits = new HashMap<>(current.lastCoreHits);
+        hits.put(id, tick);
+        current = current.combat(current.health, current.fallen, current.deployed, hits);
+        move.accept(exits.next());
+        return true;
+    }
+
     public Map<UUID, Route> routes(long tick, List<Route.Options> options, Breach.World world) {
         if (tick % CoreAttack.INTERVAL != 0 || !active(battleId, Stage.BATTLE) || current.defeatPending()) return Map.of();
         var active = options.stream().filter(o -> current.enemies().contains(o.mob().enemy())).toList();

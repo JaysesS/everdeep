@@ -1,0 +1,124 @@
+package dev.jayse.everdeep.server;
+
+import dev.jayse.everdeep.mixin.NavigationAccess;
+import dev.jayse.everdeep.siege.Assault;
+import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.CoreAttack;
+import dev.jayse.everdeep.siege.Isolation;
+import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.Wave;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class StrandedEnemyTest {
+    private final Cell core = new Cell(0, 70, 0);
+    private final Cell exit = new Cell(0, 70, -48);
+    private final UUID enemy = new UUID(2, 1);
+    private final long tick = CoreAttack.INTERVAL;
+    private final Assault walker = new Assault(enemy, 0.5, 70, -8.5);
+    private final PathNavigation navigation = mock(PathNavigation.class, withSettings().extraInterfaces(NavigationAccess.class));
+    private final CompoundTag mob = new CompoundTag();
+    private final List<Cell> portals = new ArrayList<>();
+    private SiegeData data;
+    private Assault.Aim aim;
+
+    @BeforeEach
+    void invade() {
+        var wave = new Wave(1, 1, List.of(new Wave.Group(Wave.Enemy.ZOMBIE, 1, Wave.From.NORTH)), exit, 0);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, ignored -> {});
+        assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
+        assertTrue(siege.deploy(group -> enemy));
+        aim = siege.aim(tick, walker, List.of()).orElseThrow();
+        mob.putString("id", "minecraft:zombie");
+        mob.putString("Dimension", "minecraft:overworld");
+        mob.putUUID("UUID", enemy);
+        mob.putFloat("Health", 3.5F);
+        move(new Vec3(walker.x(), walker.y(), walker.z()));
+        var persistent = new CompoundTag();
+        persistent.putLong("everdeep_battle", siege.battleId());
+        mob.put("NeoForgeData", persistent);
+        data = new SiegeData(siege, ignored -> List.of(
+                new WaveRecovery.Live(siege.battleId(), enemy, true, persistent, mob::copy)));
+    }
+
+    private void move(Vec3 position) {
+        var coordinates = new ListTag();
+        for (double value : List.of(position.x, position.y, position.z)) coordinates.add(DoubleTag.valueOf(value));
+        mob.put("Pos", coordinates);
+    }
+
+    private Isolation.Space inspect(Cell cell) {
+        if (cell.x() == 0 && cell.z() == -9 && (cell.y() == 70 || cell.y() == 71)) return Isolation.Space.INTERIOR;
+        return Isolation.Space.WALL;
+    }
+
+    @Test
+    void saveAndRestoreOnlyTheWoundedEnemyAtItsNewPositionWithoutPayingForAKill() {
+        var partial = new Path(List.of(new Node(0, 70, -9)), SiegeData.pos(core).above(), false);
+        when(navigation.getPath()).thenReturn(partial);
+        var stranded = new StrandedEnemy(this::inspect, this::move, portals::add);
+        stranded.afterApproach(navigation, data, tick, aim);
+        stranded.afterApproach(navigation, data, tick, aim);
+        verify(navigation).stop();
+        assertTrue(data.isDirty());
+        assertEquals(List.of(exit), portals);
+        assertEquals(1, data.siege().view().orElseThrow().remaining());
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        var recovered = new ArrayList<UUID>();
+        assertTrue(restored.missing.recover(restored.siege(), new MissingEnemies.World() {
+            public boolean present(UUID id) { return false; }
+            public boolean ready(String dimension, int x, int z) {
+                return dimension.equals("minecraft:overworld") && x == 0 && z == -3;
+            }
+            public boolean restore(UUID id, CompoundTag snapshot) {
+                assertEquals(enemy, snapshot.getUUID("UUID"));
+                assertEquals(3.5F, snapshot.getFloat("Health"));
+                var pos = snapshot.getList("Pos", Tag.TAG_DOUBLE);
+                assertEquals(Vec3.atBottomCenterOf(SiegeData.pos(exit)),
+                        new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2)));
+                return recovered.add(id);
+            }
+        }));
+        assertEquals(List.of(enemy), recovered);
+        assertFalse(restored.siege().returnStranded(tick, aim, this::inspect, cell -> fail()));
+        assertEquals(1, restored.siege().view().orElseThrow().remaining());
+        assertEquals(0, restored.siege().view().orElseThrow().assets().coins());
+    }
+
+    @Test
+    void aPartialPathInTheOpenIsKeptAndTheNextOrderUsesTheNewGap() {
+        var target = SiegeData.pos(core).above();
+        var blocked = new Path(List.of(new Node(0, 70, -9), new Node(0, 70, -8)), target, false);
+        var open = new Path(List.of(new Node(0, 70, -7), new Node(0, 70, -2)), target, true);
+        when(navigation.getPath()).thenReturn(blocked);
+        var destination = Vec3.atBottomCenterOf(target);
+        var stranded = new StrandedEnemy(c -> Isolation.Space.ACCESSIBLE, this::move, portals::add);
+        when(navigation.createPath(destination.x, destination.y, destination.z, 1)).thenReturn(blocked, open);
+        WaveAssault.approachCore(navigation, destination);
+        stranded.afterApproach(navigation, data, tick, aim);
+        verify(navigation).moveTo(blocked, 1);
+        WaveAssault.approachCore(navigation, destination);
+        when(navigation.getPath()).thenReturn(open);
+        stranded.afterApproach(navigation, data, tick + CoreAttack.INTERVAL, aim);
+        verify(navigation).moveTo(open, 1);
+        verify(navigation, never()).stop();
+        assertTrue(portals.isEmpty());
+    }
+}

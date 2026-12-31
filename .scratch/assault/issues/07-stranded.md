@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 03, [Волны 02](../../waves/issues/02-invasion.md)
 
@@ -16,6 +16,14 @@ Blocked by: 03, [Волны 02](../../waves/issues/02-invasion.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Ждёт у ближайшей достижимой позиции, атакует доступных защитников и пересматривает путь. Из полной изоляции возвращает того же врага к выходу.
-- [ ] **Данные для игроков** — Без гибели нет выплаты или победы. Сохраняются здоровье и остаток, после устранения врага зачистка завершается.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Ждёт у ближайшей достижимой позиции, атакует доступных защитников и пересматривает путь. Из полной изоляции возвращает того же врага к выходу.
+- [x] **Данные для игроков** — Без гибели нет выплаты или победы. Сохраняются здоровье и остаток, после устранения врага зачистка завершается.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+Без доступного пути к ядру сохраняется движение до ближайшей найденной позиции, затем ожидание с проверкой целей и маршрутов на следующем приказе. [Предварительное решение №125](../spec.md#недоступное-ядро) отличает открытую позицию, доступную через обычный блок область и полную изоляцию. Из замкнутой полости сервер переносит того же противника на свободный выход объявленной стороны. Подкреплений, выплат и победы за перенос нет.
+
+Проверены неразрушаемая преграда и открытие прохода, выбор видимого защитника, неизвестный участок, полость с обходом за углом, потеря опоры портала, закрытый сектор, пауза, повтор в одном приказе, сохранение и восстановление UUID, места и 3,5 здоровья, ответ двум участникам до гибели и при победе. Навигация, данные уровня и состояние сущности в тесте подставные. В JAR через `javap -p -c` проверены вызовы обеих веток сближения, чтения загруженного чанка, переноса существующего моба, сброса скорости и падения, показа портала. Реальное перемещение и частицы проверяются при игровой приёмке.
+
+`./gradlew -q test --tests '*BreachTest' --tests '*BreachSaveTest' --tests '*SiegeWallsTest' --tests '*Assault*Test' --tests '*CoreAttackTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*Builder*Test' --tests '*Wave*Test' --tests '*BaseBoundaryTest' --tests '*ResetBaseTest' --tests '*ResumeReserveTest' --tests '*Stranded*Test' --tests '*InvasionPortalTest' --tests '*ClearanceTest' --tests '*BattleEntitiesTest'` (336), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test'` (675), `./gradlew -q build` (686) прошли без ошибок и пропусков. Проверены JAR 0.1.0, основной класс, метаданные, mixin, 17 JSON, совпадение 87 ключей переводов, отсутствие тестовых NBT и `git diff --check`. Minecraft не запускался.
