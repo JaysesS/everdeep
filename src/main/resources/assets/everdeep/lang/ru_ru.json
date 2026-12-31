@@ -3,6 +3,8 @@
   "item.everdeep.backpack": "Походный рюкзак",
   "item.everdeep.hand_drill": "Ручной бур",
   "item.everdeep.lava_cooler": "Охладитель лавы",
+  "item.everdeep.wind_ring": "Кольцо ветра",
+  "everdeep.artifact.wind_ring": "Скорость ходьбы и бега · +%s%%",
   "item.everdeep.fire_ward": "Огненный оберег",
   "item.everdeep.archer_ward": "Оберег лучника",
   "everdeep.artifact.fire_ward": "Защита от огня и лавы · %s%%",

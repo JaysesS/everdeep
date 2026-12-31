@@ -3,6 +3,8 @@
   "item.everdeep.backpack": "Backpack",
   "item.everdeep.hand_drill": "Hand Drill",
   "item.everdeep.lava_cooler": "Lava Cooler",
+  "item.everdeep.wind_ring": "Wind Ring",
+  "everdeep.artifact.wind_ring": "Walking and sprinting speed · +%s%%",
   "item.everdeep.fire_ward": "Fire Ward",
   "item.everdeep.archer_ward": "Archer's Ward",
   "everdeep.artifact.fire_ward": "Fire and lava damage reduction · %s%%",

@@ -9,13 +9,20 @@ import java.util.function.ToIntFunction;
 
 public final class Artifacts {
     public enum Kind {
-        FEATHER, FIRE_WARD, ARCHER_WARD;
+        FEATHER, FIRE_WARD, ARCHER_WARD, WIND_RING;
 
         public String path() { return name().toLowerCase(Locale.ROOT); }
 
         public int bonus(GearRarity rarity) {
             return switch (this) {
                 case FEATHER -> 20 * (rarity.ordinal() + 1);
+                case WIND_RING -> switch (rarity) {
+                    case COMMON -> 8;
+                    case UNCOMMON -> 12;
+                    case RARE -> 18;
+                    case EPIC -> 25;
+                    case LEGENDARY -> 35;
+                };
                 case FIRE_WARD, ARCHER_WARD -> switch (rarity) {
                     case COMMON -> 15;
                     case UNCOMMON -> 25;
@@ -138,6 +145,11 @@ public final class Artifacts {
     private <T> boolean add(Inventory<T> player, T item) {
         var kind = player.artifact(item);
         return kind == null || worn.putIfAbsent(kind, player.rarity(item)) == null && player.count(item) == 1;
+    }
+
+    public int windPercent(boolean onFoot) {
+        var rarity = worn.get(Kind.WIND_RING);
+        return onFoot && rarity != null ? Kind.WIND_RING.bonus(rarity) : 0;
     }
 
     public float damage(Harm source, float amount) {

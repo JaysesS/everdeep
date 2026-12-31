@@ -98,4 +98,15 @@ class ArtifactResourcesTest {
             }
         }
     }
+
+    @Test
+    void windRingShowsWalkingAndSprintingBonusFromTheUnlockedRecipeOnwards() throws IOException {
+        var ring = Artifacts.Kind.WIND_RING;
+        assertEquals(List.of("minecraft:amethyst_shard", "minecraft:gold_nugget", "minecraft:string",
+                "minecraft:wind_charge"), ingredients(ring));
+        for (var rarity : GearRarity.values()) {
+            assertEquals(Component.translatable("everdeep.artifact.wind_ring", ring.bonus(rarity)),
+                    ArtifactItem.effect(ring, rarity));
+        }
+    }
 }
