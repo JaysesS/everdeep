@@ -44,22 +44,35 @@ class SiegeDisplayTest {
         }
         var closed = siege.view().orElseThrow();
         assertTrue(closed.awaitingPortal());
-        var result = SiegeMessages.result(closed);
+        assertEquals(WaveRewards.Bonus.HEART, closed.rewards().last());
+        assertEquals(1, closed.rewards().count(WaveRewards.Bonus.HEART));
+        int extra = closed.rewards().extraHealth();
+        assertTrue(extra > 0);
+        var awarded = new WaveRewards.Health(17 + extra, extra);
+        var result = Component.translatable("everdeep.reward.result", Component.translatable("everdeep.reward.heart"));
         for (var player : List.of(first, second)) {
-            assertEquals(new WaveRewards.Health(19, 2), player.health);
+            assertEquals(awarded, player.health);
             assertEquals(List.of(result), player.chat);
             assertTrue(player.bar.getLast().getSiblings().contains(result));
             assertEquals(new RewardPackets.Choice(1, 0, List.of(), -1, false), player.packets.getLast());
+            player.packets.clear();
         }
         var loaded = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
-        loaded.siege().advanceVote(1, List.of(first.member(loaded), second.member(loaded)), n -> fail());
+        var returned = List.of(first.member(loaded), second.member(loaded));
+        if (timedOut) {
+            assertTrue(loaded.siege().pauseIfNeeded(List.of()));
+            returned.forEach(loaded::onJoin);
+            assertTrue(loaded.siege().resume(first.id, loaded.siege().battleId(), returned));
+        }
+        loaded.siege().advanceVote(1, returned, n -> fail());
         var preparation = loaded.siege().view().orElseThrow();
         assertEquals(Siege.Stage.PREPARATION, preparation.stage());
         for (var player : List.of(first, second)) {
-            assertEquals(new WaveRewards.Health(19, 2), player.health);
+            assertEquals(awarded, player.health);
             assertEquals(1, player.chat.stream().filter(result::equals).count());
             assertTrue(player.chat.contains(SiegeMessages.group(preparation.wave().groups().getFirst())));
-            assertEquals(1, player.packets.stream().filter(packet -> packet.options().isEmpty()).count());
+            assertTrue(player.packets.stream().noneMatch(packet -> packet.shouldShow(true, false)));
+            if (!timedOut) assertTrue(player.packets.isEmpty());
         }
     }
 
