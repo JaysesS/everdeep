@@ -73,16 +73,21 @@ class SiegeDisplayTest {
         var wave = Wave.announce(1, 1, center);
         var preparation = Siege.View.preparation(center, 1000, wave);
         var siege = new Siege(preparation);
-        var shown = new ArrayList<Siege.View>();
-        var player = new Participant(new UUID(1, 2), Siege.Dimension.END, true, false,
-                new SiegeDisplay(shown::add, ignored -> {}));
+        var shown = new ArrayList<Component>();
+        var display = new SiegeDisplay(shown::add, ignored -> {}, choice -> fail());
+        var member = new Participant(new UUID(1, 2), Siege.Dimension.END, true, false, n -> {});
+        var player = new Participant(member.id(), member.dimension(), true, false,
+                notice -> display.send(siege, member, notice));
         siege.onJoin(player);
-        assertEquals(List.of(preparation), shown);
+        assertEquals(List.of(SiegeMessages.banner(preparation, player.id())), shown);
         siege.advance(preparation.ticksLeft(), List.of(player));
-        assertEquals(Siege.Stage.BATTLE, shown.getLast().stage());
-        assertEquals(wave.groups(), shown.getLast().wave().groups());
+        var battle = siege.view().orElseThrow();
+        assertEquals(Siege.Stage.BATTLE, battle.stage());
+        assertEquals(wave.groups(), battle.wave().groups());
+        assertEquals(SiegeMessages.banner(battle, player.id()), shown.getLast());
+        assertTrue(shown.getLast().getSiblings().contains(SiegeMessages.group(wave.groups().getFirst())));
         shown.clear();
         siege.onJoin(player);
-        assertEquals(List.of(siege.view().orElseThrow()), shown);
+        assertEquals(List.of(SiegeMessages.banner(battle, player.id())), shown);
     }
 }

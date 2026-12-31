@@ -373,8 +373,12 @@ public final class SiegeData extends SavedData {
         if (siege.onJoin(member)) setDirty();
     }
 
-    void onModeChanged(Participant member) {
-        if (readable() && siege.admit(member)) setDirty();
+    void preparationAccessChanged(Participant member) {
+        if (!readable() || siege.paused()) return;
+        siege.view().filter(view -> view.stage() == Siege.Stage.PREPARATION).ifPresent(view -> {
+            if (siege.admit(member)) setDirty();
+            member.accessChanged(view);
+        });
     }
 
     boolean onLogout(Participant member, List<Participant> remaining, Runnable checkpoint) {

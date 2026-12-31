@@ -79,8 +79,8 @@ public final class SiegePause {
         if (server.getTickCount() % 40 == 0 && server.getPlayerCount() > 0) {
             var view = data.siege().view().orElseThrow();
             for (var player : server.getPlayerList().getPlayers()) {
-                var stage = phase(data, view, player);
-                player.displayClientMessage(overlay(stage, data.siege(), SiegePlayers.member(player)), true);
+                var member = SiegePlayers.member(player);
+                player.displayClientMessage(overlay(phase(data, view, member), data.siege(), member), true);
             }
         }
     }
@@ -174,23 +174,19 @@ public final class SiegePause {
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(click));
     }
 
-    private static Component phase(SiegeData data, Siege.View view, ServerPlayer player) {
-        if (data.awaitingEnemies()) return phase(data, view, player.getUUID());
-        return SiegePlayers.loading(data.siege(), view, player.getUUID(), MiningWorlds.mustReturn(player, data))
-                .orElseGet(() -> SiegeMessages.phase(view, player.getUUID()));
+    private static Component phase(SiegeData data, Siege.View view, Participant player) {
+        return data.awaitingEnemies() ? recovering(view, player.id()) : SiegeMessages.phase(data.siege(), view, player);
     }
 
-    static Component phase(SiegeData data, Siege.View view, UUID player) {
-        return data.awaitingEnemies()
-                ? SiegeMessages.personal(view, player, Component.translatable("everdeep.pause.recovering", view.wave().number()))
-                : SiegeMessages.phase(view, player);
+    static Component recovering(Siege.View view, UUID player) {
+        return SiegeMessages.personal(view, player, Component.translatable("everdeep.pause.recovering", view.wave().number()));
     }
 
     static void show(ServerPlayer player, Siege.View view) {
         var data = SiegeData.get(player.server);
-        var stage = phase(data, view, player);
-        player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
         var member = SiegePlayers.member(player);
+        var stage = phase(data, view, member);
+        player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
         player.sendSystemMessage(control(data.siege(), member));
         player.displayClientMessage(overlay(stage, data.siege(), member), true);
         CoreStorage.refresh(player, view);

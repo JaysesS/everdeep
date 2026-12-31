@@ -1,6 +1,9 @@
 {
   "everdeep.siege.personal": "%s · %s",
   "everdeep.admission.preparing": "Допущены к подготовке",
+  "everdeep.admission.spectator": "Для участия выйдите из режима зрителя",
+  "everdeep.admission.respawn": "Возродитесь для участия",
+  "everdeep.admission.closed": "Подготовка завершена · Ожидается начало боя",
   "everdeep.admission.defender": "Вы защищаете ядро",
   "everdeep.admission.observer": "Вы наблюдатель до победы",
   "everdeep.admission.returning": "Возвращение к ядру",

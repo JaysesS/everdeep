@@ -1,10 +1,8 @@
 package dev.jayse.everdeep.server;
 
-import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -19,6 +17,7 @@ import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class SiegePlayers {
     private static final String HEARTS_SIEGE = "everdeep_hearts_siege";
@@ -70,7 +69,7 @@ public final class SiegePlayers {
     }
 
     public static void modeChanged(ServerPlayer player) {
-        SiegeData.get(player.server).onModeChanged(member(player));
+        SiegeData.get(player.server).preparationAccessChanged(member(player));
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -122,8 +121,8 @@ public final class SiegePlayers {
     }
 
     static Participant member(ServerPlayer player) {
-        var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view, player.getUUID()), true),
-                view -> announce(player, view));
+        var display = new SiegeDisplay(message -> player.displayClientMessage(message, true), player::sendSystemMessage,
+                choice -> PacketDistributor.sendToPlayer(player, choice));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(), MiningWorlds.awaitingReturn(player),
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
@@ -136,28 +135,14 @@ public final class SiegePlayers {
                     }
                     if (SiegeDisplay.recount(data, notice, player.getUUID(), player::sendSystemMessage,
                             message -> player.displayClientMessage(message, true))) return;
-                    if (notice.announcement()) {
+                    if (notice.event() == Participant.Event.ANNOUNCEMENT) {
                         beforeAnnouncement(notice.view(), player.getUUID(), () -> WaitingMode.apply(player, data.siege()),
                                 () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
                     }
-                    var loading = loading(data.siege(), notice.view(), player.getUUID(), MiningWorlds.mustReturn(player, data));
-                    if (loading.isPresent()) {
-                        player.displayClientMessage(loading.get(), true);
-                        return;
-                    }
-                    display.accept(notice);
+                    display.send(data.siege(), member(player), notice);
                     CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());
-                    RewardPackets.update(player, notice.view(), notice.announcement());
                 });
-    }
-
-    static Optional<Component> loading(Siege siege, Siege.View view, UUID id, boolean returningMiner) {
-        if (view.stage() == Siege.Stage.DEFEAT) return Optional.empty();
-        if (siege.awaitingSafeReturn(id) || view.stage() == Siege.Stage.PREPARATION && returningMiner) {
-            return Optional.of(SiegeMessages.loading(view));
-        }
-        return Optional.empty();
     }
 
     static void beforeAnnouncement(Siege.View view, UUID id, Runnable syncMode, Runnable hearts, Runnable settleLoss) {
@@ -165,26 +150,6 @@ public final class SiegePlayers {
         if (view.stage() == Siege.Stage.DEFEAT) settleLoss.run();
         // Fallen defenders enter spectator mode after the cursor has been secured.
         if (view.stage() != Siege.Stage.BATTLE || view.admission(id) == Siege.Admission.WAITING) syncMode.run();
-    }
-
-    private static void announce(ServerPlayer player, Siege.View view) {
-        if (view.stage() == Siege.Stage.DEFEAT) {
-            player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
-            return;
-        }
-        if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
-            player.sendSystemMessage(SiegeMessages.result(view));
-        }
-        var center = view.center();
-        player.sendSystemMessage(Component.translatable("everdeep.core.status",
-                center.x(), center.y(), center.z(), view.health()));
-        player.sendSystemMessage(SiegeMessages.phase(view, player.getUUID()));
-        if (view.stage() != Siege.Stage.REWARD) {
-            for (var group : view.wave().groups()) player.sendSystemMessage(SiegeMessages.group(group));
-        }
-        if (view.stage() == Siege.Stage.PREPARATION && view.ticksLeft() > 0) {
-            player.sendSystemMessage(ReadyCommands.controls(SiegeData.get(player.server).siege().battleId()));
-        }
     }
 
     static void onClone(PlayerEvent.Clone event) {

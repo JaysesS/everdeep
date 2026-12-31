@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.RewardPackets.Choice;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
@@ -313,7 +314,7 @@ class InventoryLossTest {
             data.onLogout(dead, solo, () -> {});
         } else {
             var online = List.of(builder, miner);
-            data.onModeChanged(miner);
+            data.preparationAccessChanged(miner);
             assertFalse(siege.advance(1, online));
             assertFalse(siege.ready(ally.id(), siege.battleId(), true, online));
             assertFalse(siege.openStorage(miner, siege.view().orElseThrow().center(), new UUID(33, 99)));
@@ -324,27 +325,144 @@ class InventoryLossTest {
         assertEquals(loaded ? List.of() : List.of("diamond"), inventoryOnLogin(data, player));
     }
 
+    private final class ReturningMiner {
+        private final SiegeData data;
+        private final CompoundTag saved = new CompoundTag();
+        private final CompoundTag persisted = new CompoundTag();
+        private final List<GameType> modes = new ArrayList<>(List.of(GameType.SURVIVAL));
+        private final List<Component> chat = new ArrayList<>();
+        private final List<Component> bar = new ArrayList<>();
+        private final List<Choice> choices = new ArrayList<>();
+        private final SiegeDisplay display = new SiegeDisplay(bar::add, chat::add, choices::add);
+        private final Cell gate = new Cell(80, 68, 0);
+        private boolean loaded;
+
+        ReturningMiner(SiegeData data) {
+            this.data = data;
+            MiningWorlds.entered(saved, 0, gate);
+            var login = new CompoundTag();
+            login.putString("Dimension", "everdeep:mining");
+            var spawn = MiningWorlds.redirect(login, data, ally.id(), saved, () -> fail("no loss yet"));
+            assertEquals("minecraft:overworld", spawn.getString("Dimension"));
+            assertTrue(MiningWorlds.awaitingReturn(saved));
+            data.onJoin(member());
+        }
+
+        Participant member() {
+            return Participant.online(ally.id(), ally.dimension(), true, false, modes.getLast() == GameType.SPECTATOR,
+                    MiningWorlds.awaitingReturn(saved), this::attempt, this::receive);
+        }
+
+        private void receive(Participant.Notice notice) {
+            var siege = data.siege();
+            if (notice.event() == Participant.Event.ANNOUNCEMENT) SiegePlayers.beforeAnnouncement(notice.view(), ally.id(),
+                    () -> WaitingMode.sync(persisted, modes.getLast(), siege.watchOnly(ally.id()), modes::add),
+                    () -> {}, () -> {});
+            display.send(siege, member(), notice);
+        }
+
+        void attempt() {
+            if (!MiningWorlds.awaitingReturn(saved)) return;
+            MiningWorlds.returnMiner(saved, data, () -> data.siege().leaveMine(ally.id(), gate,
+                    p -> new ReturnPoint.Landing(true, 0, loaded, false), p -> fail(), p -> true), this::member);
+        }
+
+        void arrive() {
+            loaded = true;
+            attempt();
+            assertFalse(MiningWorlds.awaitingReturn(saved));
+        }
+    }
+
     @Test
     void aMinerStillLoadingAtBattleStartWaitsInSpectatorModeUntilTheOutcome() {
         var data = new SiegeData();
         var siege = data.siege();
-        var mode = new ArrayList<>(List.of(GameType.SURVIVAL));
-        var persisted = new CompoundTag();
-        var miner = Participant.online(ally.id(), ally.dimension(), true, false, false, true, () -> {}, notice -> {
-            if (!notice.announcement()) return;
-            SiegePlayers.beforeAnnouncement(notice.view(), ally.id(),
-                    () -> WaitingMode.sync(persisted, mode.getLast(), siege.watchOnly(ally.id()), mode::add),
-                    () -> {}, () -> {});
-        });
-        var online = List.of(builder, miner);
-        place(data, online);
-        assertTrue(siege.ready(builder.id(), siege.battleId(), true, online));
-        assertEquals(Siege.Admission.WAITING, siege.view().orElseThrow().admission(ally.id()));
-        assertEquals(List.of(GameType.SURVIVAL, GameType.SPECTATOR), mode);
+        place(data, List.of(builder));
+        var miner = new ReturningMiner(data);
+        assertTrue(siege.ready(builder.id(), siege.battleId(), true, List.of(builder, miner.member())));
+        var battle = siege.view().orElseThrow();
+        assertEquals(Siege.Admission.WAITING, battle.admission(ally.id()));
+        assertTrue(miner.chat.contains(SiegeMessages.phase(battle, ally.id())));
+        assertEquals(SiegeMessages.banner(battle, ally.id()), miner.bar.getLast());
+        miner.arrive();
+        assertEquals(List.of(GameType.SURVIVAL, GameType.SPECTATOR), miner.modes);
         assertTrue(siege.defenderDied(builder));
-        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
-        assertEquals(List.of(GameType.SURVIVAL, GameType.SPECTATOR, GameType.SURVIVAL), mode);
-        assertEquals(List.of("diamond"), inventoryOnLogin(data, new CompoundTag()));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of(builder, miner.member())));
+        assertEquals(List.of(GameType.SURVIVAL, GameType.SPECTATOR, GameType.SURVIVAL), miner.modes);
+        assertEquals(List.of("diamond"), inventoryOnLogin(data, miner.saved));
+    }
+
+    @Test
+    void aReturningDefenderReceivesTheResultAndClosesVotingEvenBeforeLanding() {
+        var data = new SiegeData();
+        var siege = data.siege();
+        place(data, team);
+        start(data, team);
+        win(siege, team);
+        data.onLogout(ally, List.of(builder), () -> {});
+        var miner = new ReturningMiner(data);
+        assertFalse(miner.choices.getFirst().options().isEmpty());
+        var online = List.of(builder, miner.member());
+        assertTrue(siege.vote(1, builder.id(), WaveRewards.Bonus.CORE, online, n -> fail()));
+        assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, online, n -> fail()));
+        var preparation = siege.view().orElseThrow();
+        var result = SiegeMessages.result(preparation);
+        assertEquals(new Choice(1, 0, List.of(), -1, false), miner.choices.getLast());
+        assertTrue(miner.chat.contains(result));
+        assertTrue(miner.chat.contains(SiegeMessages.loading(preparation)));
+        assertTrue(miner.bar.getLast().getSiblings().contains(result));
+        miner.arrive();
+        assertEquals(1, miner.chat.stream().filter(result::equals).count());
+        assertEquals(1, miner.choices.stream().filter(choice -> choice.options().isEmpty()).count());
+    }
+
+    @Test
+    void aMinerCanSeeTheLoadingNoticeInBothChannelsAndReadyOnArrival() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        var view = data.siege().view().orElseThrow();
+        var miner = new ReturningMiner(data);
+        var ready = ReadyCommands.controls(data.siege().battleId());
+        assertTrue(miner.chat.contains(SiegeMessages.loading(view)));
+        assertTrue(miner.bar.getLast().getSiblings().contains(SiegeMessages.loading(view)));
+        assertFalse(miner.chat.contains(ready));
+        miner.arrive();
+        assertTrue(miner.chat.contains(SiegeMessages.phase(view, ally.id())));
+        assertTrue(miner.chat.contains(ready));
+        assertEquals(SiegeMessages.banner(view, ally.id()), miner.bar.getLast());
+    }
+
+    @Test
+    void arrivingAtZeroDoesNotOfferPreparationBeforeBattle() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        var siege = data.siege();
+        assertFalse(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(deadOf(builder))));
+        var miner = new ReturningMiner(data);
+        miner.arrive();
+        var view = siege.view().orElseThrow();
+        assertFalse(miner.chat.contains(SiegeMessages.phase(view, ally.id())));
+        assertFalse(miner.chat.contains(ReadyCommands.controls(siege.battleId())));
+    }
+
+    @Test
+    void changingToSpectatorWhileWaitingDoesNotOfferPreparationOnArrival() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        var miner = new ReturningMiner(data);
+        miner.modes.add(GameType.SPECTATOR);
+        data.preparationAccessChanged(miner.member());
+        miner.arrive();
+        var view = data.siege().view().orElseThrow();
+        assertFalse(miner.chat.contains(SiegeMessages.phase(view, ally.id())));
+        assertFalse(miner.chat.contains(ReadyCommands.controls(data.siege().battleId())));
+        assertFalse(data.siege().ready(ally.id(), data.siege().battleId(), true, List.of(builder, miner.member())));
+        miner.modes.add(GameType.SURVIVAL);
+        data.preparationAccessChanged(miner.member());
+        assertTrue(miner.chat.contains(SiegeMessages.phase(view, ally.id())));
+        assertTrue(miner.chat.contains(ReadyCommands.controls(data.siege().battleId())));
+        assertTrue(data.siege().ready(ally.id(), data.siege().battleId(), true, List.of(builder, miner.member())));
     }
 
     @Test
@@ -366,13 +484,13 @@ class InventoryLossTest {
         var data = new SiegeData();
         place(data, List.of(builder));
         var view = data.siege().view().orElseThrow();
-        var waiting = SiegePlayers.loading(data.siege(), view, ally.id(), true).orElseThrow();
+        var waiting = SiegeMessages.phase(data.siege(), view, new ReturningMiner(data).member());
         var parts = assertInstanceOf(TranslatableContents.class, waiting.getContents()).getArgs();
         assertEquals("everdeep.gate.loading", assertInstanceOf(TranslatableContents.class,
                 ((Component) parts[0]).getContents()).getKey());
         assertEquals("everdeep.siege.preparation", assertInstanceOf(TranslatableContents.class,
                 ((Component) parts[1]).getContents()).getKey());
-        assertTrue(SiegePlayers.loading(data.siege(), view, builder.id(), false).isEmpty());
+        assertEquals(SiegeMessages.phase(view, builder.id()), SiegeMessages.phase(data.siege(), view, builder));
     }
 
     @Test
@@ -400,8 +518,8 @@ class InventoryLossTest {
         assertFalse(siege.defenderDied(dead));
         assertFalse(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(dead, spectator)));
         assertEquals(0, siege.view().orElseThrow().ticksLeft());
-        data.onModeChanged(ally);
-        data.onModeChanged(spectator);
+        data.preparationAccessChanged(ally);
+        data.preparationAccessChanged(spectator);
         data.onLogout(spectator, List.of(dead), () -> {});
         assertTrue(siege.respawn(builder, List.of(builder)));
         loseAlone(data, builder);
@@ -415,7 +533,7 @@ class InventoryLossTest {
         var spectator = spectatorOf(ally);
         var dead = deadOf(ally);
         place(data, List.of(builder, spectator));
-        data.onModeChanged(ally);
+        data.preparationAccessChanged(ally);
         assertFalse(data.siege().defenderDied(dead));
         data.onLogout(dead, solo, () -> {});
         var next = restart(data);
@@ -449,8 +567,8 @@ class InventoryLossTest {
         } else if (action == Preparation.REPAIR) {
             assertTrue(siege.offerRepair(ally, siege.view().orElseThrow().center(), new UUID(33, 99), false).isPresent());
         } else if (action == Preparation.CHANGE_MODE) {
-            data.onModeChanged(ally);
-            data.onModeChanged(spectator);
+            data.preparationAccessChanged(ally);
+            data.preparationAccessChanged(spectator);
         } else {
             var token = new UUID(33, 99);
             assertTrue(siege.deliver("minecraft:diamond", 1, team));

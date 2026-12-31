@@ -1,6 +1,9 @@
 {
   "everdeep.siege.personal": "%s · %s",
   "everdeep.admission.preparing": "You can prepare",
+  "everdeep.admission.spectator": "Spectator mode · Leave this mode to join",
+  "everdeep.admission.respawn": "Respawn to join",
+  "everdeep.admission.closed": "Preparation has ended · Waiting for battle",
   "everdeep.admission.defender": "You defend the core",
   "everdeep.admission.observer": "Watching until victory",
   "everdeep.admission.returning": "Returning to the core",

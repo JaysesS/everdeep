@@ -5,6 +5,7 @@ import dev.jayse.everdeep.server.SiegePlayers;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -49,13 +50,17 @@ public final class RewardPackets {
     }
 
     public static void update(ServerPlayer player, Siege.View view, boolean open) {
-        if (view.admission(player.getUUID()) == Siege.Admission.VOTER) {
+        update(player.getUUID(), view, open, choice -> PacketDistributor.sendToPlayer(player, choice));
+    }
+
+    public static void update(UUID player, Siege.View view, boolean open, Consumer<Choice> send) {
+        if (view.admission(player) == Siege.Admission.VOTER) {
             var options = view.rewards().options();
-            Bonus selected = view.rewards().votes().get(player.getUUID());
-            PacketDistributor.sendToPlayer(player, new Choice(view.wave().number(), (view.ticksLeft() + 19) / 20,
+            Bonus selected = view.rewards().votes().get(player);
+            send.accept(new Choice(view.wave().number(), (view.ticksLeft() + 19) / 20,
                     options.stream().map(Enum::name).toList(), selected == null ? -1 : options.indexOf(selected), open));
         } else if (open && view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
-            PacketDistributor.sendToPlayer(player, new Choice(view.wave().number() - 1, 0, List.of(), -1, false));
+            send.accept(new Choice(view.wave().number() - 1, 0, List.of(), -1, false));
         }
     }
 

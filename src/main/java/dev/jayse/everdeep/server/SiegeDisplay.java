@@ -1,25 +1,51 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 
-public record SiegeDisplay(Consumer<Siege.View> actionBar, Consumer<Siege.View> chat)
-        implements Consumer<Participant.Notice> {
+record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Consumer<RewardPackets.Choice> reward) {
     static boolean recount(SiegeData data, Participant.Notice notice, UUID player,
                            Consumer<Component> chat, Consumer<Component> actionBar) {
         if (!data.awaitingEnemies()) return false;
-        var status = SiegePause.phase(data, notice.view(), player);
+        var status = SiegePause.recovering(notice.view(), player);
         if (notice.announcement()) chat.accept(status);
         actionBar.accept(status);
         return true;
     }
 
-    @Override
-    public void accept(Participant.Notice notice) {
-        if (notice.announcement()) chat.accept(notice.view());
-        actionBar.accept(notice.view());
+    void send(Siege siege, Participant member, Participant.Notice notice) {
+        var view = notice.view();
+        var phase = SiegeMessages.phase(siege, view, member);
+        if (notice.announcement()) {
+            if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
+            else announce(view, phase);
+            if (siege.canReady(member)) chat.accept(ReadyCommands.controls(siege.battleId()));
+        }
+        actionBar.accept(SiegeMessages.banner(view, phase));
+        if (notice.event() != Participant.Event.ACCESS
+                && (view.stage() != Siege.Stage.REWARD || !siege.awaitingSafeReturn(member.id()))) {
+            RewardPackets.update(member.id(), view, notice.announcement(), reward);
+        }
+    }
+
+    private void announce(Siege.View view, Component phase) {
+        if (view.stage() == Siege.Stage.DEFEAT) {
+            chat.accept(phase);
+            return;
+        }
+        if (view.stage() == Siege.Stage.PREPARATION && view.rewards().last() != null) {
+            chat.accept(SiegeMessages.result(view));
+        }
+        var center = view.center();
+        chat.accept(Component.translatable("everdeep.core.status",
+                center.x(), center.y(), center.z(), view.health()));
+        chat.accept(phase);
+        if (view.stage() != Siege.Stage.REWARD) {
+            for (var group : view.wave().groups()) chat.accept(SiegeMessages.group(group));
+        }
     }
 }

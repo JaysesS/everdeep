@@ -133,9 +133,7 @@ public final class MiningWorlds {
         if (!transfer.getAsBoolean()) return;
         saved.remove(RETURN);
         data.setDirty();
-        if (data.siege().view().filter(view -> view.stage() == Siege.Stage.PREPARATION).isPresent()) {
-            data.onJoin(arrived.get());
-        }
+        data.preparationAccessChanged(arrived.get());
     }
 
     static void pending(MinecraftServer server, SiegeData data) {
@@ -161,6 +159,8 @@ public final class MiningWorlds {
             // Persist the new terrain and portals before publishing their coordinates.
             server.getLevel(WORLD).save(null, true, false);
             data.checkpoint(server);
+            siege.view().filter(view -> view.stage() == Siege.Stage.PREPARATION).ifPresent(view ->
+                    SiegePlayers.online(server).stream().filter(siege::canReady).forEach(member -> member.accessChanged(view)));
         }
     }
 

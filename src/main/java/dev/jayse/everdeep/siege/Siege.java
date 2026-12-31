@@ -753,9 +753,16 @@ public final class Siege {
         }
     }
 
+    private boolean preparationOpen() {
+        return !paused && current != null && current.stage == Stage.PREPARATION && current.ticksLeft > 0;
+    }
+
     public boolean admit(Participant member) {
-        return !paused && current != null && current.stage == Stage.PREPARATION && current.ticksLeft > 0
-                && canPrepare(member) && siegeMembers.add(member.id());
+        return preparationOpen() && canPrepare(member) && siegeMembers.add(member.id());
+    }
+
+    public boolean canReady(Participant member) {
+        return preparationOpen() && !expeditions.changing() && canPrepare(member);
     }
 
     /** Returns true on first admission to the current siege. */
@@ -788,8 +795,7 @@ public final class Siege {
     }
 
     public boolean ready(UUID player, long battle, boolean confirm, List<Participant> online) {
-        if (paused || battle != battleId || current == null || current.stage != Stage.PREPARATION
-                || current.ticksLeft <= 0 || expeditions.changing()) return false;
+        if (battle != battleId || !preparationOpen() || expeditions.changing()) return false;
         var living = livingPlayers(online);
         if (!living.contains(player)) return false;
         siegeMembers.addAll(living);

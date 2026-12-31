@@ -21,13 +21,22 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
                 entityAlive ? returnIfNeeded : () -> {});
     }
 
-    public record Notice(Siege.View view, boolean announcement, boolean paused) {}
+    public enum Event { UPDATE, ANNOUNCEMENT, PAUSE, ACCESS }
+
+    public record Notice(Siege.View view, Event event) {
+        public boolean announcement() { return event != Event.UPDATE; }
+        public boolean paused() { return event == Event.PAUSE; }
+    }
 
     public void send(Siege.View view, boolean announcement) {
-        receive.accept(new Notice(view, announcement, false));
+        receive.accept(new Notice(view, announcement ? Event.ANNOUNCEMENT : Event.UPDATE));
+    }
+
+    public void accessChanged(Siege.View view) {
+        receive.accept(new Notice(view, Event.ACCESS));
     }
 
     public void paused(Siege.View view) {
-        receive.accept(new Notice(view, true, true));
+        receive.accept(new Notice(view, Event.PAUSE));
     }
 }
