@@ -13,4 +13,9 @@ abstract class CreativeSlotCaptureMixin {
     private void everdeep$deferSlot(ItemStack item, int slot, Operation<Void> send) {
         if (!CreativeArtifacts.defer(slot, () -> send.call(item, slot))) send.call(item, slot);
     }
+
+    @WrapMethod(method = "handleCreativeModeItemDrop")
+    private void everdeep$deferDrop(ItemStack item, Operation<Void> send) {
+        if (!CreativeArtifacts.defer(-1, () -> send.call(item))) send.call(item);
+    }
 }

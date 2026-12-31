@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.mixin;
 
 import dev.jayse.everdeep.gear.ArtifactTransfers;
+import dev.jayse.everdeep.gear.CreativeInventory;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -11,8 +12,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerGamePacketListenerImpl.class)
-abstract class CreativeSlotMixin {
+abstract class CreativeSlotMixin implements CreativeInventory.DropLimit {
     @Shadow public ServerPlayer player;
+    @Shadow private int dropSpamTickCount;
+
+    @Override public boolean everdeep$canDrop() { return dropSpamTickCount < 200; }
 
     @Inject(method = "handleSetCreativeModeSlot", cancellable = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/inventory/Slot;setByPlayer(Lnet/minecraft/world/item/ItemStack;)V"))

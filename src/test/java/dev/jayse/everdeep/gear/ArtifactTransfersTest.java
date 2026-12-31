@@ -116,6 +116,15 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         assertSame(ore, ArtifactTransfers.quickMove(this, spare, false, craft, () -> ore));
         assertEquals(2, materials.size());
         assertEquals(1, inventory.size());
-        assertEquals(8, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
+        assertSame(spare, inventory.values().iterator().next());
+    }
+
+    @Test
+    void tradeWithTwoNonStackablePaymentsCannotClearJustTheFirst() {
+        var bag = new Item(null, null, List.of(ore, spare));
+        var payment = List.of(ore, bag);
+        assertFalse(ArtifactTransfers.roomForPayment(payment, 1, ignored -> false));
+        assertTrue(ArtifactTransfers.roomForPayment(payment, 2, ignored -> false));
+        assertTrue(ArtifactTransfers.roomForPayment(payment, 1, item -> item == ore));
     }
 }

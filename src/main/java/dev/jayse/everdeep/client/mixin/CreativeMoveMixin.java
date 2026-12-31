@@ -13,12 +13,13 @@ import org.spongepowered.asm.mixin.Mixin;
 abstract class CreativeMoveMixin {
     @WrapMethod(method = "slotClicked")
     private void everdeep$moveCreative(Slot slot, int index, int button, ClickType type, Operation<Void> click) {
-        CreativeArtifacts.move(Minecraft.getInstance(), () -> click.call(slot, index, button, type));
+        boolean drop = type == ClickType.THROW || index == -999 && type == ClickType.PICKUP;
+        CreativeArtifacts.move(Minecraft.getInstance(), drop, () -> click.call(slot, index, button, type));
     }
 
     @WrapMethod(method = "handleHotbarLoadOrSave")
     private static void everdeep$loadHotbar(Minecraft client, int index, boolean load, boolean save, Operation<Void> action) {
-        if (load) CreativeArtifacts.move(client, () -> action.call(client, index, load, save));
+        if (load) CreativeArtifacts.move(client, false, () -> action.call(client, index, load, save));
         else action.call(client, index, load, save);
     }
 }

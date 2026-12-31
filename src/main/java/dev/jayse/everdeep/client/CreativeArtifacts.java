@@ -16,7 +16,9 @@ public final class CreativeArtifacts {
     private static List<Runnable> delayed;
 
     public static boolean defer(int slot, Runnable send) {
-        if (delayed == null || slot < InventoryMenu.ARMOR_SLOT_START || slot > InventoryMenu.SHIELD_SLOT) return false;
+        if (delayed == null || slot != -1 && (slot < InventoryMenu.ARMOR_SLOT_START || slot > InventoryMenu.SHIELD_SLOT)) {
+            return false;
+        }
         delayed.add(send);
         return true;
     }
@@ -24,12 +26,12 @@ public final class CreativeArtifacts {
     private static List<ItemStack> snapshot(InventoryMenu menu) {
         var items = new ArrayList<ItemStack>(CreativeMove.CURSOR + 1);
         for (var item : menu.getItems()) items.add(item.copy());
-        // Vanilla does not send creative cursor updates. Only mirror bags and artifacts.
-        items.add(ArtifactTransfers.relevant(menu.getCarried()) ? menu.getCarried().copy() : ItemStack.EMPTY);
+        // Even an ordinary cursor item must survive a rejected exchange with a bag.
+        items.add(menu.getCarried().copy());
         return items;
     }
 
-    public static void move(Minecraft client, Runnable action) {
+    public static void move(Minecraft client, boolean drop, Runnable action) {
         if (delayed != null || client.player == null) {
             action.run();
             return;
@@ -45,7 +47,7 @@ public final class CreativeArtifacts {
         }
         var move = changes(before, snapshot(menu), ArtifactTransfers::relevant, ItemStack::matches);
         if (move == null) packets.forEach(Runnable::run);
-        else PacketDistributor.sendToServer(move);
+        else PacketDistributor.sendToServer(drop ? move.dropping() : move);
     }
 
     static <T> CreativeMove<T> changes(List<T> before, List<T> after, Predicate<T> tracked, BiPredicate<T, T> same) {
@@ -54,7 +56,7 @@ public final class CreativeArtifacts {
         for (int i = InventoryMenu.ARMOR_SLOT_START; i < before.size(); i++) {
             T old = before.get(i), now = after.get(i);
             if (same.test(old, now)) continue;
-            relevant |= tracked.test(old) || tracked.test(now);
+            relevant |= i == CreativeMove.CURSOR || tracked.test(old) || tracked.test(now);
             changes.add(new CreativeMove.Change<>(i, old, now));
         }
         return relevant ? new CreativeMove<>(changes) : null;

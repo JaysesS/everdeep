@@ -21,6 +21,7 @@ public final class Artifacts {
         int slots();
         T item(int slot);
         boolean isBag(T stack);
+        default boolean otherStorage(T stack) { return false; }
         Iterable<T> contents(T stack);
         int count(T stack);
         Kind artifact(T stack);
@@ -37,7 +38,7 @@ public final class Artifacts {
 
     static <T> boolean accepts(Inventory<T> player, T incoming, int replacedSlot) {
         var after = new Artifacts();
-        if (!after.include(player, incoming)) return false;
+        if (hiddenCargo(player, incoming) || !after.include(player, incoming)) return false;
         if (after.worn.isEmpty()) return true;
         for (int i = 0; i < player.slots(); i++) {
             if (i != replacedSlot && !after.include(player, player.item(i))) return false;
@@ -47,11 +48,21 @@ public final class Artifacts {
 
     static <T> boolean accepts(Inventory<T> player, Map<Integer, T> replacements, Iterable<T> returns) {
         var after = new Artifacts();
-        for (var item : returns) if (!after.include(player, item)) return false;
+        for (var item : returns) if (hiddenCargo(player, item) || !after.include(player, item)) return false;
+        for (var item : replacements.values()) if (hiddenCargo(player, item)) return false;
         for (int i = 0; i < player.slots(); i++) {
             if (!after.include(player, replacements.getOrDefault(i, player.item(i)))) return false;
         }
         return true;
+    }
+
+    // Creative pick-block can copy container contents without asking the item if it fits.
+    private static <T> boolean hiddenCargo(Inventory<T> player, T stack) {
+        if (!player.otherStorage(stack)) return false;
+        for (var item : player.contents(stack)) {
+            if (player.isBag(item) || player.artifact(item) != null || hiddenCargo(player, item)) return true;
+        }
+        return false;
     }
 
     private <T> boolean include(Inventory<T> player, T stack) {

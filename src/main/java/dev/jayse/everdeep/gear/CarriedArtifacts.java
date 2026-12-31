@@ -3,6 +3,7 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,6 +18,7 @@ public record CarriedArtifacts(Inventory inventory) implements Artifacts.Invento
     }
 
     @Override public boolean isBag(ItemStack stack) { return stack.getItem() instanceof BagItem; }
+    @Override public boolean otherStorage(ItemStack stack) { return !isBag(stack) && stack.has(DataComponents.CONTAINER); }
     @Override public Iterable<ItemStack> contents(ItemStack stack) { return BagItem.contents(stack).nonEmptyItems(); }
     @Override public int count(ItemStack stack) { return stack.getCount(); }
     @Override public Artifacts.Kind artifact(ItemStack stack) {

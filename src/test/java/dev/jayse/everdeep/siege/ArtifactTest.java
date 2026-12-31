@@ -73,7 +73,7 @@ class ArtifactTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMMON,8", "UNCOMMON,6", "RARE,4", "EPIC,2"})
+    @CsvSource({"COMMON,8", "UNCOMMON,6", "RARE,4", "EPIC,2", "LEGENDARY,0"})
     void firstModelDamageWhileMovingBetweenHandsPocketsAndBothBags(
             GearRarity rarity, float loss) {
         var feather = new Stack("feather");

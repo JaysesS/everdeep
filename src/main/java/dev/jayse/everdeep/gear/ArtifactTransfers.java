@@ -1,17 +1,14 @@
 package dev.jayse.everdeep.gear;
 
-import dev.jayse.everdeep.network.CreativeMove;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.Siege;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
-import java.util.function.BiPredicate;
-import java.util.function.IntUnaryOperator;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,21 +16,21 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ArtifactTransfers {
     public static boolean relevant(ItemStack stack) {
-        return stack.getItem() instanceof ArtifactItem || stack.getItem() instanceof BagItem;
+        return stack.getItem() instanceof ArtifactItem || stack.getItem() instanceof BagItem
+                || stack.has(DataComponents.CONTAINER);
     }
 
     private static boolean owned(Inventory inventory, AbstractContainerMenu menu, Slot slot) {
         return slot.container == inventory || menu instanceof BagMenu bag && slot.container == bag.getContainer();
     }
 
-    private static void explain(Player player) {
+    static void explain(Player player) {
         if (player instanceof ServerPlayer server) {
             server.displayClientMessage(Component.translatable("everdeep.artifact.duplicate"), true);
         }
@@ -74,47 +71,22 @@ public final class ArtifactTransfers {
         return true;
     }
 
-    public static void creativeMove(ServerPlayer player, CreativeMove<ItemStack> move) {
-        var menu = player.inventoryMenu;
-        if (!player.isCreative() || player.containerMenu != menu) return;
-        var items = new CarriedArtifacts(player.getInventory());
-        var features = player.level().enabledFeatures();
-        boolean valid = move.changes().stream().allMatch(change -> change.after().isItemEnabled(features)
-                && (change.after().isEmpty() || change.after().getCount() <= change.after().getMaxStackSize()));
-        if (valid && creativeMove(items, move,
-                i -> i == CreativeMove.CURSOR ? items.slots() - 1 : menu.getSlot(i).getContainerSlot(),
-                ItemStack::matches, (i, stack) -> {
-                    if (i == CreativeMove.CURSOR) {
-                        menu.setCarried(stack);
-                        menu.setRemoteCarried(stack);
-                    } else {
-                        menu.getSlot(i).setByPlayer(stack);
-                        menu.setRemoteSlot(i, stack);
-                    }
-                })) {
-            menu.broadcastChanges();
-            return;
-        }
-        explain(player);
-        for (var change : move.changes()) {
-            int i = change.slot();
-            if (i < InventoryMenu.ARMOR_SLOT_START || i > CreativeMove.CURSOR) continue;
-            var actual = i == CreativeMove.CURSOR ? menu.getCarried() : menu.getSlot(i).getItem();
-            PacketDistributor.sendToPlayer(player, new CreativePickup<>(i, actual.copy()));
-        }
+    public static boolean roomForPayment(Inventory inventory, List<ItemStack> payment) {
+        if (payment.stream().noneMatch(ArtifactTransfers::relevant)) return true;
+        int empty = 0;
+        for (var item : inventory.items) if (item.isEmpty()) empty++;
+        return roomForPayment(payment, empty, stack -> {
+            int remaining = stack.getCount();
+            for (var item : inventory.items) {
+                if (ItemStack.isSameItemSameComponents(item, stack)) remaining -= item.getMaxStackSize() - item.getCount();
+            }
+            return remaining <= 0;
+        });
     }
 
-    public static <T> boolean creativeMove(Artifacts.Inventory<T> inventory, CreativeMove<T> move,
-                                           IntUnaryOperator slot, BiPredicate<T, T> same, BiConsumer<Integer, T> replace) {
-        var updates = new HashMap<Integer, T>();
-        for (var change : move.changes()) {
-            if (change.slot() < InventoryMenu.ARMOR_SLOT_START || change.slot() > CreativeMove.CURSOR) return false;
-            int index = slot.applyAsInt(change.slot());
-            if (!same.test(inventory.item(index), change.before()) || updates.put(index, change.after()) != null) return false;
-        }
-        if (!Siege.canCarry(inventory, updates, List.of())) return false;
-        for (var change : move.changes()) replace.accept(change.slot(), change.after());
-        return true;
+    static <T> boolean roomForPayment(List<T> payment, int empty, Predicate<T> fitsExisting) {
+        // With a non-stackable bag or artifact, at most one other payment can use existing stacks.
+        return payment.stream().filter(fitsExisting.negate()).count() <= empty;
     }
 
     public static boolean creative(ServerPlayer player, int index, ItemStack stack) {
