@@ -143,6 +143,42 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void aVisiblePocketWithABackExitCannotRevealTheHiddenPathByReturningToTheSameCell() {
+        var hidden = new Cell(1, 67, 9);
+        var pocket = new Cell(2, 67, 9);
+        var front = new Cell(2, 67, 10);
+        var exit = new Cell(1, 67, 8);
+        var path = Map.of(start, List.of(hidden), hidden, List.of(pocket, exit),
+                pocket, List.of(hidden, front), front, List.of(pocket));
+        terrain.put(start, new Breach.Block("test:door", 60));
+        var options = new Approach(walker, core, start, start, 1).survey(ground(path), cell -> false);
+        var scout = new Assault(new UUID(2, 2), 2.5, 67, 10.5);
+        var report = new Route.Options(scout, List.of(), Map.of(), pocket::equals);
+        var result = siege.routes(20, List.of(options, report), this).get(walker.enemy());
+        assertEquals(List.of(start), result.obstacles());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,10", "-1,9"})
+    void theShorterLoopDoesNotReplaceAnIndependentApproachToAVisibleEntrance(int x, int z) {
+        var hidden = new Cell(1, 70, 9);
+        var visible = new Cell(2, 70, 9);
+        var front = new Cell(2, 70, 10);
+        var back = new Cell(x, 70, z);
+        var middle = new Cell(-1, 70, 10);
+        var left = new Cell(0, 70, 11);
+        var right = new Cell(1, 70, 11);
+        var path = Map.of(start, List.of(hidden, back), hidden, List.of(visible, gate),
+                visible, List.of(hidden, front), front, List.of(visible),
+                back, List.of(middle), middle, List.of(left), left, List.of(right), right, List.of(front));
+        terrain.remove(gate);
+        terrain.put(start, new Breach.Block("test:door", 60));
+        var options = new Approach(walker, core, start, start, 1).survey(ground(path), visible::equals);
+        var result = siege.routes(20, List.of(options), this).get(walker.enemy());
+        assertEquals(List.of(back, middle, left, right, front, visible, hidden, gate), result.steps());
+    }
+
+    @Test
     void aVisibleRecessWithNoExitIsNotAPassage() {
         terrain.remove(opening);
         terrain.put(new Cell(-4, 70, 7), new Breach.Block("test:bedrock", 0));
@@ -159,17 +195,17 @@ class ApproachTest implements Approach.Ground, Breach.World {
 
     @Test
     void aDropBeyondTheDoorCannotRevealAnEntranceByLoopingBackOntoTheRow() {
-        var low = new Cell(-1, 67, 9);
+        var entrance = new Cell(-1, 67, 9);
         var ahead = new Cell(0, 68, 8);
-        var side = new Cell(-1, 68, 8);
-        var path = Map.of(start, List.of(low, ahead, side), low, List.of(side),
-                ahead, List.of(side), side, List.of(ahead, low));
+        var exit = new Cell(-1, 68, 8);
+        var path = Map.of(start, List.of(entrance, ahead, exit), entrance, List.of(exit),
+                ahead, List.of(exit), exit, List.of(ahead, entrance));
         terrain.put(start, new Breach.Block("test:door", 60));
         var approach = new Approach(walker, new Cell(4, 70, 0), start, start, 1);
-        var hidden = approach.survey(ground(path), cell -> cell.equals(side) || cell.equals(ahead));
-        var visible = approach.survey(ground(path), low::equals);
+        var hidden = approach.survey(ground(path), cell -> cell.equals(exit) || cell.equals(ahead));
+        var visible = approach.survey(ground(path), entrance::equals);
         assertEquals(List.of(start), siege.routes(20, List.of(hidden), this).get(walker.enemy()).obstacles());
-        assertEquals(List.of(low, side), siege.routes(20, List.of(visible), this).get(walker.enemy()).steps());
+        assertEquals(List.of(entrance, exit), siege.routes(20, List.of(visible), this).get(walker.enemy()).steps());
     }
 
     @Test
