@@ -122,7 +122,7 @@
 - [x] [07.04 · Пройти ручным буром камень и руду за цикл](../expedition-gear/issues/04-hand-drill.md) · [№29](../expedition-gear/spec.md#testing-decisions) · без блокировок
 - [x] [07.05 · Заправить автоматический бур и получить первый слой](../expedition-gear/issues/05-auto-drill.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [02.05](../core/issues/05-storage.md)
 - [x] [07.06 · Пройти смешанный слой и демонтировать бур](../expedition-gear/issues/06-mixed-layer.md) · [№30](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md)
-- [ ] [07.07 · Снабжать базу во время обороны](../expedition-gear/issues/07-remote-drill.md) · [№48](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md), [03.04](../siege-cycle/issues/04-pause.md)
+- [x] [07.07 · Снабжать базу во время обороны](../expedition-gear/issues/07-remote-drill.md) · [№48](../expedition-gear/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md), [03.04](../siege-cycle/issues/04-pause.md)
 - [ ] [07.08 · Перенести буры после победы и потерять при поражении](../expedition-gear/issues/08-relocate.md) · [№49](../worlds/spec.md#testing-decisions) · после [07.05](../expedition-gear/issues/05-auto-drill.md), [01.03](../worlds/issues/03-portals.md), [04.03](../defeat/issues/03-last-defender.md)
 - [ ] [07.09 · Перекрыть выбранную лаву охладителем](../expedition-gear/issues/09-cooler.md) · [№31](../expedition-gear/spec.md#testing-decisions) · без блокировок
 - [ ] [07.10 · Взлететь в джетпаке вместо нагрудника](../expedition-gear/issues/10-jetpack.md) · [№46, 47](../expedition-gear/spec.md#testing-decisions) · без блокировок
@@ -317,6 +317,8 @@
 - [07.05](../expedition-gear/issues/05-auto-drill.md) · Автоматический бур работает от угля в мире добычи. На сплошном камне за 15 минут крайние ступени добывают 135 и 3 630 блоков. Результат сразу доступен у ядра, остаток угля и незавершённый слой сохраняются. Исправлены заправка из второй руки и преждевременное списание предмета на клиенте при одновременной установке. От двух событий одного нажатия расходуется одна стопка. ПКМ по буровой установке с запасным ядром передаётся блоку.
 
 - [07.06](../expedition-gear/issues/06-mixed-layer.md) · Автоматический бур пропускает воздух и продолжает работу рядом с преградой. Снятие игроком возвращает устройство, целый уголь и неизрасходованную долю на предмете. Уточнены остановка столбца с первого обнаружения преграды, ожидание загрузки всего сечения и округление времени дробной твёрдости.
+
+- [07.07](../expedition-gear/issues/07-remote-drill.md) · После ухода команды автоматический бур запрашивает чанки всего сечения. В бою оба защитника видят 1 000 064 булыжника и алмаз. Пауза и загрузка сохраняют остаток времени и топлива.
 
 ### История обсуждений
 
