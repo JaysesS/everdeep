@@ -89,7 +89,7 @@ public abstract class TestDrillSite implements DrillRelocation.Site {
         assertTrue(plans > 0);
         if (target.equals(interrupted)) return Installation.WAITING;
         if (!bounds.contains(target.x(), target.z()) || !supported.test(target.x(), target.z())) {
-            if (placed.contains(target) && !clearDrill(target)) return Installation.WAITING;
+            if (placed.contains(target) && !clearDrill(target)) return Installation.REMOVAL_REFUSED;
             return Installation.UNSUITABLE;
         }
         if (placed.add(target)) writes++;

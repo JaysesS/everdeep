@@ -127,6 +127,33 @@ class AutoDrillLandingTest extends TestDrillSite {
     }
 
     @Test
+    void refusedRemovalOfAnUnsupportedNeighborInvalidatesTheCurrentSearch() {
+        install(first, GearRarity.COMMON);
+        install(second, GearRarity.COMMON);
+        win();
+        interrupted = new Cell(25, 80, -8);
+        assertFalse(renew());
+        var low = new Cell(-22, 72, 19);
+        assertEquals(Set.of(low), placed);
+        interrupted = null;
+        supported = (x, z) -> x == 35 && z == -8 || x == -22 && z == 19;
+        assertFalse(renew());
+        supported = (x, z) -> x == 35 && z == -8;
+        refuseRemoval = true;
+        assertFalse(renew());
+        assertEquals(Set.of(low), placed);
+        refuseRemoval = false;
+        supported = (x, z) -> x == 35 && z == -8 || x == -22 && z == 19;
+        assertFalse(renew());
+        assertEquals(1, plans);
+        supported = (x, z) -> (x == 26 || x == 35) && z == -8 || x == -22 && z == 19;
+        finishTransfer(10);
+        assertEquals(Set.of(new Cell(26, 80, -8), low), placed);
+        assertEquals(2, plans);
+        assertEquals(2, writes);
+    }
+
+    @Test
     void afterAFailedRemovalCheckTheNewSupportAgainBeforeMovingEitherDrill() {
         startOverThreeSupports(true);
         refuseRemoval = true;

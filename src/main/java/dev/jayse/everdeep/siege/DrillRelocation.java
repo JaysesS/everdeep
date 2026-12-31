@@ -20,7 +20,7 @@ public final class DrillRelocation {
         boolean clearDrill(Cell target);
     }
 
-    public enum Installation { INSTALLED, WAITING, UNSUITABLE }
+    public enum Installation { INSTALLED, WAITING, UNSUITABLE, REMOVAL_REFUSED }
 
     public record Bounds(int minX, int maxX, int minZ, int maxZ) {
         boolean contains(int x, int z) {
@@ -58,9 +58,15 @@ public final class DrillRelocation {
         var displaced = new HashSet<Cell>();
         boolean waiting = false;
         for (var pos : machines.keySet()) {
-            var result = site.ensureDrill(pos);
-            if (result == Installation.UNSUITABLE) displaced.add(pos);
-            if (result == Installation.WAITING) waiting = true;
+            switch (site.ensureDrill(pos)) {
+                case INSTALLED -> {}
+                case WAITING -> waiting = true;
+                case UNSUITABLE -> displaced.add(pos);
+                case REMOVAL_REFUSED -> {
+                    search = null;
+                    waiting = true;
+                }
+            }
         }
         // A missing chunk can conceal another displaced drill. Choose replacements together.
         if (waiting) {
