@@ -29,12 +29,13 @@ final class ArcherPath {
         walk.setCanPassDoors(true);
         walk.prepare(region, archer);
         try {
-            var route = target.firingPath(position(walk.getStart()), range, this::steps, clear);
+            var route = target.firingPath(position(walk.getStart()), range, this::steps,
+                    feet -> WalkNodeEvaluator.getFloorLevel(archer.level(), SiegeData.pos(feet)), clear);
             if (route.isEmpty()) return false;
+            WaveAssault.stop(archer.getNavigation());
             var destination = SiegeData.pos(route.getLast());
             if (route.size() == 1) {
                 // A corner can hide the target from one edge of the current cell.
-                archer.getNavigation().stop();
                 archer.getMoveControl().setWantedPosition(destination.getX() + 0.5, destination.getY(),
                         destination.getZ() + 0.5, 1);
                 return true;

@@ -105,15 +105,40 @@ class AssaultTest {
         var wall = new Cell(-4, 70, 50);
         var steps = Map.of(start, List.of(high, blocked), high, List.of(start),
                 blocked, List.of(start, wall, clear), wall, List.of(far));
-        var route = aim.firingPath(start, 16, cell -> steps.getOrDefault(cell, List.of()),
+        var route = aim.firingPath(start, 16, cell -> steps.getOrDefault(cell, List.of()), Cell::y,
                 cell -> !cell.equals(blocked) && !cell.equals(wall));
         assertEquals(List.of(start, blocked, clear), route);
-        assertTrue(aim.firingPath(start, 1, cell -> steps.getOrDefault(cell, List.of()),
+        assertTrue(aim.firingPath(start, 1, cell -> steps.getOrDefault(cell, List.of()), Cell::y,
                 cell -> !cell.equals(blocked)).isEmpty());
-        assertTrue(aim.firingPath(start, 16, cell -> steps.getOrDefault(cell, List.of()), cell -> false).isEmpty());
+        assertTrue(aim.firingPath(start, 16, cell -> steps.getOrDefault(cell, List.of()), Cell::y, cell -> false).isEmpty());
         assertFalse(aim.canShootPlayer(-3.5, 70, 48.5));
         assertTrue(aim.canShootPlayer(-3.5, 70, 49.5));
         assertFalse(aim.canShootPlayer(-3.5, 71, 49.5));
+    }
+
+    @Test
+    void theSameTargetCanRequireACloserStepABowPositionOrAnImmediateAttack() {
+        var aim = siege.aim(20, enemy, List.of(at(first, 64, true))).orElseThrow();
+        assertEquals(Assault.Action.ADVANCE, aim.order(0, 71, 48, part -> fail(), false, false).action());
+        assertEquals(Assault.Action.SEEK_SHOT, aim.order(0, 71, 48, part -> fail(), true, false).action());
+        var near = siege.aim(40, enemy, List.of(at(first, 49, true))).orElseThrow();
+        assertEquals(Assault.Action.MELEE, near.order(0, 71, 48, part -> fail(), false, true).action());
+        assertEquals(Assault.Action.SHOOT, near.order(0, 71, 48, part -> fail(), true, true).action());
+        var hidden = siege.aim(60, enemy, List.of(at(first, 49, false))).orElseThrow();
+        assertEquals(Assault.Action.SEEK_SHOT, hidden.order(0, 71, 10, part -> false, true, false).action());
+        assertEquals(Assault.Action.ADVANCE, hidden.order(0, 71, 10, part -> false, false, false).action());
+    }
+
+    @Test
+    void anArcherOnBottomSlabsCanShootFromTheFirstReachableCell() {
+        var archer = new Assault(mob, 0.5, 70.5, 0.5);
+        var target = new Assault.Defender(first, 16.5, 70.5, 0.5, true, true, false, false);
+        var aim = siege.aim(20, archer, List.of(target)).orElseThrow();
+        var start = new Cell(0, 71, 0);
+        var next = new Cell(1, 71, 0);
+        assertEquals(List.of(start, next), aim.firingPath(start, 16,
+                cell -> List.of(new Cell(cell.x() + 1, 71, 0)),
+                cell -> 70.5, cell -> true));
     }
 
     @Test
@@ -123,7 +148,7 @@ class AssaultTest {
         var start = new Cell(-4, 70, 18);
         var route = aim.firingPath(start, 16,
                 cell -> List.of(new Cell(cell.x(), cell.y(), cell.z() - 1)),
-                cell -> cell.z() != 16);
+                Cell::y, cell -> cell.z() != 16);
         assertEquals(new Cell(-4, 70, 15), route.getLast());
         var out = new CoreAttack(mob, null, -3.5, 71, 17.01, part::equals, true);
         var wall = new CoreAttack(mob, null, -3.5, 71, 10, cell -> false, true);

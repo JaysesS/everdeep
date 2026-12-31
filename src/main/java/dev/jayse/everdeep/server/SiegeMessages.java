@@ -1,11 +1,13 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
@@ -90,6 +92,10 @@ final class SiegeMessages {
 
     static Component enemy(Wave.Group group, int wave) {
         return Component.translatable("everdeep.siege.enemy", name(group), wave);
+    }
+
+    static Component target(Component enemy, Assault.Order order, Function<UUID, Component> name) {
+        return target(enemy, order.defender() == null ? null : name.apply(order.defender()));
     }
 
     static Component target(Component enemy, Component player) {

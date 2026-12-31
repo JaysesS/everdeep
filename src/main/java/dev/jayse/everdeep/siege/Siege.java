@@ -967,8 +967,7 @@ public final class Siege {
                 || golem == null || !golem.boss().equals(boss) || !current.enemies().contains(boss)
                 || tick <= golem.lastTick()) return Optional.empty();
         golem = golem.advance(tick);
-        var pulse = golem.pulse(nearby, id -> current.livingDefender(id) && !offlineDefenders.contains(id)
-                && !awaitingSafeReturn(id));
+        var pulse = golem.pulse(nearby, this::targetable);
         if (pulse.isPresent() && !pulse.get().impact()) golem = golem.warning(pulse.get().targets().keySet());
         return pulse;
     }
@@ -982,8 +981,11 @@ public final class Siege {
                 || !current.canAttackCore(enemy.enemy(), null)) {
             return Optional.empty();
         }
-        return Optional.of(enemy.aim(current.center, players, id -> current.livingDefender(id)
-                && !offlineDefenders.contains(id) && !awaitingSafeReturn(id)));
+        return Optional.of(enemy.aim(current.center, players, this::targetable));
+    }
+
+    private boolean targetable(UUID id) {
+        return current.livingDefender(id) && !offlineDefenders.contains(id) && !awaitingSafeReturn(id);
     }
 
     public Map<UUID, Cell> strikeCore(long tick, List<CoreAttack> attacks, List<Participant> online) {

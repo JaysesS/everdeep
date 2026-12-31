@@ -8,6 +8,7 @@ import java.util.PriorityQueue;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 public record Assault(UUID enemy, double x, double y, double z) {
     private static final int DETECTION_RADIUS = 16;
@@ -15,14 +16,26 @@ public record Assault(UUID enemy, double x, double y, double z) {
 
     public record Defender(UUID id, double x, double y, double z, boolean visible, boolean alive,
                            boolean spectator, boolean creative) {
+        private double distanceSquared(double fromX, double fromY, double fromZ) {
+            return squared(fromX - x, fromY - y, fromZ - z);
+        }
+
         private boolean exposed(Cell center) {
             if (!visible || !alive || spectator || creative) return false;
-            return squared(x - center.x() - 0.5, y - center.y(), z - center.z() - 0.5)
+            return distanceSquared(center.x() + 0.5, center.y(), center.z() + 0.5)
                     <= Siege.DEFENCE_RADIUS * Siege.DEFENCE_RADIUS;
         }
     }
 
-    public record Aim(Cell center, Defender player) {
+    public enum Action { ADVANCE, SEEK_SHOT, MELEE, SHOOT, HIT_CORE }
+
+    public record Order(Action action, CoreAttack attack) {
+        public UUID defender() {
+            return attack.target();
+        }
+    }
+
+    public record Aim(Assault attacker, Cell center, Defender player) {
         public boolean atCore() {
             return player == null;
         }
@@ -32,7 +45,17 @@ public record Assault(UUID enemy, double x, double y, double z) {
         }
 
         public boolean canShootPlayer(double x, double y, double z) {
-            return !atCore() && squared(x - player.x, y - player.y, z - player.z) <= BOW_RANGE * BOW_RANGE;
+            return !atCore() && player.distanceSquared(x, y, z) <= BOW_RANGE * BOW_RANGE;
+        }
+
+        public Order order(double eyeX, double eyeY, double eyeZ, Predicate<Cell> visible, boolean bow, boolean meleeReach) {
+            var attack = new CoreAttack(attacker.enemy, defender(), eyeX, eyeY, eyeZ, visible, bow);
+            if (atCore()) {
+                if (attack.nearestPart(center).isPresent()) return new Order(Action.HIT_CORE, attack);
+            } else if (bow ? canShootPlayer(attacker.x, attacker.y, attacker.z) : meleeReach) {
+                return new Order(bow ? Action.SHOOT : Action.MELEE, attack);
+            }
+            return new Order(bow ? Action.SEEK_SHOT : Action.ADVANCE, attack);
         }
 
         // A lower bound on the walk to bow range. The actual shot still needs a clear ray.
@@ -40,11 +63,12 @@ public record Assault(UUID enemy, double x, double y, double z) {
             double distance = atCore()
                     ? Math.hypot(Math.max(0, Math.abs(feet.x() - center.x()) - 1.5),
                                  Math.max(0, Math.abs(feet.z() - center.z()) - 1.5))
-                    : Math.sqrt(squared(feet.x() + 0.5 - player.x, feet.y() - player.y, feet.z() + 0.5 - player.z));
+                    : Math.hypot(feet.x() + 0.5 - player.x, feet.z() + 0.5 - player.z);
             return Math.max(0, distance - BOW_RANGE);
         }
 
-        public List<Cell> firingPath(Cell start, double range, Function<Cell, List<Cell>> steps, Predicate<Cell> clear) {
+        public List<Cell> firingPath(Cell start, double range, Function<Cell, List<Cell>> steps,
+                                     ToDoubleFunction<Cell> floor, Predicate<Cell> clear) {
             var open = new PriorityQueue<>(Comparator.comparingDouble(Step::estimate)
                     .thenComparingInt(s -> s.feet.x()).thenComparingInt(s -> s.feet.y()).thenComparingInt(s -> s.feet.z()));
             var best = new HashMap<Cell, Double>();
@@ -55,7 +79,8 @@ public record Assault(UUID enemy, double x, double y, double z) {
                 if (here.estimate() > range) break;
                 var feet = here.feet;
                 if (here.walked > best.get(feet)) continue;
-                if (here.remaining == 0 && clear.test(feet)) return here.path();
+                if (here.remaining == 0 && (atCore() || canShootPlayer(feet.x() + 0.5, floor.applyAsDouble(feet),
+                        feet.z() + 0.5)) && clear.test(feet)) return here.path();
                 for (var next : steps.apply(feet)) {
                     double walked = here.walked + Math.sqrt(squared(next.x() - feet.x(),
                             next.y() - feet.y(), next.z() - feet.z()));
@@ -86,11 +111,11 @@ public record Assault(UUID enemy, double x, double y, double z) {
         return players.stream().filter(p -> eligible.test(p.id()) && p.exposed(center))
                 .filter(p -> distanceSquared(p) <= DETECTION_RADIUS * DETECTION_RADIUS)
                 .min(Comparator.comparingDouble(this::distanceSquared).thenComparing(Defender::id))
-                .map(p -> new Aim(center, p)).orElse(new Aim(center, null));
+                .map(p -> new Aim(this, center, p)).orElse(new Aim(this, center, null));
     }
 
     private double distanceSquared(Defender player) {
-        return squared(x - player.x, y - player.y, z - player.z);
+        return player.distanceSquared(x, y, z);
     }
 
     private static double squared(double dx, double dy, double dz) {

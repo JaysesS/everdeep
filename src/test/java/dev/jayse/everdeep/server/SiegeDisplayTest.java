@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.network.RewardPackets;
+import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
@@ -24,6 +25,45 @@ import static dev.jayse.everdeep.siege.TestWaves.dryGround;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SiegeDisplayTest {
+    @Test
+    void oneChosenTargetDrivesTheShotBothLabelsAndTheReturnToCore() {
+        var core = new Cell(0, 70, 0);
+        var first = new UUID(1, 1);
+        var second = new UUID(1, 2);
+        var mob = new UUID(2, 1);
+        var left = new ArrayList<Participant.Notice>();
+        var right = new ArrayList<Participant.Notice>();
+        var team = List.of(new Participant(first, Siege.Dimension.OVERWORLD, true, false, left::add),
+                new Participant(second, Siege.Dimension.OVERWORLD, true, false, right::add));
+        var group = new Wave.Group(Wave.Enemy.SKELETON, 1, Wave.From.NORTH);
+        var wave = new Wave(1, 2, List.of(group));
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        assertTrue(siege.advance(wave.preparationTicks(), team));
+        assertTrue(siege.deploy(ignored -> mob));
+        var archer = new Assault(mob, 0.5, 70, 10.5);
+        var hidden = new Assault.Defender(first, 0.5, 70, 11.5, false, true, false, false);
+        var exposed = new Assault.Defender(second, 0.5, 70, 25.5, true, true, false, false);
+        var aim = siege.aim(20, archer, List.of(hidden, exposed)).orElseThrow();
+        var order = aim.order(0.5, 71.5, 10.5, part -> true, true, false);
+        assertEquals(Assault.Action.SHOOT, order.action());
+        var name = SiegeMessages.enemy(group, 1);
+        var names = Map.of(first, Component.literal("Alexis"), second, Component.literal("Sam"));
+        var label = SiegeMessages.target(name, order, names::get);
+        var shown = assertInstanceOf(TranslatableContents.class, label.getContents());
+        assertEquals(names.get(second), shown.getArgs()[1]);
+        assertEquals(second, order.defender());
+        assertTrue(siege.strikeCore(20, List.of(order.attack()), team).isEmpty());
+        var again = siege.aim(40, archer, List.of(hidden)).orElseThrow();
+        var back = again.order(0.5, 71.5, 10.5, part -> true, true, false);
+        assertEquals(Assault.Action.HIT_CORE, back.action());
+        var updated = SiegeMessages.target(label, back, names::get);
+        var message = assertInstanceOf(TranslatableContents.class, updated.getContents());
+        assertArrayEquals(new Object[]{name, Component.translatable("block.everdeep.base_core")}, message.getArgs());
+        assertTrue(siege.strikeCore(40, List.of(back.attack()), team).containsKey(mob));
+        assertEquals(995, left.getLast().view().health());
+        assertEquals(left, right);
+    }
+
     @Test
     void bothDefendersReadOneSharedTargetWithoutNestingThePreviousName() {
         var enemy = SiegeMessages.enemy(new Wave.Group(Wave.Enemy.SKELETON, 1, Wave.From.NORTH), 6);

@@ -3,7 +3,7 @@
   "minVersion": "0.8.5",
   "package": "dev.jayse.everdeep.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["BlockItemMixin", "LevelChunkMixin", "LevelMixin", "FallingBlockMixin", "MiningStorageMixin", "ServerAccess", "PlayerListMixin", "PausedWorldMixin", "PausedPlayerMixin", "GameModeMixin", "WaveRemovalMixin", "EntityStorageMixin"],
+  "mixins": ["BlockItemMixin", "LevelChunkMixin", "LevelMixin", "FallingBlockMixin", "MiningStorageMixin", "ServerAccess", "PlayerListMixin", "PausedWorldMixin", "PausedPlayerMixin", "GameModeMixin", "WaveRemovalMixin", "EntityStorageMixin", "NavigationAccess", "ClimberAccess"],
   "injectors": {
     "defaultRequire": 1
   }

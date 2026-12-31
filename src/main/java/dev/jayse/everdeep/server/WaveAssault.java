@@ -1,6 +1,8 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.core.CoreBlock;
+import dev.jayse.everdeep.mixin.ClimberAccess;
+import dev.jayse.everdeep.mixin.NavigationAccess;
 import dev.jayse.everdeep.siege.Assault;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
@@ -14,6 +16,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
@@ -27,7 +30,7 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         mob.targetSelector.removeAllGoals(goal -> true);
         mob.goalSelector.removeAllGoals(goal -> !(goal instanceof FloatGoal));
         mob.setTarget(null);
-        mob.getNavigation().stop();
+        stop(mob.getNavigation());
     }
 
     static void approach(ServerLevel level, SiegeData data, List<Participant> online) {
@@ -55,47 +58,60 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         var target = aim.atCore() ? null : level.getEntity(aim.defender());
         if (!aim.atCore() && !(target instanceof ServerPlayer)) return;
         var player = (ServerPlayer) target;
+        var eye = mob.getEyePosition();
+        var order = aim.order(eye.x, eye.y, eye.z, part -> visible(eye, part), bow(mob),
+                player != null && mob.isWithinMeleeAttackRange(player));
         if (mob.getTarget() != player) {
             mob.setTarget(player);
-            mob.getNavigation().stop();
+            stop(mob.getNavigation());
         }
-        mob.setCustomName(SiegeMessages.target(mob.getName(), player == null ? null : player.getName()));
-        if (player == null) approachCore(attacks);
-        else pursue(player);
-    }
-
-    private void pursue(ServerPlayer player) {
-        mob.getLookControl().setLookAt(player, 30, 30);
-        if (bow(mob)) {
-            if (aim.canShootPlayer(mob.getX(), mob.getY(), mob.getZ())) {
-                mob.getNavigation().stop();
-                ((AbstractSkeleton) mob).performRangedAttack(player, 1.0F);
-                return;
+        mob.setCustomName(SiegeMessages.target(mob.getName(), order, id -> level.getEntity(id).getName()));
+        if (player != null) mob.getLookControl().setLookAt(player, 30, 30);
+        switch (order.action()) {
+            case HIT_CORE -> {
+                stop(mob.getNavigation());
+                attacks.add(order.attack());
             }
-            if (new ArcherPath().follow(mob, aim, feet -> {
-                var eye = eye(feet);
-                return aim.canShootPlayer(eye.x, eye.y - mob.getEyeHeight(), eye.z)
-                        && ray(eye, player.getEyePosition()).getType() == HitResult.Type.MISS;
-            })) return;
-        } else if (mob.isWithinMeleeAttackRange(player)) {
-            mob.getNavigation().stop();
-            mob.swing(InteractionHand.MAIN_HAND);
-            mob.doHurtTarget(player);
-            return;
+            case MELEE -> {
+                stop(mob.getNavigation());
+                mob.swing(InteractionHand.MAIN_HAND);
+                mob.doHurtTarget(player);
+            }
+            case SHOOT -> {
+                stop(mob.getNavigation());
+                ((AbstractSkeleton) mob).performRangedAttack(player, 1.0F);
+            }
+            case SEEK_SHOT -> {
+                if (!new ArcherPath().follow(mob, aim, feet -> clearShot(feet, player))) advance(player);
+            }
+            case ADVANCE -> advance(player);
         }
-        mob.getNavigation().moveTo(player, 1);
     }
 
-    private void approachCore(List<CoreAttack> attacks) {
-        var attack = attackFrom(mob.getEyePosition());
-        if (attack.nearestPart(aim.center()).isPresent()) {
-            mob.getNavigation().stop();
-            attacks.add(attack);
-            return;
-        }
-        if (bow(mob) && new ArcherPath().follow(mob, aim,
-                feet -> attackFrom(eye(feet)).nearestPart(aim.center()).isPresent())) return;
-        if (mob.getNavigation().isDone()) {
+    private boolean clearShot(Cell feet, ServerPlayer player) {
+        var eye = eye(feet);
+        if (player != null) return ray(eye, player.getEyePosition()).getType() == HitResult.Type.MISS;
+        return new CoreAttack(mob.getUUID(), null, eye.x, eye.y, eye.z, part -> visible(eye, part), true)
+                .nearestPart(aim.center()).isPresent();
+    }
+
+    static void stop(PathNavigation navigation) {
+        navigation.stop();
+        // Vanilla stop() only forgets the current path, not pending or climbing destinations.
+        var access = (NavigationAccess) navigation;
+        access.everdeep$delayed(false);
+        access.everdeep$destination(null);
+        if (navigation instanceof ClimberAccess climber) climber.everdeep$climbTarget(null);
+    }
+
+    static boolean pursue(PathNavigation navigation, Vec3 player) {
+        return navigation.moveTo(player.x, player.y, player.z, 0, 1);
+    }
+
+    private void advance(ServerPlayer player) {
+        if (player != null) {
+            pursue(mob.getNavigation(), player.position());
+        } else if (mob.getNavigation().isDone()) {
             var center = aim.center();
             mob.getNavigation().moveTo(center.x() + 0.5, center.y() + 1, center.z() + 0.5, 1);
         }
@@ -110,13 +126,11 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
         return new Vec3(feet.x() + 0.5, floor + mob.getEyeHeight(), feet.z() + 0.5);
     }
 
-    private CoreAttack attackFrom(Vec3 eye) {
-        return new CoreAttack(mob.getUUID(), null, eye.x, eye.y, eye.z, part -> {
-            var pos = SiegeData.pos(part);
-            if (!(level.getBlockState(pos).getBlock() instanceof CoreBlock)) return false;
-            var hit = ray(eye, Vec3.atCenterOf(pos));
-            return hit.getType() == HitResult.Type.BLOCK && pos.equals(hit.getBlockPos());
-        }, bow(mob));
+    private boolean visible(Vec3 eye, Cell part) {
+        var pos = SiegeData.pos(part);
+        if (!(level.getBlockState(pos).getBlock() instanceof CoreBlock)) return false;
+        var hit = ray(eye, Vec3.atCenterOf(pos));
+        return hit.getType() == HitResult.Type.BLOCK && pos.equals(hit.getBlockPos());
     }
 
     private BlockHitResult ray(Vec3 eye, Vec3 target) {
