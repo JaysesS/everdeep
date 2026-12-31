@@ -536,7 +536,7 @@ public final class Siege {
     private boolean canUseCore(Participant player, Cell part) {
         if (paused || current == null || canRemoveOrMove(part) || current.health <= 0 || current.defeatPending()) return false;
         if (!player.alive() || player.spectator() || player.dimension() != Dimension.OVERWORLD
-                || pendingReturns.contains(player.id())) return false;
+                || player.awaitingMineReturn() || pendingReturns.contains(player.id())) return false;
         return switch (current.admission(player.id())) {
             case PREPARING -> current.ticksLeft > 0;
             case DEFENDER, VOTER -> true;
@@ -801,7 +801,8 @@ public final class Siege {
     }
 
     private boolean canPrepare(Participant player) {
-        return player.alive() && !player.spectator() && !watchOnly(player.id());
+        return player.alive() && !player.spectator() && !watchOnly(player.id())
+                && !player.awaitingMineReturn() && !mustLeaveMine(player.dimension(), player.alive());
     }
 
     private Set<UUID> livingPlayers(List<Participant> online) {

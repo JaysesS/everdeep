@@ -124,7 +124,7 @@ public final class SiegePlayers {
         var display = new SiegeDisplay(view -> player.displayClientMessage(SiegeMessages.banner(view, player.getUUID()), true),
                 view -> announce(player, view));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
-                player.wonGame, player.isSpectator(),
+                player.wonGame, player.isSpectator(), MiningWorlds.awaitingReturn(player),
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
                 notice -> {
                     var data = SiegeData.get(player.server);

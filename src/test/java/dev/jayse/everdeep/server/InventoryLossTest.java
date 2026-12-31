@@ -32,6 +32,14 @@ class InventoryLossTest {
         return new Participant(new UUID(10, id), Siege.Dimension.OVERWORLD, true, false, notice -> {});
     }
 
+    private static Participant spectatorOf(Participant player) {
+        return new Participant(player.id(), player.dimension(), true, true, n -> {});
+    }
+
+    private static Participant deadOf(Participant player) {
+        return new Participant(player.id(), player.dimension(), false, false, n -> {});
+    }
+
     private final Participant builder = participant(1);
     private final Participant ally = participant(2);
     private final Participant absent = participant(3);
@@ -169,7 +177,7 @@ class InventoryLossTest {
 
     @Test
     void aLegacyBattleChargesKnownDefendersOnCoreLossButNotPastDefeatsOrSpectators() throws IOException {
-        var spectator = new Participant(newcomer.id(), newcomer.dimension(), true, true, n -> {});
+        var spectator = spectatorOf(newcomer);
         var battle = legacy("battle");
         battle.onJoin(spectator);
         var siege = battle.siege();
@@ -214,8 +222,8 @@ class InventoryLossTest {
     @Test
     void enteringPreparationAfterAnOrdinaryRespawnIsEnoughEvenWhenMissingTheBattle() {
         var data = new SiegeData();
-        var dead = new Participant(ally.id(), ally.dimension(), false, false, n -> {});
-        var spectator = new Participant(newcomer.id(), newcomer.dimension(), true, true, n -> {});
+        var dead = deadOf(ally);
+        var spectator = spectatorOf(newcomer);
         place(data, List.of(builder, dead, spectator));
         assertFalse(data.siege().respawn(ally, team));
         assertFalse(data.applyInventoryLoss(ally.id(), new CompoundTag(), () -> fail("ordinary death")));
@@ -254,6 +262,62 @@ class InventoryLossTest {
         assertTrue(finished.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
     }
 
+    private List<String> inventoryOnLogin(SiegeData data, CompoundTag player) {
+        var inventory = new ArrayList<>(List.of("diamond"));
+        MiningWorlds.redirect(new CompoundTag(), restart(data), ally.id(), player, inventory::clear);
+        return inventory;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aMinerIsOnlyAdmittedOnceTheReturnFromAnOldMineSucceeds(boolean loaded) {
+        var data = new SiegeData();
+        var solo = List.of(builder);
+        var gate = new Cell(80, 68, 0);
+        var player = new CompoundTag();
+        MiningWorlds.entered(player, 0, gate);
+        place(data, solo);
+        start(data, solo);
+        var siege = data.siege();
+        win(siege, solo);
+        assertTrue(siege.vote(1, builder.id(), WaveRewards.Bonus.CORE, solo, n -> fail()));
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(new Cell(0, 85, 0))));
+        assertTrue(data.onLogout(builder, List.of(), () -> {}));
+        var login = new CompoundTag();
+        login.putString("Dimension", "everdeep:mining");
+        var spawn = MiningWorlds.redirect(login, data, ally.id(), player, () -> fail("no loss yet"));
+        assertEquals("minecraft:overworld", spawn.getString("Dimension"));
+        assertTrue(MiningWorlds.awaitingReturn(player));
+        var landings = new ArrayList<ReturnPoint>();
+        var miner = Participant.online(ally.id(), ally.dimension(), true, false, false, MiningWorlds.awaitingReturn(player),
+                () -> {
+                    if (siege.leaveMine(ally.id(), gate, p -> new ReturnPoint.Landing(true, 0, loaded, false),
+                            p -> fail(), landings::add)) {
+                        MiningWorlds.finishMineReturn(player, data, () -> ally);
+                    }
+                }, n -> {});
+        data.onJoin(miner);
+        data.onJoin(builder);
+        assertTrue(siege.resume(builder.id(), siege.battleId(), List.of(builder, miner)));
+        assertEquals(loaded ? 1 : 0, landings.size());
+        assertEquals(!loaded, MiningWorlds.awaitingReturn(player));
+        if (loaded) {
+            var dead = deadOf(ally);
+            assertFalse(siege.defenderDied(dead));
+            data.onLogout(dead, solo, () -> {});
+        } else {
+            var online = List.of(builder, miner);
+            data.onModeChanged(miner);
+            assertFalse(siege.advance(1, online));
+            assertFalse(siege.ready(ally.id(), siege.battleId(), true, online));
+            assertFalse(siege.openStorage(miner, siege.view().orElseThrow().center(), new UUID(33, 99)));
+            data.onLogout(miner, solo, () -> {});
+        }
+        start(data, solo);
+        loseAlone(data, builder);
+        assertEquals(loaded ? List.of() : List.of("diamond"), inventoryOnLogin(data, player));
+    }
+
     @Test
     void aPlayerWhoOnlyVisitsDuringAPauseDoesNotLoseItems() {
         var data = new SiegeData();
@@ -266,15 +330,15 @@ class InventoryLossTest {
         assertTrue(data.siege().resume(builder.id(), data.siege().battleId(), solo));
         start(data, solo);
         loseAlone(data, builder);
-        assertFalse(restart(data).applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+        assertEquals(List.of("diamond"), inventoryOnLogin(data, new CompoundTag()));
     }
 
     @Test
     void switchingBackAndForthAtZeroWhileWaitingForRespawnDoesNotGrantAdmission() {
         var data = new SiegeData();
         var siege = data.siege();
-        var spectator = new Participant(ally.id(), ally.dimension(), true, true, n -> {});
-        var dead = new Participant(builder.id(), builder.dimension(), false, false, n -> {});
+        var spectator = spectatorOf(ally);
+        var dead = deadOf(builder);
         place(data, List.of(builder, spectator));
         assertFalse(siege.defenderDied(dead));
         assertFalse(siege.advance(siege.view().orElseThrow().ticksLeft(), List.of(dead, spectator)));
@@ -284,15 +348,15 @@ class InventoryLossTest {
         data.onLogout(spectator, List.of(dead), () -> {});
         assertTrue(siege.respawn(builder, List.of(builder)));
         loseAlone(data, builder);
-        assertFalse(restart(data).applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+        assertEquals(List.of("diamond"), inventoryOnLogin(data, new CompoundTag()));
     }
 
     @Test
     void leavingSpectatorModeAndDyingBeforeTheNextTickStillCountsAsPreparation() {
         var data = new SiegeData();
         var solo = List.of(builder);
-        var spectator = new Participant(ally.id(), ally.dimension(), true, true, n -> {});
-        var dead = new Participant(ally.id(), ally.dimension(), false, false, n -> {});
+        var spectator = spectatorOf(ally);
+        var dead = deadOf(ally);
         place(data, List.of(builder, spectator));
         data.onModeChanged(ally);
         assertFalse(data.siege().defenderDied(dead));
@@ -300,7 +364,7 @@ class InventoryLossTest {
         var next = restart(data);
         start(next, solo);
         loseAlone(next, builder);
-        assertTrue(next.applyInventoryLoss(ally.id(), new CompoundTag(), () -> {}));
+        assertEquals(List.of(), inventoryOnLogin(next, new CompoundTag()));
     }
 
     private enum Preparation { TIME, STORAGE, RESUME, REPAIR, CHANGE_MODE }
@@ -316,7 +380,7 @@ class InventoryLossTest {
         win(siege, solo);
         assertTrue(siege.vote(1, builder.id(), WaveRewards.Bonus.CORE, solo, n -> fail()));
         assertTrue(siege.expeditions().changing());
-        var spectator = new Participant(ally.id(), ally.dimension(), true, true, n -> {});
+        var spectator = spectatorOf(ally);
         data.onJoin(spectator);
         var inventory = new ArrayList<>(List.of("sword"));
         if (action == Preparation.TIME) {
@@ -351,7 +415,7 @@ class InventoryLossTest {
     void aSpectatorWhoReadiesInSurvivalIsAdmittedEvenIfTheyLeaveBeforeTheWave() {
         var data = new SiegeData();
         place(data, List.of(builder));
-        data.onJoin(new Participant(ally.id(), ally.dimension(), true, true, n -> {}));
+        data.onJoin(spectatorOf(ally));
         assertTrue(data.siege().ready(ally.id(), data.siege().battleId(), true, team));
         assertFalse(data.siege().disconnected(ally, List.of(builder)));
         var solo = restart(data);

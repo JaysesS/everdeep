@@ -5,11 +5,13 @@ import dev.jayse.everdeep.mixin.ServerAccess;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.MiningPortals;
+import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -122,9 +124,14 @@ public final class MiningWorlds {
                 point -> SafeTravel.inspect(player, point),
                 gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)),
                 point -> SafeTravel.move(player, point))) {
-            returned(player);
-            data.setDirty();
+            finishMineReturn(player.getPersistentData(), data, () -> SiegePlayers.member(player));
         }
+    }
+
+    static void finishMineReturn(CompoundTag saved, SiegeData data, Supplier<Participant> arrived) {
+        saved.remove(RETURN);
+        data.siege().admit(arrived.get());
+        data.setDirty();
     }
 
     static void pending(MinecraftServer server, SiegeData data) {
