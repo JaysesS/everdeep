@@ -17,11 +17,18 @@ final class SiegeMessages {
     }
 
     static Component phase(Siege.View view, UUID player) {
+        return personal(view, player, stage(view));
+    }
+
+    static Component loading(Siege.View view) {
+        return Component.translatable("everdeep.siege.personal", Component.translatable("everdeep.gate.loading"), stage(view));
+    }
+
+    private static Component stage(Siege.View view) {
         int seconds = (view.ticksLeft() + 19) / 20;
         var time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-        var phase = Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),
+        return Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),
                 view.wave().number(), view.remaining(), time, view.assets().coins());
-        return personal(view, player, phase);
     }
 
     static Component banner(Siege.View view, UUID player) {

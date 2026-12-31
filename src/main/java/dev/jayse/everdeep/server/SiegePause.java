@@ -79,7 +79,7 @@ public final class SiegePause {
         if (server.getTickCount() % 40 == 0 && server.getPlayerCount() > 0) {
             var view = data.siege().view().orElseThrow();
             for (var player : server.getPlayerList().getPlayers()) {
-                var stage = phase(data, view, player.getUUID());
+                var stage = phase(data, view, player);
                 player.displayClientMessage(overlay(stage, data.siege(), SiegePlayers.member(player)), true);
             }
         }
@@ -174,6 +174,12 @@ public final class SiegePause {
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(click));
     }
 
+    private static Component phase(SiegeData data, Siege.View view, ServerPlayer player) {
+        if (data.awaitingEnemies()) return phase(data, view, player.getUUID());
+        return SiegePlayers.loading(data.siege(), view, player.getUUID(), MiningWorlds.mustReturn(player, data))
+                .orElseGet(() -> SiegeMessages.phase(view, player.getUUID()));
+    }
+
     static Component phase(SiegeData data, Siege.View view, UUID player) {
         return data.awaitingEnemies()
                 ? SiegeMessages.personal(view, player, Component.translatable("everdeep.pause.recovering", view.wave().number()))
@@ -182,7 +188,7 @@ public final class SiegePause {
 
     static void show(ServerPlayer player, Siege.View view) {
         var data = SiegeData.get(player.server);
-        var stage = phase(data, view, player.getUUID());
+        var stage = phase(data, view, player);
         player.sendSystemMessage(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
         var member = SiegePlayers.member(player);
         player.sendSystemMessage(control(data.siege(), member));

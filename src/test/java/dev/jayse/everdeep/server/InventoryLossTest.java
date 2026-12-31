@@ -14,10 +14,13 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -289,19 +292,22 @@ class InventoryLossTest {
         assertEquals("minecraft:overworld", spawn.getString("Dimension"));
         assertTrue(MiningWorlds.awaitingReturn(player));
         var landings = new ArrayList<ReturnPoint>();
+        var notices = new ArrayList<Participant.Notice>();
         var miner = Participant.online(ally.id(), ally.dimension(), true, false, false, MiningWorlds.awaitingReturn(player),
-                () -> {
-                    if (siege.leaveMine(ally.id(), gate, p -> new ReturnPoint.Landing(true, 0, loaded, false),
-                            p -> fail(), landings::add)) {
-                        MiningWorlds.finishMineReturn(player, data, () -> ally);
-                    }
-                }, n -> {});
+                () -> MiningWorlds.returnMiner(player, data,
+                        () -> siege.leaveMine(ally.id(), gate, p -> new ReturnPoint.Landing(true, 0, loaded, false),
+                                p -> fail(), landings::add),
+                        () -> Participant.online(ally.id(), ally.dimension(), true, false, false,
+                                MiningWorlds.awaitingReturn(player), () -> {}, notices::add)), n -> {});
         data.onJoin(miner);
         data.onJoin(builder);
         assertTrue(siege.resume(builder.id(), siege.battleId(), List.of(builder, miner)));
         assertEquals(loaded ? 1 : 0, landings.size());
         assertEquals(!loaded, MiningWorlds.awaitingReturn(player));
+        assertEquals(loaded ? 1 : 0, notices.size());
         if (loaded) {
+            assertTrue(notices.getFirst().announcement());
+            assertEquals(Siege.Stage.PREPARATION, notices.getFirst().view().stage());
             var dead = deadOf(ally);
             assertFalse(siege.defenderDied(dead));
             data.onLogout(dead, solo, () -> {});
@@ -316,6 +322,57 @@ class InventoryLossTest {
         start(data, solo);
         loseAlone(data, builder);
         assertEquals(loaded ? List.of() : List.of("diamond"), inventoryOnLogin(data, player));
+    }
+
+    @Test
+    void aMinerStillLoadingAtBattleStartWaitsInSpectatorModeUntilTheOutcome() {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var mode = new ArrayList<>(List.of(GameType.SURVIVAL));
+        var persisted = new CompoundTag();
+        var miner = Participant.online(ally.id(), ally.dimension(), true, false, false, true, () -> {}, notice -> {
+            if (!notice.announcement()) return;
+            SiegePlayers.beforeAnnouncement(notice.view(), ally.id(),
+                    () -> WaitingMode.sync(persisted, mode.getLast(), siege.watchOnly(ally.id()), mode::add),
+                    () -> {}, () -> {});
+        });
+        var online = List.of(builder, miner);
+        place(data, online);
+        assertTrue(siege.ready(builder.id(), siege.battleId(), true, online));
+        assertEquals(Siege.Admission.WAITING, siege.view().orElseThrow().admission(ally.id()));
+        assertEquals(List.of(GameType.SURVIVAL, GameType.SPECTATOR), mode);
+        assertTrue(siege.defenderDied(builder));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
+        assertEquals(List.of(GameType.SURVIVAL, GameType.SPECTATOR, GameType.SURVIVAL), mode);
+        assertEquals(List.of("diamond"), inventoryOnLogin(data, new CompoundTag()));
+    }
+
+    @Test
+    void aMinerWaitingForAccessDoesNotIncreaseTheAnnouncedTeam() {
+        var data = new SiegeData();
+        var siege = data.siege();
+        var miner = Participant.online(ally.id(), ally.dimension(), true, false, false, true, () -> {}, n -> {});
+        var online = List.of(builder, miner);
+        place(data, online);
+        assertEquals(1, siege.view().orElseThrow().wave().participants());
+        assertTrue(siege.ready(builder.id(), siege.battleId(), true, online));
+        win(siege, online);
+        assertTrue(siege.vote(1, builder.id(), WaveRewards.Bonus.CORE, online, n -> fail()));
+        assertEquals(1, siege.view().orElseThrow().wave().participants());
+    }
+
+    @Test
+    void preparingPlayersSeeTheLoadingNoticeUntilArrival() {
+        var data = new SiegeData();
+        place(data, List.of(builder));
+        var view = data.siege().view().orElseThrow();
+        var waiting = SiegePlayers.loading(data.siege(), view, ally.id(), true).orElseThrow();
+        var parts = assertInstanceOf(TranslatableContents.class, waiting.getContents()).getArgs();
+        assertEquals("everdeep.gate.loading", assertInstanceOf(TranslatableContents.class,
+                ((Component) parts[0]).getContents()).getKey());
+        assertEquals("everdeep.siege.preparation", assertInstanceOf(TranslatableContents.class,
+                ((Component) parts[1]).getContents()).getKey());
+        assertTrue(SiegePlayers.loading(data.siege(), view, builder.id(), false).isEmpty());
     }
 
     @Test
@@ -630,7 +687,7 @@ class InventoryLossTest {
             payment.clear();
         };
         var online = new Participant(builder.id(), builder.dimension(), true, false, notice ->
-                SiegePlayers.beforeAnnouncement(notice.view(), () -> {}, () -> {},
+                SiegePlayers.beforeAnnouncement(notice.view(), builder.id(), () -> {}, () -> {},
                         () -> data.restoreCondition(builder.id(), player, () -> 20f, hp -> {}, () -> {},
                                 () -> InventoryLoss.discard(mock(Inventory.class), mock(InventoryMenu.class),
                                         mock(AbstractContainerMenu.class), close, null))));
@@ -669,7 +726,7 @@ class InventoryLossTest {
         var player = new CompoundTag();
         var online = new Participant(builder.id(), builder.dimension(), true, false, notice -> {
             if (!notice.announcement()) return;
-            SiegePlayers.beforeAnnouncement(notice.view(), () -> {}, () -> {},
+            SiegePlayers.beforeAnnouncement(notice.view(), builder.id(), () -> {}, () -> {},
                     () -> data.restoreCondition(builder.id(), player, () -> 1f, hp -> {}, () -> {},
                             () -> InventoryLoss.discard(inventory, personal, open, close, null)));
         });

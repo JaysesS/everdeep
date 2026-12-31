@@ -4,6 +4,7 @@ import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -136,11 +137,12 @@ public final class SiegePlayers {
                     if (SiegeDisplay.recount(data, notice, player.getUUID(), player::sendSystemMessage,
                             message -> player.displayClientMessage(message, true))) return;
                     if (notice.announcement()) {
-                        beforeAnnouncement(notice.view(), () -> WaitingMode.apply(player, data.siege()),
+                        beforeAnnouncement(notice.view(), player.getUUID(), () -> WaitingMode.apply(player, data.siege()),
                                 () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
                     }
-                    if (notice.view().stage() != Siege.Stage.DEFEAT && data.siege().awaitingSafeReturn(player.getUUID())) {
-                        player.displayClientMessage(Component.translatable("everdeep.gate.loading"), true);
+                    var loading = loading(data.siege(), notice.view(), player.getUUID(), MiningWorlds.mustReturn(player, data));
+                    if (loading.isPresent()) {
+                        player.displayClientMessage(loading.get(), true);
                         return;
                     }
                     display.accept(notice);
@@ -150,10 +152,19 @@ public final class SiegePlayers {
                 });
     }
 
-    static void beforeAnnouncement(Siege.View view, Runnable syncMode, Runnable hearts, Runnable settleLoss) {
+    static Optional<Component> loading(Siege siege, Siege.View view, UUID id, boolean returningMiner) {
+        if (view.stage() == Siege.Stage.DEFEAT) return Optional.empty();
+        if (siege.awaitingSafeReturn(id) || view.stage() == Siege.Stage.PREPARATION && returningMiner) {
+            return Optional.of(SiegeMessages.loading(view));
+        }
+        return Optional.empty();
+    }
+
+    static void beforeAnnouncement(Siege.View view, UUID id, Runnable syncMode, Runnable hearts, Runnable settleLoss) {
         hearts.run();
         if (view.stage() == Siege.Stage.DEFEAT) settleLoss.run();
-        if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
+        // Fallen defenders enter spectator mode after the cursor has been secured.
+        if (view.stage() != Siege.Stage.BATTLE || view.admission(id) == Siege.Admission.WAITING) syncMode.run();
     }
 
     private static void announce(ServerPlayer player, Siege.View view) {

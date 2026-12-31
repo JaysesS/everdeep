@@ -650,10 +650,10 @@ public final class Siege {
         }
         if (!confirming) return Placement.PREVIEW;
         if (!site.install(parts)) return Placement.UNSUITABLE;
-        int participants = (int) online.stream().filter(member -> !member.spectator()).count();
+        var admitted = livingPlayers(online);
         lastDefeat = null;
-        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, participants, center));
-        siegeMembers.addAll(livingPlayers(online));
+        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), center));
+        siegeMembers.addAll(admitted);
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
     }
@@ -1110,11 +1110,11 @@ public final class Siege {
         }
         var result = rewards.resolve(eligible, draw);
         double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_HEALTH / 10.0 : 0);
-        int participants = (int) online.stream().filter(member -> !member.spectator()).count();
-        var next = Wave.announce(current.wave.number() + 1, participants, current.center);
+        var admitted = livingPlayers(online);
+        var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
                 Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
-        siegeMembers.addAll(livingPlayers(online));
+        siegeMembers.addAll(admitted);
         online.forEach(member -> member.send(current, true));
     }
 }

@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -120,18 +121,21 @@ public final class MiningWorlds {
     static void returnIfNeeded(ServerPlayer player, SiegeData data) {
         if (player.isRemoved() || player.wonGame || !mustReturn(player, data)) return;
         var world = player.server.overworld();
-        if (data.siege().leaveMine(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()),
-                point -> SafeTravel.inspect(player, point),
-                gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)),
-                point -> SafeTravel.move(player, point))) {
-            finishMineReturn(player.getPersistentData(), data, () -> SiegePlayers.member(player));
-        }
+        returnMiner(player.getPersistentData(), data,
+                () -> data.siege().leaveMine(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()),
+                        point -> SafeTravel.inspect(player, point),
+                        gate -> SafeTravel.surface(player, world, SiegeData.pos(gate)),
+                        point -> SafeTravel.move(player, point)),
+                () -> SiegePlayers.member(player));
     }
 
-    static void finishMineReturn(CompoundTag saved, SiegeData data, Supplier<Participant> arrived) {
+    static void returnMiner(CompoundTag saved, SiegeData data, BooleanSupplier transfer, Supplier<Participant> arrived) {
+        if (!transfer.getAsBoolean()) return;
         saved.remove(RETURN);
-        data.siege().admit(arrived.get());
         data.setDirty();
+        if (data.siege().view().filter(view -> view.stage() == Siege.Stage.PREPARATION).isPresent()) {
+            data.onJoin(arrived.get());
+        }
     }
 
     static void pending(MinecraftServer server, SiegeData data) {

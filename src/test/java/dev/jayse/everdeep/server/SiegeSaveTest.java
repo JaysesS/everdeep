@@ -815,7 +815,7 @@ class SiegeSaveTest {
         startSecondWave(siege, team);
         var health = new ArrayList<Float>();
         var online = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {
-            if (notice.announcement()) SiegePlayers.beforeAnnouncement(notice.view(), () -> {}, () -> {},
+            if (notice.announcement()) SiegePlayers.beforeAnnouncement(notice.view(), DEFENDER, () -> {}, () -> {},
                     () -> health.add(login(data, player, 16)));
         });
         loseCore(siege, List.of(online, ally));
@@ -969,7 +969,7 @@ class SiegeSaveTest {
         var online = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, true, notice -> {
             assertTrue(notice.announcement());
             assertEquals(Siege.Stage.DEFEAT, notice.view().stage());
-            SiegePlayers.beforeAnnouncement(notice.view(),
+            SiegePlayers.beforeAnnouncement(notice.view(), DEFENDER,
                     () -> WaitingMode.sync(persisted, modes.getLast(), siege.watchOnly(DEFENDER), modes::add),
                     () -> {}, () -> assertEquals(expectedHealth, login(data, player, 1)));
         });
