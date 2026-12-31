@@ -45,12 +45,20 @@ final class TestBags {
 
     static final Stack EMPTY = new Stack("air");
 
-    static final class Player implements Bag.Owner<Stack> {
+    static final class Player implements Bag.Owner<Stack>, Artifacts.Inventory<Stack> {
         final Map<Integer, Stack> inventory = new HashMap<>();
         Bag.Session<Stack> menu;
         List<Stack> slots;
         Runnable changed;
 
+        public int slots() { return 42; }
+        public boolean isBag(Stack stack) { return bag(stack) != null; }
+        public int count(Stack stack) { return stack.count; }
+        public Artifacts.Kind artifact(Stack stack) {
+            for (var kind : Artifacts.Kind.values()) if (stack.item.equals(kind.path())) return kind;
+            return null;
+        }
+        public GearRarity rarity(Stack stack) { return stack.rarity; }
         public Stack item(int slot) { return inventory.getOrDefault(slot, EMPTY); }
         public Bag bag(Stack item) { return TestBags.bag(item); }
         public List<Stack> contents(Stack item) { return List.copyOf(item.contents); }

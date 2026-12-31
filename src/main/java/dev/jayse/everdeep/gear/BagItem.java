@@ -39,7 +39,8 @@ public final class BagItem extends Item implements GearItem {
     }
 
     static Bag.Cargo cargo(ItemStack stack) {
-        boolean storage = !stack.canFitInsideContainerItems() || stack.has(DataComponents.BUNDLE_CONTENTS)
+        boolean storage = !(stack.getItem() instanceof ArtifactItem) && !stack.canFitInsideContainerItems()
+                || stack.has(DataComponents.BUNDLE_CONTENTS)
                 || contents(stack).getSlots() > 0 || stack.getCapability(Capabilities.ItemHandler.ITEM) != null;
         return Bag.Cargo.of(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), storage,
                 tag -> stack.is(TagKey.create(Registries.ITEM, ResourceLocation.parse(tag))));

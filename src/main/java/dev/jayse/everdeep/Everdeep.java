@@ -2,6 +2,7 @@ package dev.jayse.everdeep;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
+import dev.jayse.everdeep.gear.ArtifactItem;
 import dev.jayse.everdeep.gear.AutoDrillItem;
 import dev.jayse.everdeep.gear.BagItem;
 import dev.jayse.everdeep.gear.BagMenu;
@@ -21,6 +22,7 @@ import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.network.RepairPackets;
 import dev.jayse.everdeep.network.RewardPackets;
+import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.waves.BreachGolem;
@@ -115,6 +117,9 @@ public final class Everdeep {
         ITEMS.registerItem("lava_cooler", LavaCoolerItem::new);
         ITEMS.registerItem("jetpack", JetpackItem::new);
         ITEMS.registerItem("auto_drill", properties -> new AutoDrillItem(AUTO_DRILL.get(), properties));
+        for (var kind : Artifacts.Kind.values()) {
+            ITEMS.registerItem(kind.path(), properties -> new ArtifactItem(properties, kind));
+        }
         for (var kind : Bag.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new BagItem(properties, kind));
         }

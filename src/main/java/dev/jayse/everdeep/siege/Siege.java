@@ -305,6 +305,14 @@ public final class Siege {
         return accepted || after < before;
     }
 
+    public static <T> boolean canCarry(Artifacts.Inventory<T> player, T incoming, int replacedSlot) {
+        return Artifacts.accepts(player, incoming, replacedSlot);
+    }
+
+    public static <T> Artifacts artifacts(Artifacts.Inventory<T> player) {
+        return Artifacts.carried(player);
+    }
+
     public static <T> Optional<Bag.Session<T>> openBag(Bag.Owner<T> owner, int held) {
         var source = owner.item(held);
         var bag = owner.bag(source);
