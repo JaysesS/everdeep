@@ -696,8 +696,12 @@ public final class Siege {
     }
 
     public void onJoin(Participant member) {
+        onJoin(member, true);
+    }
+
+    public void onJoin(Participant member, boolean announce) {
         offlineDefenders.remove(member.id());
-        if (pauseAfterFall) return;
+        if (!announce || pauseAfterFall) return;
         if (paused) member.paused(current);
         else if (current != null) notifyPlayers(List.of(member), true);
         else if (lastDefeat != null) member.send(lastDefeat, true);

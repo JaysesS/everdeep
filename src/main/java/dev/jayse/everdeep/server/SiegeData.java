@@ -337,7 +337,7 @@ public final class SiegeData extends SavedData {
     }
 
     void onJoin(Participant member) {
-        if (canNotifyPlayers()) siege.onJoin(member);
+        siege.onJoin(member, canNotifyPlayers());
     }
 
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {

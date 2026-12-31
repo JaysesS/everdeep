@@ -88,6 +88,33 @@ class SiegeSaveTest {
     }
 
     @Test
+    void aDefenderJoiningBeforeTheEnemyRecountIsAlreadyPresentForTheNextFall() {
+        var old = battle(2);
+        old.getList("defenders", Tag.TAG_INT_ARRAY).add(NbtUtils.createUUID(ally.id()));
+        var data = SiegeData.load(old, null);
+        var siege = data.siege();
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        data.onJoin(defender);
+        assertTrue(siege.resume(DEFENDER, siege.battleId(), List.of(defender)));
+        var notices = new ArrayList<Participant.Notice>();
+        var onlineAlly = new Participant(ally.id(), ally.dimension(), true, false, notices::add);
+        data.onJoin(onlineAlly);
+        assertTrue(notices.isEmpty());
+        assertTrue(data.awaitingEnemies());
+        assertTrue(siege.defenderDied(defender));
+        var observer = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, true, n -> {});
+        var present = List.of(observer, onlineAlly);
+        assertFalse(siege.pauseAfterCombat(present, () -> fail("the ally is already online")));
+        assertFalse(siege.paused());
+        data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), present);
+        assertEquals(1, notices.size());
+        assertFalse(notices.getFirst().paused());
+        assertTrue(notices.getFirst().view().livingDefender(ally.id()));
+        assertTrue(siege.enemyDied(ENEMY, present));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(present));
+    }
+
+    @Test
     void olderBattleMustWaitForLoadedEnemiesBeforeAnyVictory() {
         var saved = SiegeData.load(battle(2), null);
         assertTrue(saved.awaitingEnemies());
