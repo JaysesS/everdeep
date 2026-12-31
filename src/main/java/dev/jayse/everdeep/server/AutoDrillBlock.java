@@ -154,11 +154,16 @@ public final class AutoDrillBlock extends Block {
     }
 
     private record Ground(ServerLevel mine, BlockPos machine) implements AutoDrill.Ground {
+        @Override public AutoDrill.Presence presence(Cell pos) {
+            if (!AutoDrillBlock.loaded(mine, machine)) return AutoDrill.Presence.UNLOADED;
+            return mine.getBlockState(machine).getBlock() instanceof AutoDrillBlock
+                    ? AutoDrill.Presence.INSTALLED : AutoDrill.Presence.MISSING;
+        }
+
         @Override public boolean loaded(Cell first, Cell last) {
             var chunks = mine.getChunkSource();
             return holdChunks(first, last, chunks::addRegionTicket,
-                    chunk -> chunks.getChunkNow(chunk.x, chunk.z) != null)
-                    && mine.getBlockState(machine).getBlock() instanceof AutoDrillBlock;
+                    chunk -> chunks.getChunkNow(chunk.x, chunk.z) != null);
         }
 
         @Override public AutoDrill.Target target(Cell part) {

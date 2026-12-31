@@ -41,8 +41,14 @@ class AutoDrillRemoteTest implements AutoDrill.Ground {
     private final Set<ChunkPos> loaded = new HashSet<>();
     private final Set<ChunkPos> requests = new HashSet<>();
     private boolean bedrock;
+    private boolean missing;
     private final Set<ChunkPos> area = Set.of(new ChunkPos(0, -1), new ChunkPos(0, 0),
             new ChunkPos(1, -1), new ChunkPos(1, 0));
+
+    @Override public AutoDrill.Presence presence(Cell pos) {
+        if (!loaded.contains(new ChunkPos(pos.x() >> 4, pos.z() >> 4))) return AutoDrill.Presence.UNLOADED;
+        return missing ? AutoDrill.Presence.MISSING : AutoDrill.Presence.INSTALLED;
+    }
 
     @Override public boolean loaded(Cell first, Cell last) {
         return AutoDrillBlock.holdChunks(first, last, (type, chunk, distance, owner) -> {
@@ -75,6 +81,32 @@ class AutoDrillRemoteTest implements AutoDrill.Ground {
             for (var cell : siege.installedDrills()) siege.runDrill(cell, this, team);
             loaded.retainAll(requests);
         }
+    }
+
+    @Test
+    void aMissingBlockCannotHoldAnEmptyWorksiteForever() {
+        assertTrue(siege.installDrill(MINING, machine, GearRarity.COMMON, () -> true));
+        assertEquals(1, siege.fuelDrill(machine, 1));
+        loaded.addAll(area);
+        run(1);
+        var saved = state();
+        assertEquals(1, saved.progress());
+        loaded.remove(new ChunkPos(1, 0));
+        missing = true;
+        run(1);
+        assertTrue(requests.isEmpty());
+        loaded.clear();
+        run(10);
+        assertTrue(requests.isEmpty());
+        assertEquals(saved, state());
+        assertTrue(removed.isEmpty());
+
+        loaded.addAll(area);
+        missing = false;
+        run(1);
+        assertEquals(area, requests);
+        assertEquals(saved.progress() + 1, state().progress());
+        assertEquals(saved.fuel(), state().fuel());
     }
 
     @Test

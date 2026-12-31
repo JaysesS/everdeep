@@ -47,10 +47,13 @@ public final class AutoDrill {
     }
 
     public sealed interface Target {}
+    public enum Presence { INSTALLED, MISSING, UNLOADED }
     public enum Surface implements Target { AIR, BARRIER, UNLOADED }
     public record Rock(float hardness, HandDrill.Level required) implements Target {}
 
     public interface Ground {
+        default Presence presence(Cell machine) { return Presence.INSTALLED; }
+
         default boolean loaded(Cell first, Cell last) {
             for (int x = first.x(); x <= last.x(); x++) {
                 for (int z = first.z(); z <= last.z(); z++) {
@@ -76,6 +79,7 @@ public final class AutoDrill {
     private int progress;
     private int next;
     private boolean running;
+    private boolean missing;
 
     AutoDrill(State state, Predicate<Cell> protectedCell) {
         this.protectedCell = protectedCell;
@@ -108,7 +112,12 @@ public final class AutoDrill {
         if (fuel <= 0 || running || stopped.size() == side * side) return false;
         running = true;
         try {
-            if (!ground.loaded(cell(machine, 0), cell(machine, side * side - 1))) return false;
+            var presence = ground.presence(machine);
+            if (presence != Presence.UNLOADED) missing = presence == Presence.MISSING;
+            if (missing) return false;
+            // Request the whole layer even if the machine's chunk has yet to load.
+            boolean ready = ground.loaded(cell(machine, 0), cell(machine, side * side - 1));
+            if (!ready || presence == Presence.UNLOADED) return false;
             int blocked = stopped.size();
             return advanceLayer(machine, ground, deliver) || stopped.size() != blocked;
         } finally {
