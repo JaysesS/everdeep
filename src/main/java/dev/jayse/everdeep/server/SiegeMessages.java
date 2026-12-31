@@ -71,10 +71,17 @@ final class SiegeMessages {
         return Component.translatable("everdeep.reward.result", Component.translatable(key));
     }
 
+    private static Component species(Wave.Enemy enemy) {
+        return Component.translatable("entity.minecraft." + enemy.name().toLowerCase(Locale.ROOT));
+    }
+
+    static Component enemy(Wave.Enemy enemy, int wave) {
+        return Component.translatable("everdeep.siege.enemy", species(enemy), wave);
+    }
+
     static Component group(Wave.Group group) {
-        var enemy = Component.translatable("entity.minecraft." + group.enemy().name().toLowerCase(Locale.ROOT));
         return Component.translatable("everdeep.siege.group",
                 Component.translatable("everdeep.direction." + group.direction().name().toLowerCase(Locale.ROOT)),
-                enemy, group.count());
+                species(group.enemy()), group.count());
     }
 }

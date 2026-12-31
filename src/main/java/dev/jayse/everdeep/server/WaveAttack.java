@@ -18,8 +18,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -39,6 +42,8 @@ final class WaveAttack {
     static EntityType<? extends Mob> type(Wave.Enemy enemy) {
         return switch (enemy) {
             case ZOMBIE -> EntityType.ZOMBIE;
+            case SKELETON -> EntityType.SKELETON;
+            case SPIDER -> EntityType.SPIDER;
         };
     }
 
@@ -56,6 +61,11 @@ final class WaveAttack {
                     || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)) continue;
             mob.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, 0, 0);
             if (!level.noCollision(mob) || !level.isUnobstructed(mob)) continue;
+            // Vanilla group initialization could add unannounced riders.
+            if (group.enemy() == Wave.Enemy.SKELETON) {
+                mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            }
+            mob.setCustomName(SiegeMessages.enemy(group.enemy(), battle.wave().number()));
             mob.setPersistenceRequired();
             mob.addTag(WAVE);
             mob.getPersistentData().putLong(BATTLE, battleId);

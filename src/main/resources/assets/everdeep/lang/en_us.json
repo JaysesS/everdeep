@@ -32,6 +32,7 @@
   "everdeep.siege.preparation": "Preparing for wave %s · Enemies %s · %s · Coins %s",
   "everdeep.siege.battle": "Battle · Wave %s · Enemies %s · Coins %4$s",
   "everdeep.siege.group": "%s · %s × %s",
+  "everdeep.siege.enemy": "%s · Wave %s",
   "everdeep.direction.north": "From the north",
   "everdeep.direction.south": "From the south",
   "everdeep.siege.reward": "Wave %1$s cleared · Reward vote · %3$s",

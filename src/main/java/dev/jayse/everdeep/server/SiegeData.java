@@ -18,7 +18,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -35,7 +37,9 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    private static final Factory<SiegeData> FACTORY = new Factory<>(SiegeData::new, SiegeData::load);
+    private static final IntUnaryOperator WAVE_DRAW = bound -> ThreadLocalRandom.current().nextInt(bound);
+    private static final Factory<SiegeData> FACTORY = new Factory<>(
+            () -> new SiegeData(WAVE_DRAW), (tag, registries) -> load(tag, registries, WAVE_DRAW));
     private static final int FORMAT = 5;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -51,7 +55,7 @@ public final class SiegeData extends SavedData {
     private static final String INVENTORY_AT_FALL = "everdeep_inventory_at_fall";
     private boolean awaitingEnemies;
     private final Set<UUID> discardingInventory = new HashSet<>();
-    private Siege siege = new Siege();
+    private Siege siege;
     private CompoundTag unsupported;
     final BattleEntities<Entity> battleEntities = new BattleEntities<>(entity -> {
         if (!entity.isRemoved()) entity.discard();
@@ -63,6 +67,14 @@ public final class SiegeData extends SavedData {
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
     BorderChangeListener miningBorder;
     boolean areaLoaded;
+
+    SiegeData() {
+        this(bound -> 0);
+    }
+
+    SiegeData(IntUnaryOperator waveDraw) {
+        siege = new Siege(waveDraw);
+    }
 
     public static SiegeData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "everdeep_siege");
@@ -92,7 +104,11 @@ public final class SiegeData extends SavedData {
     }
 
     static SiegeData load(CompoundTag tag, HolderLookup.Provider registries) {
-        var data = new SiegeData();
+        return load(tag, registries, bound -> 0);
+    }
+
+    static SiegeData load(CompoundTag tag, HolderLookup.Provider registries, IntUnaryOperator waveDraw) {
+        var data = new SiegeData(waveDraw);
         int format = tag.getInt("format");
         if (format < 1 || format > FORMAT) {
             data.unsupported = tag.copy();
@@ -120,7 +136,7 @@ public final class SiegeData extends SavedData {
             data.siege = new Siege(new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
                     lastHits(readIds(tag, "enemies"), tag.getCompound("hits")), readRewards(tag), readAssets(tag),
-                    readRevivals(tag, "revivals")), battleId, history, awaitingReturn, returns);
+                    readRevivals(tag, "revivals")), battleId, history, awaitingReturn, returns, waveDraw);
         } else {
             Siege.View last = null;
             if (tag.contains("lastDefeat", Tag.TAG_COMPOUND)) {
@@ -130,7 +146,7 @@ public final class SiegeData extends SavedData {
                         readIds(defeat, "defenders"), readIds(defeat, "fallen"), wave.count(),
                         Map.of(), WaveRewards.NONE, BaseAssets.EMPTY);
             }
-            data.siege = new Siege(last, battleId, history, awaitingReturn, returns);
+            data.siege = new Siege(last, battleId, history, awaitingReturn, returns, waveDraw);
         }
         data.siege.restoreRevivals(readRevivals(tag, "completedRevivals"));
         var members = readIds(tag, "siegeMembers");

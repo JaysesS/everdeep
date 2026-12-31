@@ -32,6 +32,7 @@
   "everdeep.siege.preparation": "Подготовка к волне %s · Противников %s · %s · Монет %s",
   "everdeep.siege.battle": "Оборона · Волна %s · Противников %s · Монет %4$s",
   "everdeep.siege.group": "%s · %s × %s",
+  "everdeep.siege.enemy": "%s · Волна %s",
   "everdeep.direction.north": "С севера",
   "everdeep.direction.south": "С юга",
   "everdeep.siege.reward": "Волна %1$s пройдена · Выбор награды · %3$s",

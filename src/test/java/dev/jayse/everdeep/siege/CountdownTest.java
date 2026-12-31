@@ -84,7 +84,7 @@ class CountdownTest {
     }
 
     private Siege placeWithTwoPlayers() {
-        var siege = new Siege();
+        var siege = new Siege(bound -> 0);
         var home = player(builder, Siege.Dimension.OVERWORLD);
         var away = player(miner, Siege.Dimension.MINING);
         var first = List.of(home, away);
@@ -99,7 +99,7 @@ class CountdownTest {
     }
 
     @Test
-    void firstModelAnnouncesTwelveZombiesForTwoPlayersInDifferentWorlds() {
+    void firstModelAnnouncesTwelveZombiesWhenEveryDrawSelectsZombie() {
         placeWithTwoPlayers();
         var group = new Wave.Group(Wave.Enemy.ZOMBIE, 12, Wave.From.NORTH);
         assertEquals(List.of(group), received.get(builder).getFirst().view().wave().groups());

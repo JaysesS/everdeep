@@ -185,6 +185,7 @@ public final class Siege {
         boolean install(List<Cell> parts);
     }
 
+    private final IntUnaryOperator waveDraw;
     private View current;
     private boolean paused;
     private boolean pauseAfterFall;
@@ -206,7 +207,13 @@ public final class Siege {
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
 
-    public Siege() {}
+    public Siege() {
+        this(bound -> 0);
+    }
+
+    public Siege(IntUnaryOperator waveDraw) {
+        this.waveDraw = waveDraw;
+    }
 
     public Siege(View saved) {
         this(saved, FIRST_BATTLE);
@@ -217,11 +224,13 @@ public final class Siege {
     }
 
     public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn) {
-        this(saved, battleId, history, awaitingReturn, Map.of());
+        this(saved, battleId, history, awaitingReturn, Map.of(), bound -> 0);
         awaitingReturn.forEach(id -> returnDefeats.put(id, history.defeats));
     }
 
-    public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn, Map<UUID, Integer> returns) {
+    public Siege(View saved, long battleId, History history, Set<UUID> awaitingReturn, Map<UUID, Integer> returns,
+                 IntUnaryOperator waveDraw) {
+        this(waveDraw);
         pendingReturns.addAll(awaitingReturn);
         if (saved != null && saved.stage == Stage.DEFEAT) {
             lastDefeat = saved;
@@ -652,7 +661,7 @@ public final class Siege {
         if (!site.install(parts)) return Placement.UNSUITABLE;
         var admitted = livingPlayers(online);
         lastDefeat = null;
-        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), center));
+        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), center, waveDraw));
         siegeMembers.addAll(admitted);
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
@@ -1117,7 +1126,7 @@ public final class Siege {
         var result = rewards.resolve(eligible, draw);
         double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_HEALTH / 10.0 : 0);
         var admitted = livingPlayers(online);
-        var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center);
+        var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center, waveDraw);
         current = new View(current.center, health, next, next.preparationTicks(), Stage.PREPARATION,
                 Set.of(), Set.of(), 0, Map.of(), result, current.assets, current.revivals);
         siegeMembers.addAll(admitted);
