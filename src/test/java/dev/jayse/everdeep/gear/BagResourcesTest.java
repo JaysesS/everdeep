@@ -1,13 +1,9 @@
 package dev.jayse.everdeep.gear;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
 import io.netty.buffer.Unpooled;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -20,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import static dev.jayse.everdeep.gear.GearResources.json;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BagResourcesTest {
@@ -70,13 +67,6 @@ class BagResourcesTest {
             assertNotNull(label.getStyle().getColor());
         }
         assertTrue(GearItem.RARITY.parse(NbtOps.INSTANCE, StringTag.valueOf("sixth")).isError());
-    }
-
-    private JsonObject json(String path) throws IOException {
-        try (var input = getClass().getResourceAsStream("/" + path + ".json")) {
-            assertNotNull(input, path);
-            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
-        }
     }
 
     @ParameterizedTest

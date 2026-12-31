@@ -1,39 +1,47 @@
 package dev.jayse.everdeep.gear;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.HandDrill;
 import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import net.minecraft.core.HolderSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.world.item.Tiers;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Block;
 import org.junit.jupiter.api.Test;
 
+import static dev.jayse.everdeep.gear.GearResources.json;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HandDrillResourcesTest {
     @Test
     void allMiningSpeedsUseIronAsTheReferenceEvenWhenDiamondCanBeHarvested() {
         var speeds = List.of(6f, 7.5f, 9f, 10.5f, 12f);
-        var levels = List.of(Tiers.IRON, Tiers.IRON, Tiers.DIAMOND, Tiers.DIAMOND, Tiers.DIAMOND);
+        var iron = HolderSet.<Block>direct();
+        var diamond = HolderSet.<Block>direct();
+        var mineable = HolderSet.<Block>direct();
+        var tags = Map.of(BlockTags.INCORRECT_FOR_IRON_TOOL, iron, BlockTags.INCORRECT_FOR_DIAMOND_TOOL, diamond,
+                BlockTags.MINEABLE_WITH_PICKAXE, mineable);
+        var levels = List.of(iron, iron, diamond, diamond, diamond);
         for (var rarity : GearRarity.values()) {
             var drill = new HandDrill(rarity, 10);
-            assertEquals(speeds.get(rarity.ordinal()), HandDrillItem.speed(drill));
-            assertEquals(levels.get(rarity.ordinal()), HandDrillItem.tier(drill));
-        }
-    }
-
-    private JsonObject json(String path) throws IOException {
-        try (var input = getClass().getResourceAsStream("/" + path + ".json")) {
-            assertNotNull(input, path);
-            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+            var tool = HandDrillItem.tool(drill, tags::get);
+            assertEquals(0, tool.damagePerBlock());
+            assertEquals(1f, tool.defaultMiningSpeed());
+            assertEquals(2, tool.rules().size());
+            var deny = tool.rules().getFirst();
+            assertSame(levels.get(rarity.ordinal()), deny.blocks());
+            assertTrue(deny.speed().isEmpty());
+            assertFalse(deny.correctForDrops().orElseThrow());
+            var allow = tool.rules().getLast();
+            assertSame(mineable, allow.blocks());
+            assertEquals(speeds.get(rarity.ordinal()), allow.speed().orElseThrow());
+            assertTrue(allow.correctForDrops().orElseThrow());
         }
     }
 

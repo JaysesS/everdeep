@@ -74,8 +74,12 @@ public final class HandDrilling implements HandDrill.World {
     }
 
     private boolean valid() {
+        return holdingDrill() && drill.equals(HandDrillItem.read(stack));
+    }
+
+    private boolean holdingDrill() {
         return player.isAlive() && !player.isRemoved() && !player.isSpectator() && player.serverLevel() == level
-                && player.getMainHandItem() == stack && !stack.isEmpty() && drill.equals(HandDrillItem.read(stack))
+                && player.getMainHandItem() == stack && !stack.isEmpty()
                 && player.canInteractWithBlock(center, 1) && !SiegePause.restricted(player);
     }
 
@@ -114,9 +118,7 @@ public final class HandDrilling implements HandDrill.World {
     @Override public boolean mine(Cell cell) {
         var pos = SiegeData.pos(cell);
         var state = level.getBlockState(pos);
-        if (player.getMainHandItem() != stack || stack.isEmpty() || player.serverLevel() != level
-                || !player.isAlive() || player.isSpectator() || SiegePause.restricted(player)
-                || !state.canHarvestBlock(level, pos, player)) return false;
+        if (!holdingDrill() || !state.canHarvestBlock(level, pos, player)) return false;
         breaking = pos;
         try {
             return player.gameMode.destroyBlock(pos) && !level.getBlockState(pos).is(state.getBlock());
@@ -125,9 +127,13 @@ public final class HandDrilling implements HandDrill.World {
         }
     }
 
-    @Override public void damage() {
+    @Override public int applyWear() {
         var before = stack.copy();
         stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-        if (stack.isEmpty()) EventHooks.onPlayerDestroyItem(player, before, InteractionHand.MAIN_HAND);
+        if (stack.isEmpty()) {
+            EventHooks.onPlayerDestroyItem(player, before, InteractionHand.MAIN_HAND);
+            return before.getMaxDamage() - before.getDamageValue();
+        }
+        return stack.getDamageValue() - before.getDamageValue();
     }
 }

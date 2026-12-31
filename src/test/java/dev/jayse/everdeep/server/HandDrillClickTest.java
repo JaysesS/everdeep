@@ -1,19 +1,26 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.client.HandDrillOverlay;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.HandDrill;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.Wave;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.BusBuilder;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -23,6 +30,35 @@ import static org.junit.jupiter.api.Assertions.*;
 class HandDrillClickTest {
     private final BlockPos center = new BlockPos(-8, 41, 12);
     private final HandDrill drill = new HandDrill(GearRarity.COMMON, 0);
+
+    @Test
+    void theSameTickCountdownUpdateLeavesTheDrillersPersonalResultVisible() {
+        var core = new Cell(1, 64, 3);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var notices = new ArrayList<Participant.Notice>();
+        var player = new Participant(new UUID(29, 1), Siege.Dimension.MINING, true, false, notices::add);
+        var team = List.of(player);
+        siege.advance(wave.preparationTicks() - 1001, team);
+        notices.clear();
+        var client = BusBuilder.builder().build();
+        client.addListener(HandDrillOverlay::receive);
+        var actionBar = new ArrayList<Component>();
+        var display = new SiegeDisplay(message -> {
+            var event = new ClientChatReceivedEvent.System(message, true);
+            if (!client.post(event).isCanceled()) actionBar.add(event.getMessage());
+        }, message -> {}, reward -> {}, alert -> {});
+        var result = Component.translatable("everdeep.hand_drill.result", 9, 591);
+        display.actionBar().accept(result);
+        siege.advance(1, team);
+        var update = notices.getFirst();
+        assertEquals(1000, update.view().ticksLeft());
+        display.send(siege, player, update);
+        HandDrillOverlay.disconnect(new ClientPlayerNetworkEvent.LoggingOut(null, null, null));
+        assertEquals(1, actionBar.size(), "Only the timer should occupy the shared action bar");
+        assertEquals(SiegeMessages.banner(update.view(), SiegeMessages.phase(siege, update.view(), player), false),
+                actionBar.getFirst());
+    }
 
     private UseOnContext click(Direction face, boolean sneaking) {
         var hit = new BlockHitResult(Vec3.atCenterOf(center), face, center, false);
@@ -53,10 +89,11 @@ class HandDrillClickTest {
                     drops.add(SiegeData.pos(cell).equals(ore) ? "raw_iron" : "cobblestone");
                     return true;
                 }
-                public void damage() { wear++; }
+                public int applyWear() { wear++; return 1; }
             };
             var pass = HandDrilling.plan(siege, player, drill, click(face, sneaking), world).orElseThrow();
-            assertFalse(pass.advance(14, world));
+            assertTrue(pass.ticks() > 1);
+            assertFalse(pass.advance(pass.ticks() - 1, world));
             assertTrue(pass.advance(1, world));
             assertEquals(9, pass.mined());
             assertEquals(9, world.wear);

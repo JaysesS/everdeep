@@ -26,9 +26,9 @@ public record HandDrill(GearRarity rarity, int damage) {
     }
     public enum Level { IRON, DIAMOND }
 
-    public record Rock(String id, Level required, float hardness, boolean liquid, boolean storage, boolean placed) {
+    public record Rock(String id, Level required, float hardness, boolean liquid, boolean hasBlockEntity, boolean placed) {
         boolean accessible(Level level) {
-            return !liquid && !storage && !placed && hardness >= 0 && level.ordinal() >= required.ordinal();
+            return !liquid && !hasBlockEntity && !placed && hardness >= 0 && level.ordinal() >= required.ordinal();
         }
     }
 
@@ -36,7 +36,7 @@ public record HandDrill(GearRarity rarity, int damage) {
         Rock rock(Cell cell);
         float speed(Cell cell);
         boolean mine(Cell cell);
-        void damage();
+        int applyWear();
     }
 
     public int durability() {
@@ -98,12 +98,14 @@ public record HandDrill(GearRarity rarity, int damage) {
             if (elapsed <= 0) return false;
             ticksLeft = Math.max(0, ticksLeft - elapsed);
             if (ticksLeft > 0) return false;
+            int left = remaining();
             for (var entry : targets.entrySet()) {
                 var cell = entry.getKey();
                 if (!allowed.test(cell) || !entry.getValue().equals(world.rock(cell))) continue;
                 if (!world.mine(cell)) continue;
-                world.damage();
-                if (++mined == remaining()) break;
+                mined++;
+                left -= world.applyWear();
+                if (left <= 0) break;
             }
             return true;
         }
