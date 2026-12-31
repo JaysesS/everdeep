@@ -8,7 +8,9 @@ public final class MiningPortals {
         OBSIDIAN, NETHER, EYE_EAST, EYE_WEST, EYE_SOUTH, EYE_NORTH, END
     }
 
-    public record Platform(Cell exit, Site site) {}
+    public record Platform(Cell exit, Site site, DrillRelocation.Site drills) {
+        public Platform(Cell exit, Site site) { this(exit, site, null); }
+    }
 
     public interface Site {
         boolean inside(Cell cell);

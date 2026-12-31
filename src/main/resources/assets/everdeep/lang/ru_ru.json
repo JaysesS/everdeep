@@ -3,6 +3,7 @@
   "item.everdeep.backpack": "Походный рюкзак",
   "item.everdeep.hand_drill": "Ручной бур",
   "block.everdeep.auto_drill": "Автоматический бур",
+  "everdeep.auto_drill.location": "Автоматический бур · X %s, Y %s, Z %s",
   "everdeep.auto_drill.dismantle": "Сломайте бур, чтобы забрать его и уголь. Доля угля останется внутри.",
   "everdeep.auto_drill.use": "Мир добычи · ПКМ загружает одну стопку из любой руки, без угля — осмотр",
   "everdeep.auto_drill.mine_only": "Установить автоматический бур можно только в мире добычи",

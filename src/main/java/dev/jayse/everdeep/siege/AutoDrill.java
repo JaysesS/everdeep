@@ -20,8 +20,8 @@ public final class AutoDrill {
                         Set<Integer> stopped) {
         public State { stopped = Set.copyOf(stopped); }
 
-        public static State fresh(GearRarity rarity, int remainder) {
-            return new State(rarity, remainder, 0, 0, 0, 0, Set.of());
+        public static State fresh(GearRarity rarity, long fuel) {
+            return new State(rarity, fuel, 0, 0, 0, 0, Set.of());
         }
 
         public int side() { return 3 + 2 * rarity.ordinal(); }
@@ -100,6 +100,10 @@ public final class AutoDrill {
     boolean running() { return running; }
 
     Dismantled pack() { return new Dismantled(rarity, fuel); }
+
+    AutoDrill relocated() { return new AutoDrill(State.fresh(rarity, fuel), protectedCell); }
+
+    int radius() { return side / 2; }
 
     int fuel(int coal) {
         if (coal <= 0 || running) return 0;

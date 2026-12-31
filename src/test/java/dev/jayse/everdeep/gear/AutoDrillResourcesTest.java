@@ -89,7 +89,7 @@ class AutoDrillResourcesTest {
             var hint = labels.get("everdeep.auto_drill.use").getAsString();
             assertTrue(hint.contains(locale.equals("ru_ru") ? "без угля" : "without coal"), hint);
             assertFalse(labels.get("block.everdeep.auto_drill").getAsString().isBlank());
-            for (var key : List.of("speed", "status", "use", "mine_only", "no_core", "dismantle")) {
+            for (var key : List.of("speed", "status", "use", "mine_only", "no_core", "dismantle", "location")) {
                 assertFalse(labels.get("everdeep.auto_drill." + key).getAsString().isBlank());
             }
         }

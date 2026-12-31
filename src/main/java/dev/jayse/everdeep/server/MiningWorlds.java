@@ -59,6 +59,13 @@ public final class MiningWorlds {
         saved.putLong(ENTRANCE, SiegeData.pos(entrance).asLong());
     }
 
+    static List<Cell> entered(CompoundTag saved, Siege siege, Cell entrance) {
+        long generation = siege.expeditions().generation();
+        boolean firstVisit = generation != saved.getLong(GENERATION);
+        entered(saved, generation, entrance);
+        return firstVisit ? siege.installedDrills() : List.of();
+    }
+
     static Cell returnOrigin(CompoundTag saved, Cell shared) {
         return saved.contains(ENTRANCE) ? SiegeData.cell(BlockPos.of(saved.getLong(ENTRANCE))) : shared;
     }
@@ -181,7 +188,7 @@ public final class MiningWorlds {
         var planned = data.siege().expeditions().planPlatform(() -> MiningGate.chooseExit(level),
                 () -> data.checkpoint(level.getServer()));
         var exit = MiningGate.prepare(level, planned);
-        return exit == null ? null : new MiningPortals.Platform(exit, new PortalSite(level));
+        return exit == null ? null : new MiningPortals.Platform(exit, new PortalSite(level), new DrillSite(level, data));
     }
 
     // Called at the end of the server tick, outside the loop over the level array.

@@ -3,6 +3,7 @@
   "item.everdeep.backpack": "Backpack",
   "item.everdeep.hand_drill": "Hand Drill",
   "block.everdeep.auto_drill": "Automatic Drill",
+  "everdeep.auto_drill.location": "Automatic drill · X %s, Y %s, Z %s",
   "everdeep.auto_drill.dismantle": "Break to reclaim the drill and coal. Partly used coal stays inside.",
   "everdeep.auto_drill.use": "Mining world · Right-click to load one stack from either hand or inspect without coal",
   "everdeep.auto_drill.mine_only": "An automatic drill can only be placed in the mining world",

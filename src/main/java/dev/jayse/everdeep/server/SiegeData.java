@@ -43,7 +43,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 12;
+    static final int FORMAT = 13;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -236,7 +236,8 @@ public final class SiegeData extends SavedData {
             long generation = tag.getLong("miningGeneration");
             long next = Math.max(generation, tag.getLong("nextMiningGeneration"));
             Cell planned = tag.contains("miningNextExit", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("miningNextExit"))) : null;
-            data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries, planned));
+            data.siege.restoreExpeditions(new Expeditions(generation, next, exit, entries, planned,
+                    tag.getBoolean("miningDrillsPlanned")));
         }
         for (var item : tag.getList("autoDrills", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
@@ -646,6 +647,7 @@ public final class SiegeData extends SavedData {
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());
         tag.putLong("nextMiningGeneration", expeditions.next());
+        if (expeditions.drillsPlanned()) tag.putBoolean("miningDrillsPlanned", true);
         if (expeditions.plannedExit() != null) tag.putLong("miningNextExit", pos(expeditions.plannedExit()).asLong());
         if (expeditions.exit() != null) tag.putLong("miningExit", pos(expeditions.exit()).asLong());
         if (!expeditions.entrances().isEmpty()) {

@@ -112,7 +112,9 @@ public final class MiningGate extends Block {
             var before = generation.exit();
             var result = siege.useGate(id, SiegePlayers.dimension(level), SiegeData.cell(gate), this);
             if (result == Expeditions.Result.ENTERED) {
-                MiningWorlds.entered(player.getPersistentData(), generation.generation(), SiegeData.cell(gate));
+                for (var pos : MiningWorlds.entered(player.getPersistentData(), siege, SiegeData.cell(gate))) {
+                    player.sendSystemMessage(Component.translatable("everdeep.auto_drill.location", pos.x(), pos.y(), pos.z()));
+                }
             }
             if (generation.exit() != before || result == Expeditions.Result.ENTERED || result == Expeditions.Result.RETURNED) {
                 data.setDirty();

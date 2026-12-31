@@ -136,6 +136,11 @@ public final class AutoDrillBlock extends Block {
         return mine.isInWorldBounds(pos) && mine.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
     }
 
+    static boolean holdChunks(ServerLevel mine, Cell first, Cell last) {
+        var chunks = mine.getChunkSource();
+        return holdChunks(first, last, chunks::addRegionTicket, chunk -> chunks.getChunkNow(chunk.x, chunk.z) != null);
+    }
+
     @FunctionalInterface
     interface RegionTickets {
         void add(TicketType<ChunkPos> type, ChunkPos chunk, int distance, ChunkPos owner);
@@ -161,9 +166,7 @@ public final class AutoDrillBlock extends Block {
         }
 
         @Override public boolean loaded(Cell first, Cell last) {
-            var chunks = mine.getChunkSource();
-            return holdChunks(first, last, chunks::addRegionTicket,
-                    chunk -> chunks.getChunkNow(chunk.x, chunk.z) != null);
+            return holdChunks(mine, first, last);
         }
 
         @Override public AutoDrill.Target target(Cell part) {

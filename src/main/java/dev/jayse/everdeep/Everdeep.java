@@ -74,7 +74,7 @@ public final class Everdeep {
     public static final DeferredBlock<Block> SIEGE_SUPPORT = BLOCKS.registerBlock("siege_support", Block::new,
             BlockBehaviour.Properties.of().strength(1, 4).noLootTable().pushReaction(PushReaction.BLOCK));
 
-    private static final DeferredBlock<AutoDrillBlock> AUTO_DRILL = BLOCKS.registerBlock("auto_drill",
+    public static final DeferredBlock<AutoDrillBlock> AUTO_DRILL = BLOCKS.registerBlock("auto_drill",
             AutoDrillBlock::new, BlockBehaviour.Properties.of().strength(3.5f, 6).noLootTable()
                     .pushReaction(PushReaction.BLOCK));
 

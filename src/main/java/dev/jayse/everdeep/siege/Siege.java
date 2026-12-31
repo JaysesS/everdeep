@@ -377,6 +377,7 @@ public final class Siege {
         long next = expeditions.next();
         var platform = prepare.apply(next);
         if (platform == null || !MiningPortals.repair(platform.exit(), platform.site())) return false;
+        if (!expeditions.drills.transfer(machines, platform)) return false;
         expeditions = new Expeditions(next, next, platform.exit(), expeditions.entrances());
         return true;
     }
@@ -723,7 +724,7 @@ public final class Siege {
     }
 
     public boolean removeDrill(Cell pos) {
-        return machines.remove(pos) != null;
+        return !expeditions.changing() && machines.remove(pos) != null;
     }
 
     public Optional<AutoDrill.Dismantled> dismantleDrill(Cell pos, BooleanSupplier remove) {

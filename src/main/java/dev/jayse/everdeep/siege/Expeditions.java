@@ -29,6 +29,7 @@ public final class Expeditions {
     private long next;
     private Cell exit;
     private Cell plannedExit;
+    final DrillRelocation drills;
 
     public Expeditions(Cell exit, Map<UUID, Cell> entrances) {
         this(0, 0, exit, entrances);
@@ -39,9 +40,15 @@ public final class Expeditions {
     }
 
     public Expeditions(long generation, long next, Cell exit, Map<UUID, Cell> entrances, Cell plannedExit) {
+        this(generation, next, exit, entrances, plannedExit, false);
+    }
+
+    public Expeditions(long generation, long next, Cell exit, Map<UUID, Cell> entrances, Cell plannedExit,
+                       boolean drillsPlanned) {
         this.generation = generation;
         this.next = next;
         this.plannedExit = changing() ? plannedExit : null;
+        this.drills = new DrillRelocation(changing() && drillsPlanned);
         this.exit = exit;
         this.entrances.putAll(entrances);
     }
@@ -50,6 +57,7 @@ public final class Expeditions {
     public long next() { return next; }
     public boolean changing() { return next != generation; }
     public Cell plannedExit() { return plannedExit; }
+    public boolean drillsPlanned() { return drills.planned(); }
 
     public Cell planPlatform(Supplier<Cell> choose, Runnable checkpoint) {
         if (!changing()) return null;
