@@ -189,6 +189,21 @@ class RouteTest {
     }
 
     @Test
+    void compareTheDetourWithTheFastestBreachRegardlessOfOrder() {
+        terrain.put(gate, new Breach.Block("test:gate", 20));
+        terrain.put(wall, new Breach.Block("test:wall", 20));
+        var slower = new Route(List.of(), List.of(wall), 7.00000000075);
+        var faster = new Route(List.of(), List.of(gate), 7);
+        var detour = new Route(List.of(corner), List.of(), 11.0000000015);
+        for (var order : List.of(List.of(slower, faster, detour), List.of(faster, slower, detour),
+                List.of(detour, slower, faster), List.of(detour, faster, slower),
+                List.of(faster, detour, slower), List.of(slower, detour, faster))) {
+            var choices = new Route.Options(walker, order, Map.of(), cell -> false);
+            assertEquals(faster, siege.routes(20, List.of(choices), world).get(walker.enemy()));
+        }
+    }
+
+    @Test
     void roundoffCannotMakeAnExactlyEqualBreachFasterThanWalking() {
         terrain.put(gate, new Breach.Block("test:gate", 12));
         var through = new Route(List.of(), List.of(gate), 14 / 5.0);

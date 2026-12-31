@@ -86,17 +86,23 @@ public record Route(List<Cell> steps, List<Cell> obstacles, double walkingSecond
 
     private static Route fastest(UUID id, List<Route> alternatives, Map<Cell, Set<UUID>> continuing,
                                  Map<Cell, Integer> strength) {
-        Route best = null;
-        double time = Double.POSITIVE_INFINITY;
+        Route detour = null;
+        Route breach = null;
+        double walking = Double.POSITIVE_INFINITY;
+        double breaking = Double.POSITIVE_INFINITY;
         for (var route : alternatives) {
             double seconds = route.duration(id, continuing, strength);
-            boolean tied = Math.abs(seconds - time) <= TIME_TOLERANCE;
-            if (seconds < time - TIME_TOLERANCE || tied && best != null && !best.obstacles.isEmpty() && route.obstacles.isEmpty()) {
-                best = route;
-                time = seconds;
+            if (route.obstacles.isEmpty()) {
+                if (seconds < walking) {
+                    walking = seconds;
+                    detour = route;
+                }
+            } else if (seconds < breaking) {
+                breaking = seconds;
+                breach = route;
             }
         }
-        return best;
+        return walking <= breaking + TIME_TOLERANCE ? detour : breach;
     }
 
     private double duration(UUID id, Map<Cell, Set<UUID>> continuing, Map<Cell, Integer> strength) {

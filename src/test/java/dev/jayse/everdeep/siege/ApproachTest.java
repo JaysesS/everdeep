@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,8 +81,9 @@ class ApproachTest implements Approach.Ground, Breach.World {
         assertEquals(throughGate, choice(1, true));
     }
 
-    @Test
-    void anOpeningCanTurnAlongTheWallBeforeItReachesTheOtherSide() {
+    @ParameterizedTest
+    @ValueSource(strings = {"turn", "entrance", "scout"})
+    void anOpeningCanTurnAlongTheWallBeforeItReachesTheOtherSide(String sight) {
         var turn = new Cell(1, 70, 9);
         var side = new Cell(2, 70, 8);
         var exit = new Cell(2, 70, 7);
@@ -91,8 +94,11 @@ class ApproachTest implements Approach.Ground, Breach.World {
             public List<Cell> steps(Cell from) { return path.getOrDefault(from, List.of()); }
             public List<Cell> barriers(Cell from, Cell ahead) { return ApproachTest.this.barriers(from, ahead); }
         };
-        var routes = new Approach(walker, core, start, stone, 1).survey(ground, side::equals);
-        var result = siege.routes(20, List.of(routes), this).get(walker.enemy());
+        var routes = new Approach(walker, core, start, stone, 1).survey(ground, cell ->
+                sight.equals("turn") && cell.equals(side) || sight.equals("entrance") && cell.equals(gate));
+        var scout = new Assault(new UUID(2, 2), 1.5, 70, 9.5);
+        var report = new Route.Options(scout, List.of(), Map.of(), cell -> sight.equals("scout") && cell.equals(gate));
+        var result = siege.routes(20, List.of(routes, report), this).get(walker.enemy());
         assertEquals(List.of(turn, gate, side, exit), result.steps());
         assertEquals(4 + Math.sqrt(53), result.walkingSeconds(), 0.000001);
     }

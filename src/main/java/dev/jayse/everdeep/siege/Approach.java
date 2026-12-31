@@ -51,9 +51,10 @@ public record Approach(Assault mob, Cell core, Cell start, Cell first, double sp
                 // Continue along the row until a step through it is actually possible.
                 if (toBarrier(here) <= 0 && step.previous != null && toBarrier(next) < toBarrier(here)) {
                     double seconds = (walked + distance(next, core)) / speed;
-                    var previous = passages.get(here);
-                    if (previous == null || seconds < previous.walkingSeconds()) {
-                        passages.put(here, new Route(new Step(next, walked, step).path(), List.of(), seconds));
+                    var through = new Route(new Step(next, walked, step).path(), List.of(), seconds);
+                    // A scout can see the entrance without seeing around the corner.
+                    for (var part = step; part.previous != null && toBarrier(part.cell) <= 0; part = part.previous) {
+                        passages.merge(part.cell, through, (a, b) -> a.walkingSeconds() <= b.walkingSeconds() ? a : b);
                     }
                     continue;
                 }
