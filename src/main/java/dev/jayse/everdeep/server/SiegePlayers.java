@@ -112,7 +112,7 @@ public final class SiegePlayers {
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
         WaitingMode.apply(player, data.siege());
-        if (data.canNotifyPlayers() && data.siege().respawn(member(player), online(player.server))) data.setDirty();
+        if (data.siege().respawn(member(player), online(player.server))) data.setDirty();
     }
 
     static Participant member(ServerPlayer player) {
@@ -128,7 +128,8 @@ public final class SiegePlayers {
                         SiegePause.show(player, notice.view());
                         return;
                     }
-                    if (data.awaitingEnemies()) return;
+                    if (SiegeDisplay.recount(data, notice, player.getUUID(), player::sendSystemMessage,
+                            message -> player.displayClientMessage(message, true))) return;
                     if (notice.announcement()) {
                         beforeAnnouncement(notice.view(), () -> WaitingMode.apply(player, data.siege()),
                                 () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));

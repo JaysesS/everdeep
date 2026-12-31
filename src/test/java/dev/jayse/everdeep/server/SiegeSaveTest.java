@@ -23,6 +23,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.level.GameRules;
@@ -96,22 +97,57 @@ class SiegeSaveTest {
         assertTrue(siege.pauseIfNeeded(List.of()));
         data.onJoin(defender);
         assertTrue(siege.resume(DEFENDER, siege.battleId(), List.of(defender)));
-        var notices = new ArrayList<Participant.Notice>();
-        var onlineAlly = new Participant(ally.id(), ally.dimension(), true, false, notices::add);
+        var first = new RecountMessages(data, DEFENDER);
+        var second = new RecountMessages(data, ally.id());
+        var onlineAlly = second.member(false);
         data.onJoin(onlineAlly);
-        assertTrue(notices.isEmpty());
+        assertTrue(second.full.isEmpty());
         assertTrue(data.awaitingEnemies());
-        assertTrue(siege.defenderDied(defender));
-        var observer = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, true, n -> {});
+        assertTrue(siege.defenderDied(first.member(false)));
+        first.assertStatus("observer");
+        second.assertStatus("defender");
+        var observer = first.member(true);
         var present = List.of(observer, onlineAlly);
         assertFalse(siege.pauseAfterCombat(present, () -> fail("the ally is already online")));
         assertFalse(siege.paused());
         data.restoreEnemies(Map.of(Siege.Dimension.OVERWORLD, Set.of(ENEMY)), present);
-        assertEquals(1, notices.size());
-        assertFalse(notices.getFirst().paused());
-        assertTrue(notices.getFirst().view().livingDefender(ally.id()));
+        for (var player : List.of(first, second)) {
+            assertEquals(1, player.full.size());
+            var notice = player.full.getFirst();
+            assertFalse(notice.paused());
+            assertEquals(1, notice.view().remaining());
+            assertTrue(notice.view().livingDefender(ally.id()));
+            assertEquals(Siege.Admission.OBSERVER, notice.view().admission(DEFENDER));
+        }
         assertTrue(siege.enemyDied(ENEMY, present));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(present));
+    }
+
+    private static final class RecountMessages {
+        final List<Component> chat = new ArrayList<>();
+        final List<Component> bar = new ArrayList<>();
+        final List<Participant.Notice> full = new ArrayList<>();
+        final SiegeData data;
+        final UUID id;
+
+        RecountMessages(SiegeData data, UUID id) {
+            this.data = data;
+            this.id = id;
+        }
+
+        Participant member(boolean spectator) {
+            return new Participant(id, Siege.Dimension.OVERWORLD, true, spectator, notice -> {
+                if (!SiegeDisplay.recount(data, notice, id, chat::add, bar::add)) full.add(notice);
+            });
+        }
+
+        void assertStatus(String status) {
+            var expected = Component.translatable("everdeep.siege.personal", Component.translatable("everdeep.admission." + status),
+                    Component.translatable("everdeep.pause.recovering", 2));
+            assertEquals(List.of(expected), chat);
+            assertEquals(chat, bar);
+            assertTrue(full.isEmpty());
+        }
     }
 
     @Test
@@ -161,9 +197,11 @@ class SiegeSaveTest {
     @Test
     void theFirstPlayerReceivesOnlyTheRecoveredCount() {
         var data = SiegeData.load(battle(2), null);
-        var notices = new ArrayList<Participant.Notice>();
-        var member = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notices::add);
+        var messages = new RecountMessages(data, DEFENDER);
+        var member = messages.member(false);
+        var notices = messages.full;
         data.onJoin(member);
+        messages.assertStatus("defender");
         assertTrue(notices.isEmpty());
         data.restoreEnemies(Map.of(Siege.Dimension.END, Set.of(ENEMY)), List.of(member));
         assertEquals(1, notices.size());

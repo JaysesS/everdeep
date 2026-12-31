@@ -174,7 +174,7 @@ public final class SiegePause {
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(click));
     }
 
-    private static Component phase(SiegeData data, Siege.View view, UUID player) {
+    static Component phase(SiegeData data, Siege.View view, UUID player) {
         return data.awaitingEnemies()
                 ? SiegeMessages.personal(view, player, Component.translatable("everdeep.pause.recovering", view.wave().number()))
                 : SiegeMessages.phase(view, player);
