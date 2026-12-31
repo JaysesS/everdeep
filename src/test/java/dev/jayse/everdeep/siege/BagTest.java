@@ -1,5 +1,7 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BagTest {
     private static final class Stack {
         final String item;
-        final Map<Integer, String> contents = new HashMap<>();
+        final List<Stack> contents = new ArrayList<>();
         GearRarity rarity = GearRarity.COMMON;
 
         Stack(String item) {
@@ -31,44 +33,109 @@ class BagTest {
         public Stack copy(Stack item) {
             var result = new Stack(item.item);
             result.rarity = item.rarity;
-            result.contents.putAll(item.contents);
+            result.contents.addAll(item.contents);
             return result;
         }
         public void setRarity(Stack item, GearRarity rarity) { item.rarity = rarity; }
     };
 
+    private static final Stack EMPTY = new Stack("air");
+
+    private final class Player implements Bag.Owner<Stack> {
+        final Map<Integer, Stack> inventory = new HashMap<>();
+        Bag.Session<Stack> menu;
+        List<Stack> slots;
+        Runnable changed;
+
+        public Stack item(int slot) { return inventory.getOrDefault(slot, EMPTY); }
+        public Bag bag(Stack item) { return table.bag(item); }
+        public List<Stack> contents(Stack item) { return List.copyOf(item.contents); }
+        public void save(Stack item, List<Stack> contents) {
+            item.contents.clear();
+            item.contents.addAll(contents);
+        }
+
+        void open(int held) {
+            menu = Siege.openBag(this, held).orElseThrow();
+            slots = new ArrayList<>(Collections.nCopies(menu.open().bag().slots(), EMPTY));
+            changed = null;
+            menu.bind(slots, notify -> changed = notify);
+        }
+
+        void put(int slot, Stack stack) {
+            assertTrue(menu.open().bag().accepts(Bag.Cargo.MINERAL));
+            slots.set(slot, stack);
+            changed.run();
+        }
+
+        void check(Bag.Kind kind, GearRarity rarity, List<Stack> expected, int used) {
+            var bag = menu.open().bag();
+            assertTrue(menu.valid());
+            assertEquals(kind, bag.kind());
+            assertEquals(rarity, bag.rarity());
+            assertEquals(expected, slots);
+            assertEquals(used, bag.occupied(index -> slots.get(index) != EMPTY));
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(Bag.Kind.class)
     void openPackUpgradeAndReopenEachRarityWithTheSamePossessions(Bag.Kind kind) {
-        var item = new Stack(kind.path());
-        var other = new Stack(kind.path());
-        var expected = new HashMap<Integer, String>();
+        var player = new Player();
+        player.inventory.put(4, new Stack(kind.path()));
+        player.inventory.put(40, new Stack(kind.path()));
         int[] capacities = kind == Bag.Kind.MINERS_BAG ? new int[]{9, 18, 27, 36, 45} : new int[]{18, 27, 36, 45, 54};
         var levels = List.of(GearRarity.COMMON, GearRarity.UNCOMMON, GearRarity.RARE, GearRarity.EPIC, GearRarity.LEGENDARY);
+        var other = new ArrayList<>(Collections.nCopies(capacities[0], EMPTY));
+        other.set(2, new Stack("coal x13"));
+        player.open(40);
+        player.put(2, other.get(2));
+        var expected = new ArrayList<Stack>();
         for (int step = 0; step < levels.size(); step++) {
-            var bag = table.bag(item);
-            assertEquals(levels.get(step), bag.rarity());
-            assertEquals(capacities[step], bag.slots());
-            assertEquals(expected, item.contents);
-            assertTrue(bag.accepts(Bag.Cargo.MINERAL));
-            item.contents.put(bag.slots() - 1, "diamond x" + (step + 1));
-            expected.put(capacities[step] - 1, "diamond x" + (step + 1));
+            expected.addAll(Collections.nCopies(capacities[step] - expected.size(), EMPTY));
+            player.open(4);
+            player.check(kind, levels.get(step), expected, step);
+            int last = capacities[step] - 1;
+            expected.set(last, new Stack("diamond x" + (step + 1)));
+            player.put(last, expected.get(last));
+            player.open(40);
+            player.check(kind, GearRarity.COMMON, other, 1);
+            player.open(4);
+            player.check(kind, levels.get(step), expected, step + 1);
+            var item = player.item(4);
+            var rarity = player.menu.open().bag().rarity();
             if (step == 4) {
-                assertTrue(bag.rarity().upgradeMaterial().isEmpty());
+                assertTrue(rarity.upgradeMaterial().isEmpty());
                 assertTrue(Siege.upgradeBag(List.of(item, new Stack("minecraft:netherite_ingot")), table).isEmpty());
-                assertEquals(expected, item.contents);
+                player.open(4);
+                player.check(kind, GearRarity.LEGENDARY, expected, 5);
                 break;
             }
-            var material = new Stack(bag.rarity().upgradeMaterial().orElseThrow());
+            var material = new Stack(rarity.upgradeMaterial().orElseThrow());
             var grid = step % 2 == 0 ? List.of(item, material) : List.of(material, item);
             var upgraded = Siege.upgradeBag(grid, table).orElseThrow();
             assertEquals(levels.get(step), item.rarity);
             assertEquals(expected, item.contents);
-            assertEquals(kind.path(), upgraded.item);
-            assertEquals(GearRarity.COMMON, other.rarity);
-            assertTrue(other.contents.isEmpty());
-            item = upgraded;
+            player.inventory.put(4, upgraded);
+            assertFalse(player.menu.valid());
         }
+    }
+
+    @Test
+    void aReplacedBagInvalidatesItsOldMenuAndDoesNotSaveLateChanges() {
+        var player = new Player();
+        assertTrue(Siege.openBag(player, 0).isEmpty());
+        player.inventory.put(0, new Stack(Bag.Kind.BACKPACK.path()));
+        player.open(0);
+        player.put(0, new Stack("coal"));
+        player.inventory.put(1, player.item(0));
+        player.inventory.put(0, new Stack(Bag.Kind.BACKPACK.path()));
+        player.slots.set(0, EMPTY);
+        player.changed.run();
+        player.open(0);
+        assertSame(EMPTY, player.slots.getFirst());
+        player.open(1);
+        assertEquals("coal", player.slots.getFirst().item);
     }
 
     @ParameterizedTest
@@ -77,7 +144,8 @@ class BagTest {
         var item = new Stack(kind.path());
         var material = new Stack(item.rarity.upgradeMaterial().orElseThrow());
         var second = new Stack(Bag.Kind.BACKPACK.path());
-        item.contents.put(3, "raw iron x12");
+        var ore = new Stack("raw iron x12");
+        item.contents.add(ore);
         assertTrue(Siege.upgradeBag(List.of(item), table).isEmpty());
         assertTrue(Siege.upgradeBag(List.of(second, item), table).isEmpty());
         assertTrue(Siege.upgradeBag(List.of(item, new Stack("minecraft:cobblestone")), table).isEmpty());
@@ -85,8 +153,8 @@ class BagTest {
         assertTrue(Siege.upgradeBag(List.of(material, material), table).isEmpty());
         var upgraded = Siege.upgradeBag(List.of(item, material), table).orElseThrow();
         assertTrue(Siege.upgradeBag(List.of(upgraded, material), table).isEmpty());
-        assertEquals(Map.of(3, "raw iron x12"), item.contents);
-        assertEquals(Map.of(3, "raw iron x12"), upgraded.contents);
+        assertEquals(List.of(ore), item.contents);
+        assertEquals(List.of(ore), upgraded.contents);
     }
 
     @ParameterizedTest

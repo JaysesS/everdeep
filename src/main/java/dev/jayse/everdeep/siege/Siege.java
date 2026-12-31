@@ -281,14 +281,20 @@ public final class Siege {
         return dimension != Dimension.MINING;
     }
 
+    public static <T> Optional<Bag.Session<T>> openBag(Bag.Owner<T> owner, int held) {
+        var source = owner.item(held);
+        var bag = owner.bag(source);
+        if (bag == null) return Optional.empty();
+        return Optional.of(new Bag.Session<>(bag.open(held), owner, source));
+    }
+
     public static <T> Optional<T> upgradeBag(List<T> ingredients, Bag.Crafting<T> table) {
         if (ingredients.size() != 2) return Optional.empty();
-        var first = table.bag(ingredients.getFirst());
-        var second = table.bag(ingredients.getLast());
-        if ((first == null) == (second == null)) return Optional.empty();
-        var original = first != null ? ingredients.getFirst() : ingredients.getLast();
-        var material = first != null ? ingredients.getLast() : ingredients.getFirst();
-        var bag = first != null ? first : second;
+        int index = table.bag(ingredients.getFirst()) == null ? 1 : 0;
+        var original = ingredients.get(index);
+        var material = ingredients.get(1 - index);
+        var bag = table.bag(original);
+        if (bag == null || table.bag(material) != null) return Optional.empty();
         return bag.rarity().upgrade(table.id(material)).map(rarity -> {
             var result = table.copy(original);
             table.setRarity(result, rarity);

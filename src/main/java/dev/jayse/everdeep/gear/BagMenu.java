@@ -3,7 +3,6 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -14,7 +13,6 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
 
 public final class BagMenu extends ChestMenu {
     static final StreamCodec<FriendlyByteBuf, Bag.Open> OPEN = StreamCodec.of((buffer, open) -> {
@@ -37,23 +35,19 @@ public final class BagMenu extends ChestMenu {
         }
     }
 
-    private final ItemStack source;
+    private final Bag.Session<ItemStack> session;
 
     public static ChestMenu fromNetwork(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         return new BagMenu(id, inventory, OPEN.decode(buffer), null);
     }
 
-    BagMenu(int id, Inventory inventory, Bag.Open open, ItemStack source) {
+    BagMenu(int id, Inventory inventory, Bag.Open open, Bag.Session<ItemStack> session) {
         super(Everdeep.BAG_MENU.get(), id, inventory, new Contents(open), open.bag().slots() / 9);
-        this.source = source;
+        this.session = session;
         // Only the server edits the item. On the client the menu receives ordinary slot updates.
-        if (source != null) {
+        if (session != null) {
             var storage = contents();
-            BagItem.contents(source).copyInto(storage.getItems());
-            storage.addListener(changed -> {
-                source.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(storage.getItems()));
-                inventory.setChanged();
-            });
+            session.bind(storage.getItems(), notify -> storage.addListener(changed -> notify.run()));
         }
     }
 
@@ -71,8 +65,7 @@ public final class BagMenu extends ChestMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return player.isAlive() && !player.isSpectator() && (source == null || source.getCount() == 1
-                && player.getInventory().getItem(contents().open.held()) == source);
+        return player.isAlive() && !player.isSpectator() && (session == null || session.valid());
     }
 
     // ChestMenu installs its slots during super(), when only the container is available.

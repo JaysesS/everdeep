@@ -5,6 +5,7 @@ import com.mojang.serialization.DataResult;
 import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
+import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -72,20 +73,27 @@ public final class BagItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
-        var bag = read(stack);
-        if (!player.isAlive() || player.isSpectator() || stack.getCount() != 1
-                || contents(stack).getSlots() > bag.slots()) return InteractionResultHolder.fail(stack);
+        if (!player.isAlive() || player.isSpectator()) return InteractionResultHolder.fail(stack);
         if (!level.isClientSide) {
             var held = hand == InteractionHand.MAIN_HAND ? player.getInventory().selected : Inventory.SLOT_OFFHAND;
-            var open = bag.open(held);
-            player.openMenu(new SimpleMenuProvider((id, inventory, owner) ->
-                    new BagMenu(id, inventory, open, stack), stack.getHoverName()), buffer -> BagMenu.OPEN.encode(buffer, open));
+            var session = Siege.openBag(new CarriedBags(player.getInventory()), held).orElse(null);
+            if (session == null) return InteractionResultHolder.fail(stack);
+            var provider = new SimpleMenuProvider((id, inventory, owner) ->
+                    new BagMenu(id, inventory, session.open(), session), stack.getHoverName());
+            player.openMenu(provider, buffer -> BagMenu.OPEN.encode(buffer, session.open()));
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
     public static Component rarityName(GearRarity rarity) {
-        return Component.translatable("everdeep.rarity." + rarity.id()).withColor(rarity.color());
+        int color = switch (rarity) {
+            case COMMON -> 0xffffff;
+            case UNCOMMON -> 0x55ff55;
+            case RARE -> 0x5599ff;
+            case EPIC -> 0xd580ff;
+            case LEGENDARY -> 0xff982e;
+        };
+        return Component.translatable("everdeep.rarity." + rarity.id()).withColor(color);
     }
 
     @Override

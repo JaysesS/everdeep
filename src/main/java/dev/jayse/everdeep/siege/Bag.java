@@ -1,6 +1,9 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
 public record Bag(Kind kind, GearRarity rarity) {
@@ -31,6 +34,26 @@ public record Bag(Kind kind, GearRarity rarity) {
     public record Open(Bag bag, int held) {
         public boolean canMove(int slot) { return slot != held; }
         public boolean canSwap(int slot, int other) { return canMove(slot) && canMove(other); }
+    }
+
+    public interface Owner<T> {
+        T item(int slot);
+        Bag bag(T item);
+        List<T> contents(T item);
+        void save(T item, List<T> slots);
+    }
+
+    public record Session<T>(Open open, Owner<T> owner, T source) {
+        public boolean valid() {
+            return owner.item(open.held()) == source && open.bag().equals(owner.bag(source));
+        }
+
+        public void bind(List<T> slots, Consumer<Runnable> onChange) {
+            Collections.copy(slots, owner.contents(source));
+            onChange.accept(() -> {
+                if (valid()) owner.save(source, slots);
+            });
+        }
     }
 
     public boolean accepts(Cargo cargo) {

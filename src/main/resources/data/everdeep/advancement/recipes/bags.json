@@ -1,0 +1,8 @@
+{
+  "criteria": {
+    "join": {"trigger": "minecraft:tick"}
+  },
+  "rewards": {
+    "recipes": ["everdeep:miners_bag", "everdeep:backpack"]
+  }
+}

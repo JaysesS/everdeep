@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -22,6 +23,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BagResourcesTest {
+    @Test
+    void bothRecipesAreGrantedToEachNewPlayerEvenWithLimitedCrafting() throws IOException {
+        var grant = json("data/everdeep/advancement/recipes/bags");
+        var criteria = grant.getAsJsonObject("criteria");
+        assertEquals(1, criteria.size());
+        var criterion = criteria.entrySet().iterator().next().getValue().getAsJsonObject();
+        assertEquals("minecraft:tick", criterion.get("trigger").getAsString());
+        assertFalse(criterion.has("conditions"));
+        var recipes = grant.getAsJsonObject("rewards").getAsJsonArray("recipes");
+        assertEquals(Set.of("everdeep:miners_bag", "everdeep:backpack"),
+                Set.of(recipes.get(0).getAsString(), recipes.get(1).getAsString()));
+    }
+
     @Test
     void menuDataReconstructsTheRightSizeAndLocksTheHandSlotOnBothSides() {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
@@ -53,7 +67,7 @@ class BagResourcesTest {
             var label = BagItem.rarityName(restored);
             var key = assertInstanceOf(TranslatableContents.class, label.getContents()).getKey();
             assertEquals("everdeep.rarity." + level.id(), key);
-            assertEquals(level.color(), label.getStyle().getColor().getValue());
+            assertNotNull(label.getStyle().getColor());
         }
         assertTrue(BagItem.RARITY.parse(NbtOps.INSTANCE, StringTag.valueOf("sixth")).isError());
     }
@@ -102,7 +116,7 @@ class BagResourcesTest {
             var key = "everdeep.rarity." + level.id();
             assertEquals(names.get(level.ordinal()), ru.get(key).getAsString());
             assertFalse(en.get(key).getAsString().isBlank());
-            assertEquals(colors.get(level.ordinal()), level.color());
+            assertEquals(colors.get(level.ordinal()), BagItem.rarityName(level).getStyle().getColor().getValue());
         }
         for (var kind : Bag.Kind.values()) {
             var name = kind.path();
