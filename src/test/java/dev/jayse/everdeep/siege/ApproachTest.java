@@ -158,6 +158,21 @@ class ApproachTest implements Approach.Ground, Breach.World {
     }
 
     @Test
+    void aDropBeyondTheDoorCannotRevealAnEntranceByLoopingBackOntoTheRow() {
+        var low = new Cell(-1, 67, 9);
+        var ahead = new Cell(0, 68, 8);
+        var side = new Cell(-1, 68, 8);
+        var path = Map.of(start, List.of(low, ahead, side), low, List.of(side),
+                ahead, List.of(side), side, List.of(ahead, low));
+        terrain.put(start, new Breach.Block("test:door", 60));
+        var approach = new Approach(walker, new Cell(4, 70, 0), start, start, 1);
+        var hidden = approach.survey(ground(path), cell -> cell.equals(side) || cell.equals(ahead));
+        var visible = approach.survey(ground(path), low::equals);
+        assertEquals(List.of(start), siege.routes(20, List.of(hidden), this).get(walker.enemy()).obstacles());
+        assertEquals(List.of(low, side), siege.routes(20, List.of(visible), this).get(walker.enemy()).steps());
+    }
+
+    @Test
     void aSideLaneCannotStartWithAnAttackThroughAnEarlierObstacle() {
         var diagonal = new Approach(walker, core, start, gate, 1);
         var panel = new Breach.Shape(stone, 0, 70, 8, 1, 72, 8.125);
