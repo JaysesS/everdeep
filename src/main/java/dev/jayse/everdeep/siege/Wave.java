@@ -8,7 +8,23 @@ import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
 public record Wave(int number, int participants, List<Group> groups, Cell portal) {
-    public enum Enemy { ZOMBIE, SKELETON, SPIDER }
+    public enum Enemy { ZOMBIE, SKELETON, SPIDER, BREACH_GOLEM }
+    private static final List<Enemy> REGULARS = List.of(Enemy.ZOMBIE, Enemy.SKELETON, Enemy.SPIDER);
+
+    public enum Rank {
+        REGULAR(1), MINI_BOSS(4), BOSS(8);
+
+        private final int cost;
+
+        Rank(int cost) {
+            this.cost = cost;
+        }
+
+        public int cost() {
+            return cost;
+        }
+    }
+
     public enum From {
         NORTH(0, -1), SOUTH(0, 1), EAST(1, 0), WEST(-1, 0);
 
@@ -21,8 +37,21 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
         }
     }
 
-    public record Group(Enemy enemy, int count, From direction) {}
-    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded) {}
+    public record Group(Enemy enemy, int count, From direction, Rank rank) {
+        public Group(Enemy enemy, int count, From direction) {
+            this(enemy, count, direction, Rank.REGULAR);
+        }
+
+        public int healthMultiplier() {
+            return rank == Rank.MINI_BOSS ? 2 : 1;
+        }
+    }
+
+    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded) {
+        private Enemy regular() {
+            return REGULARS.get(draw.applyAsInt(REGULARS.size()));
+        }
+    }
 
     public Wave(int number, int participants, List<Group> groups) {
         this(number, participants, groups, null);
@@ -39,12 +68,19 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
 
     static Wave announce(int number, int participants, InvasionPortal portal, Planner planner) {
         int budget = (number + 3) * (participants + 1);
-        var types = Enemy.values();
-        var counts = new EnumMap<Enemy, Integer>(Enemy.class);
-        for (int point = 0; point < budget; point++) {
-            counts.merge(types[planner.draw.applyAsInt(types.length)], 1, Integer::sum);
-        }
         var groups = new ArrayList<Group>();
+        if (number % 10 == 0) {
+            budget -= Rank.BOSS.cost();
+            groups.add(new Group(Enemy.BREACH_GOLEM, 1, portal.side(), Rank.BOSS));
+        } else if (number % 10 == 5) {
+            budget -= Rank.MINI_BOSS.cost();
+            groups.add(new Group(planner.regular(), 1, portal.side(), Rank.MINI_BOSS));
+        }
+        var counts = new EnumMap<Enemy, Integer>(Enemy.class);
+        while (budget >= Rank.REGULAR.cost()) {
+            counts.merge(planner.regular(), 1, Integer::sum);
+            budget -= Rank.REGULAR.cost();
+        }
         counts.forEach((type, count) -> groups.add(new Group(type, count, portal.side())));
         return new Wave(number, participants, groups, portal.feet());
     }

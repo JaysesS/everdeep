@@ -140,7 +140,7 @@ class WaveRosterTest {
         var group = new Wave.Group(enemy, 3, Wave.From.NORTH);
         assertEquals(Component.translatable("everdeep.siege.group",
                 Component.translatable("everdeep.direction.north"), name, 3), SiegeMessages.group(group));
-        assertEquals(Component.translatable("everdeep.siege.enemy", name, 48), SiegeMessages.enemy(enemy, 48));
+        assertEquals(Component.translatable("everdeep.siege.enemy", name, 48), SiegeMessages.enemy(group, 48));
     }
 
     @Test

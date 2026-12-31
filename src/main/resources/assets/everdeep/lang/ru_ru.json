@@ -34,6 +34,8 @@
   "everdeep.siege.battle": "Оборона · Волна %s · Противников %s · Монет %4$s",
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.siege.enemy": "%s · Волна %s",
+  "everdeep.siege.mini_boss": "Мини-босс · %s",
+  "entity.everdeep.breach_golem": "Босс · Осадный голем",
   "everdeep.direction.north": "С севера",
   "everdeep.direction.south": "С юга",
   "everdeep.direction.east": "С востока",

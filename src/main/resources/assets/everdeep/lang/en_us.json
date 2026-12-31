@@ -34,6 +34,8 @@
   "everdeep.siege.battle": "Battle · Wave %s · Enemies %s · Coins %4$s",
   "everdeep.siege.group": "%s · %s × %s",
   "everdeep.siege.enemy": "%s · Wave %s",
+  "everdeep.siege.mini_boss": "Mini-boss · %s",
+  "entity.everdeep.breach_golem": "Boss · Breach Golem",
   "everdeep.direction.north": "From the north",
   "everdeep.direction.south": "From the south",
   "everdeep.direction.east": "From the east",

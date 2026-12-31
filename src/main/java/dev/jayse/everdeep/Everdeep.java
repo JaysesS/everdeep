@@ -9,13 +9,19 @@ import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.network.RepairPackets;
 import dev.jayse.everdeep.network.RewardPackets;
+import dev.jayse.everdeep.waves.BreachGolem;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 @Mod(Everdeep.MOD_ID)
@@ -23,6 +29,11 @@ public final class Everdeep {
     public static final String MOD_ID = "everdeep";
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
+
+    public static final DeferredHolder<EntityType<?>, EntityType<BreachGolem>> BREACH_GOLEM = ENTITIES.register(
+            "breach_golem", id -> EntityType.Builder.of(BreachGolem::new, MobCategory.MONSTER)
+                    .sized(1.375F, 1.96875F).eyeHeight(1.6875F).clientTrackingRange(10).build(id.toString()));
 
     private static final DeferredBlock<CoreBlock> BASE_CORE = BLOCKS.registerBlock("base_core", CoreBlock::new,
             BlockBehaviour.Properties.of().strength(-1, 3_600_000).noLootTable()
@@ -51,6 +62,8 @@ public final class Everdeep {
         ITEMS.registerSimpleBlockItem("mining_gate", MINING_GATE);
         BLOCKS.register(bus);
         ITEMS.register(bus);
+        ENTITIES.register(bus);
+        bus.addListener((EntityAttributeCreationEvent event) -> event.put(BREACH_GOLEM.get(), BreachGolem.attributes()));
         BaseConstruction.register(bus);
         new SiegeServer(bus, MOD_ID);
     }

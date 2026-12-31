@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreAttack;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,6 +25,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -43,12 +48,14 @@ import net.neoforged.neoforge.event.entity.living.MobDespawnEvent;
 final class WaveAttack {
     private static final String WAVE = "everdeep_wave";
     private static final String BATTLE = "everdeep_battle";
+    private static final ResourceLocation MINI_HEALTH = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "mini_boss_health");
 
     static EntityType<? extends Mob> type(Wave.Enemy enemy) {
         return switch (enemy) {
             case ZOMBIE -> EntityType.ZOMBIE;
             case SKELETON -> EntityType.SKELETON;
             case SPIDER -> EntityType.SPIDER;
+            case BREACH_GOLEM -> Everdeep.BREACH_GOLEM.get();
         };
     }
 
@@ -92,6 +99,13 @@ final class WaveAttack {
         }
     }
 
+    static boolean strengthen(Wave.Group group, AttributeInstance health) {
+        if (group.rank() != Wave.Rank.MINI_BOSS || health.hasModifier(MINI_HEALTH)) return false;
+        health.addPermanentModifier(new AttributeModifier(MINI_HEALTH, group.healthMultiplier() - 1,
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        return true;
+    }
+
     static UUID spawn(ServerLevel level, Siege.View battle, Wave.Group group, Cell feet, long battleId) {
         var mob = type(group.enemy()).create(level);
         if (mob == null) return null;
@@ -101,7 +115,8 @@ final class WaveAttack {
         if (group.enemy() == Wave.Enemy.SKELETON) {
             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         }
-        mob.setCustomName(SiegeMessages.enemy(group.enemy(), battle.wave().number()));
+        if (strengthen(group, mob.getAttribute(Attributes.MAX_HEALTH))) mob.setHealth(mob.getMaxHealth());
+        mob.setCustomName(SiegeMessages.enemy(group, battle.wave().number()));
         mob.setPersistenceRequired();
         mob.addTag(WAVE);
         mob.getPersistentData().putLong(BATTLE, battleId);

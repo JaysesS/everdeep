@@ -532,8 +532,9 @@ public final class SiegeData extends SavedData {
         var list = tag.getList("groups", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             var group = list.getCompound(i);
+            var rank = group.contains("rank") ? Wave.Rank.valueOf(group.getString("rank")) : Wave.Rank.REGULAR;
             groups.add(new Wave.Group(Wave.Enemy.valueOf(group.getString("enemy")), group.getInt("count"),
-                    Wave.From.valueOf(group.getString("direction"))));
+                    Wave.From.valueOf(group.getString("direction")), rank));
         }
         Cell portal = tag.contains("invasionPortal", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("invasionPortal"))) : null;
         return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups, portal);
@@ -550,6 +551,7 @@ public final class SiegeData extends SavedData {
         for (var group : view.wave().groups()) {
             var saved = new CompoundTag();
             saved.putString("enemy", group.enemy().name());
+            saved.putString("rank", group.rank().name());
             saved.putInt("count", group.count());
             saved.putString("direction", group.direction().name());
             groups.add(saved);
