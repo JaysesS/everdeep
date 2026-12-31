@@ -1,18 +1,20 @@
 package dev.jayse.everdeep.gear;
 
+import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.Siege;
-import java.util.ArrayList;
-import java.util.function.BiConsumer;
+import java.util.List;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.IntFunction;
-import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class BagPickup implements Bag.Pickup<ItemStack> {
     private final CarriedBags bags;
@@ -32,29 +34,28 @@ public final class BagPickup implements Bag.Pickup<ItemStack> {
         var pickup = new BagPickup(inventory, entity, stack, insert);
         var cargo = BagItem.cargo(stack);
         if (inventory.player instanceof ServerPlayer player && player.isCreative()) {
-            return creative(pickup.slots(), i -> Slot.read(inventory.getItem(i)),
+            return collectAndSyncCreativeSlots(player.inventoryMenu::getItems, ItemStack::copy, ItemStack::matches,
                     () -> Siege.pickUp(cargo, pickup.bags, pickup),
-                    (container, i) -> player.connection.send(new ClientboundContainerSetSlotPacket(
-                            container, 0, i, inventory.getItem(i))));
+                    packet -> {
+                        PacketDistributor.sendToPlayer(player, packet);
+                        // ServerPlayer.take broadcasts again after pickup. Avoid a second,
+                        // potentially stale replacement after the player's next click.
+                        player.inventoryMenu.setRemoteSlot(packet.slot(), packet.stack());
+                    });
         }
         return Siege.pickUp(cargo, pickup.bags, pickup);
     }
 
-    private record Slot(int count, ItemContainerContents contents) {
-        static Slot read(ItemStack stack) {
-            return new Slot(stack.getCount(), BagItem.contents(stack));
-        }
-    }
-
     // Creative category tabs ignore ordinary updates to the main inventory.
-    // Use inventory indices directly, without replacing the item on the cursor.
-    static <T> boolean creative(int slots, IntFunction<T> read, BooleanSupplier collect,
-                                BiConsumer<Integer, Integer> send) {
-        var before = new ArrayList<T>(slots);
-        for (int i = 0; i < slots; i++) before.add(read.apply(i));
+    static <T> boolean collectAndSyncCreativeSlots(Supplier<List<T>> items, UnaryOperator<T> copy,
+                                                  BiPredicate<T, T> same, BooleanSupplier collect,
+                                                  Consumer<CreativePickup<T>> send) {
+        var before = items.get().stream().map(copy).toList();
         if (!collect.getAsBoolean()) return false;
-        for (int i = 0; i < slots; i++) {
-            if (!before.get(i).equals(read.apply(i))) send.accept(ClientboundContainerSetSlotPacket.PLAYER_INVENTORY, i);
+        var after = items.get();
+        for (int i = 0; i < after.size(); i++) {
+            var stack = after.get(i);
+            if (!same.test(before.get(i), stack)) send.accept(new CreativePickup<>(i, copy.apply(stack)));
         }
         return true;
     }

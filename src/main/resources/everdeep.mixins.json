@@ -4,6 +4,7 @@
   "package": "dev.jayse.everdeep.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["BlockItemMixin", "LevelChunkMixin", "LevelMixin", "FallingBlockMixin", "MiningStorageMixin", "ServerAccess", "PlayerListMixin", "PausedWorldMixin", "PausedPlayerMixin", "GameModeMixin", "WaveRemovalMixin", "EntityStorageMixin", "NavigationAccess", "ClimberAccess", "BagPickupMixin"],
+  "client": ["MenuAccess"],
   "injectors": {
     "defaultRequire": 1
   }

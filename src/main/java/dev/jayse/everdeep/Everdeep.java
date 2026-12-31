@@ -5,6 +5,7 @@ import dev.jayse.everdeep.core.CoreItem;
 import dev.jayse.everdeep.gear.BagItem;
 import dev.jayse.everdeep.gear.BagMenu;
 import dev.jayse.everdeep.gear.BagUpgrade;
+import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.StoragePackets;
 import dev.jayse.everdeep.server.BaseConstruction;
@@ -74,6 +75,7 @@ public final class Everdeep {
                     .pushReaction(PushReaction.BLOCK).lightLevel(state -> 14));
 
     public Everdeep(IEventBus bus, Dist dist) {
+        bus.addListener((RegisterPayloadHandlersEvent event) -> CreativePickup.register(event));
         bus.addListener((RegisterPayloadHandlersEvent event) -> GolemSignal.register(event, signal -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.GolemAlert.show(signal);
         }));
