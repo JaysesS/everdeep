@@ -115,6 +115,10 @@ public final class CoreRepairs {
     }
 
     private static void message(ServerPlayer player, Result result) {
-        player.displayClientMessage(Component.translatable("everdeep.repair." + result.name().toLowerCase(Locale.ROOT)), true);
+        player.displayClientMessage(message(result), true);
+    }
+
+    static Component message(Result result) {
+        return Component.translatable("everdeep.repair." + result.name().toLowerCase(Locale.ROOT));
     }
 }

@@ -39,6 +39,7 @@
   "everdeep.golem.entry": "%s · %s × %s · From the portal in a shower of sparks",
   "everdeep.golem.warning": "Golem charging! Back away or take cover",
   "everdeep.golem.pulse": "Golem shockwave",
+  "everdeep.golem.status": "Core ♥ %s · Coins %s · Enemies %s",
   "everdeep.direction.north": "From the north",
   "everdeep.direction.south": "From the south",
   "everdeep.direction.east": "From the east",

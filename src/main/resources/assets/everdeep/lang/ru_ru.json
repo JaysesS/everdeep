@@ -39,6 +39,7 @@
   "everdeep.golem.entry": "%s · %s × %s · Из портала в снопе искр",
   "everdeep.golem.warning": "Голем готовит удар! Отойдите или укройтесь",
   "everdeep.golem.pulse": "Ударная волна голема",
+  "everdeep.golem.status": "Ядро ♥ %s · Монет %s · Противников %s",
   "everdeep.direction.north": "С севера",
   "everdeep.direction.south": "С юга",
   "everdeep.direction.east": "С востока",

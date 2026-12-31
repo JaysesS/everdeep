@@ -1,14 +1,17 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.Wave;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
-record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Consumer<RewardPackets.Choice> reward) {
+record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Consumer<RewardPackets.Choice> reward,
+                    Consumer<GolemSignal> alert) {
     static boolean recount(SiegeData data, Participant.Notice notice, UUID player,
                            Consumer<Component> chat, Consumer<Component> actionBar) {
         if (!data.awaitingEnemies()) return false;
@@ -22,6 +25,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
                  Runnable syncMode, Runnable hearts, Runnable settleLoss) {
         var view = notice.view();
         if (notice.paused()) {
+            if (golemWave(view)) alert.accept(GolemSignal.CLEAR);
             if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
             var member = current.get();
             var stage = SiegePause.phase(data, view, member);
@@ -47,13 +51,20 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {
             chat.accept(ReadyCommands.controls(siege.battleId()));
         }
-        if (siege.warnedByGolem(member.id())) {
-            actionBar.accept(Component.empty().append(GolemPulse.message(false)).append(" · ♥ " + view.health()));
-        } else actionBar.accept(SiegeMessages.banner(view, phase, result));
+        actionBar.accept(SiegeMessages.banner(view, phase, result));
+        if (golemWave(view)) {
+            if (siege.golem().isEmpty() || !view.livingDefender(member.id()) || view.defeatPending()) {
+                alert.accept(GolemSignal.CLEAR);
+            } else if (siege.warnedByGolem(member.id())) alert.accept(GolemSignal.warning(view));
+        }
         if (result || view.stage() == Siege.Stage.REWARD && notice.event() != Participant.Event.ACCESS
                 && !siege.awaitingSafeReturn(member.id())) {
             RewardPackets.update(member.id(), view, notice.announcement(), reward);
         }
+    }
+
+    private static boolean golemWave(Siege.View view) {
+        return view.wave().groups().stream().anyMatch(group -> group.enemy() == Wave.Enemy.BREACH_GOLEM);
     }
 
     private void announce(Siege.View view, Component phase) {

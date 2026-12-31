@@ -334,7 +334,7 @@ class InventoryLossTest {
         private final List<Component> chat = new ArrayList<>();
         private final List<Component> bar = new ArrayList<>();
         private final List<Choice> choices = new ArrayList<>();
-        private final SiegeDisplay display = new SiegeDisplay(bar::add, chat::add, choices::add);
+        private final SiegeDisplay display = new SiegeDisplay(bar::add, chat::add, choices::add, alert -> fail());
         private final Cell gate = new Cell(80, 68, 0);
         private boolean loaded;
         private boolean cancelRestore;

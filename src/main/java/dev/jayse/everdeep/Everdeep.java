@@ -2,6 +2,7 @@ package dev.jayse.everdeep;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.core.CoreItem;
+import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.StoragePackets;
 import dev.jayse.everdeep.server.BaseConstruction;
 import dev.jayse.everdeep.server.CoreStorage;
@@ -46,6 +47,9 @@ public final class Everdeep {
                     .pushReaction(PushReaction.BLOCK).lightLevel(state -> 14));
 
     public Everdeep(IEventBus bus, Dist dist) {
+        bus.addListener((RegisterPayloadHandlersEvent event) -> GolemSignal.register(event, signal -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.GolemAlert.show(signal);
+        }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> RewardPackets.register(event,
                 choice -> {
                     if (dist == Dist.CLIENT) dev.jayse.everdeep.client.RewardScreen.update(choice);

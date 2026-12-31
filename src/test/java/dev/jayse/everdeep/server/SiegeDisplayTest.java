@@ -90,7 +90,7 @@ class SiegeDisplayTest {
         }
 
         Participant member(SiegeData data) {
-            var display = new SiegeDisplay(bar::add, chat::add, packets::add);
+            var display = new SiegeDisplay(bar::add, chat::add, packets::add, alert -> fail());
             var current = new Participant(id, dimension, true, false, n -> {});
             return new Participant(id, dimension, true, false, notice ->
                     display.deliver(data, notice, () -> current, () -> {},
@@ -159,7 +159,7 @@ class SiegeDisplayTest {
         var preparation = Siege.View.preparation(center, 1000, wave);
         var siege = new Siege(ZOMBIES, preparation);
         var shown = new ArrayList<Component>();
-        var display = new SiegeDisplay(shown::add, ignored -> {}, choice -> fail());
+        var display = new SiegeDisplay(shown::add, ignored -> {}, choice -> fail(), alert -> fail());
         var member = new Participant(new UUID(1, 2), Siege.Dimension.END, true, false, n -> {});
         var player = new Participant(member.id(), member.dimension(), true, false,
                 notice -> display.send(siege, member, notice));

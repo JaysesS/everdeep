@@ -123,7 +123,8 @@ public final class SiegePlayers {
 
     static Participant member(ServerPlayer player) {
         var display = new SiegeDisplay(message -> player.displayClientMessage(message, true), player::sendSystemMessage,
-                choice -> PacketDistributor.sendToPlayer(player, choice));
+                choice -> PacketDistributor.sendToPlayer(player, choice),
+                signal -> PacketDistributor.sendToPlayer(player, signal));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(), MiningWorlds.awaitingReturn(player),
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),

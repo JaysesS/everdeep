@@ -1,13 +1,15 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.siege.GolemCombat;
+import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.waves.BreachGolem;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 final class GolemPulse {
     static void arrive(ServerLevel level, BreachGolem golem) {
@@ -26,10 +28,11 @@ final class GolemPulse {
                         player.isAlive(), player.isSpectator(), player.isCreative()))
                 .toList());
         data.setDirty();
-        pulse.ifPresent(attack -> apply(level, golem, attack));
+        pulse.ifPresent(attack -> apply(level, golem, combat, attack, data.siege().view().orElseThrow()));
     }
 
-    private static void apply(ServerLevel level, BreachGolem golem, GolemCombat.Pulse attack) {
+    private static void apply(ServerLevel level, BreachGolem golem, GolemCombat combat, GolemCombat.Pulse attack,
+                              Siege.View view) {
         if (attack.impact()) golem.swing(InteractionHand.MAIN_HAND);
         for (int step = 0; step < 32; step++) {
             double angle = step * Math.PI / 16;
@@ -37,8 +40,9 @@ final class GolemPulse {
                     golem.getX() + Math.cos(angle) * GolemCombat.RADIUS, golem.getY() + 0.3,
                     golem.getZ() + Math.sin(angle) * GolemCombat.RADIUS, 1, 0, 0, 0, 0);
         }
-        for (var player : level.players()) {
-            boolean targeted = deliver(attack, player.getUUID(), message -> player.displayClientMessage(message, true),
+        for (var player : level.getServer().getPlayerList().getPlayers()) {
+            boolean targeted = deliver(combat, attack, view, player.getUUID(),
+                    signal -> PacketDistributor.sendToPlayer(player, signal),
                     (strength, x, z) -> {
                         player.knockback(strength, x, z);
                         player.hurtMarked = true;
@@ -53,16 +57,16 @@ final class GolemPulse {
         void apply(double strength, double x, double z);
     }
 
-    static boolean deliver(GolemCombat.Pulse attack, UUID player, Consumer<Component> bar, Knockback knockback) {
+    static boolean deliver(GolemCombat before, GolemCombat.Pulse attack, Siege.View view, UUID player,
+                           Consumer<GolemSignal> alert, Knockback knockback) {
         var push = attack.targets().get(player);
-        if (push == null) return false;
+        if (push == null) {
+            if (attack.impact() && before.warned().contains(player)) alert.accept(GolemSignal.CLEAR);
+            return false;
+        }
         // LivingEntity.knockback subtracts the supplied direction.
         if (attack.impact()) knockback.apply(push.strength(), -push.x(), -push.z());
-        bar.accept(message(attack.impact()));
+        alert.accept(attack.impact() ? GolemSignal.IMPACT : GolemSignal.warning(view));
         return true;
-    }
-
-    static Component message(boolean impact) {
-        return Component.translatable(impact ? "everdeep.golem.pulse" : "everdeep.golem.warning");
     }
 }
