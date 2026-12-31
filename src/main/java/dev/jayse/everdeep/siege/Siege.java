@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
@@ -31,7 +32,16 @@ public final class Siege {
     public static final float OBSERVER_HEALTH = 1;
     private static final int CORE_HEALTH = 1000;
 
-    public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {}
+    public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {
+        public boolean fullyLoaded(BiPredicate<Integer, Integer> loaded) {
+            for (int x = minChunkX; x <= maxChunkX; x++) {
+                for (int z = minChunkZ; z <= maxChunkZ; z++) {
+                    if (!loaded.test(x, z)) return false;
+                }
+            }
+            return true;
+        }
+    }
 
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
     public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
@@ -863,6 +873,7 @@ public final class Siege {
 
     public boolean deploy(Consumer<Cell> open, BiFunction<Wave.Group, Cell, UUID> spawnOne) {
         if (paused || pauseAfterFall || current == null || current.stage != Stage.BATTLE || current.defeatPending()) return false;
+        if (!current.defenceArea().fullyLoaded(planner.loaded())) return false;
         var exits = new EnumMap<Wave.From, Iterator<Cell>>(Wave.From.class);
         var enemies = new HashMap<>(current.lastCoreHits);
         int alreadyDeployed = current.deployed;

@@ -3,6 +3,7 @@ package dev.jayse.everdeep.siege;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
@@ -21,7 +22,7 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
     }
 
     public record Group(Enemy enemy, int count, From direction) {}
-    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface) {}
+    public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded) {}
 
     public Wave(int number, int participants, List<Group> groups) {
         this(number, participants, groups, null);

@@ -32,6 +32,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
@@ -51,25 +52,21 @@ final class WaveAttack {
     }
 
     static Cell surface(Level level, Cell column) {
-        var feet = openSpace(level, column);
-        if (feet == null || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)) return null;
-        return SiegeData.cell(feet);
-    }
-
-    static BlockPos openSpace(Level level, Cell column) {
         var pos = SiegeData.pos(column);
         var border = level.getWorldBorder();
         if (!border.isWithinBounds(pos)) return null;
         var feet = SafeTravel.top(level, pos, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
-        if (!level.isInWorldBounds(feet.below()) || !level.isInWorldBounds(feet.above())
-                || level.containsAnyLiquid(new AABB(feet.below()).expandTowards(0, 2, 0))) return null;
+        var floor = feet.below();
+        if (!level.isInWorldBounds(floor) || !level.isInWorldBounds(feet.above())
+                || !level.isStateAtPosition(floor, block -> block.isFaceSturdy(level, floor, Direction.UP))
+                || level.containsAnyLiquid(new AABB(floor))) return null;
         // Allow both a spider's width and a skeleton's height at the shared opening.
         var space = new AABB(feet).inflate(0.2, 0, 0.2).expandTowards(0, 1, 0);
-        if (!border.isWithinBounds(space) || !level.noCollision(space)
-                || !level.getEntities((Entity) null, space, e -> e.isAlive() && !e.isSpectator() && e.isPickable()).isEmpty()) {
+        if (!border.isWithinBounds(space) || level.containsAnyLiquid(space) || !level.noCollision(space)
+                || !level.isUnobstructed(null, Shapes.create(space))) {
             return null;
         }
-        return feet;
+        return SiegeData.cell(feet);
     }
 
     static void showPortal(ServerLevel level, Cell center, Cell feet) {
@@ -106,12 +103,7 @@ final class WaveAttack {
     }
 
     static void loadPreviousBattle(ServerLevel level, SiegeData data, Siege.View battle) {
-        var area = battle.defenceArea();
-        for (int x = area.minChunkX(); x <= area.maxChunkX(); x++) {
-            for (int z = area.minChunkZ(); z <= area.maxChunkZ(); z++) {
-                if (!level.areEntitiesLoaded(ChunkPos.asLong(x, z))) return;
-            }
-        }
+        if (!battle.defenceArea().fullyLoaded((x, z) -> level.areEntitiesLoaded(ChunkPos.asLong(x, z)))) return;
         var loaded = new EnumMap<Siege.Dimension, Set<UUID>>(Siege.Dimension.class);
         for (var entity : data.battleEntities.loaded()) {
             if (entity instanceof Mob && entity.isAlive() && entity.getTags().contains(WAVE)

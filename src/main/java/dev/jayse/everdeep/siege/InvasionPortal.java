@@ -32,9 +32,9 @@ record InvasionPortal(From side, Cell feet) {
             for (int forward = 1; forward <= Siege.DEFENCE_RADIUS; forward++) {
                 for (int across = -forward; across <= forward; across++) {
                     if (side.x != 0 && Math.abs(across) == forward) continue;
-                    int radius = forward * forward + across * across;
-                    if (radius <= Siege.BASE_RADIUS * Siege.BASE_RADIUS
-                            || radius > Siege.DEFENCE_RADIUS * Siege.DEFENCE_RADIUS) continue;
+                    int radiusSquared = forward * forward + across * across;
+                    if (radiusSquared <= Siege.BASE_RADIUS * Siege.BASE_RADIUS
+                            || radiusSquared > Siege.DEFENCE_RADIUS * Siege.DEFENCE_RADIUS) continue;
                     columns.add(new Column(side.x * forward - side.z * across,
                             side.z * forward + side.x * across, side));
                 }
