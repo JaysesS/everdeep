@@ -91,10 +91,11 @@ record WaveAssault(ServerLevel level, Mob mob, Assault.Aim aim) {
             if (navigation.isDone()) navigation.moveTo(destination.x, destination.y, destination.z, 1);
             return;
         }
-        // While jumping we may be unable to recalculate a valid path to the same player.
+        // The next siege order refreshes the chase. A block update between orders could
+        // otherwise force a recalculation in midair, discarding a still usable path.
         var path = navigation.createPath(destination.x, destination.y, destination.z, 0);
         if (path != null) navigation.moveTo(path, 1);
-        else if (!navigation.isDone()) cancelRecalculation(navigation);
+        cancelRecalculation(navigation);
     }
 
     private boolean clearShot(Cell feet, ServerPlayer player) {

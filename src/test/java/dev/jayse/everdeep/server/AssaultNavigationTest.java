@@ -20,7 +20,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -90,33 +90,18 @@ class AssaultNavigationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void aJumpKeepsTheOldRouteOnlyWhenStillChasingTheSameDefender(boolean switched) {
+    @CsvSource({"false,false", "false,true", "true,false"})
+    void aJumpBetweenOrdersCannotEraseOrRestartAPursuit(boolean startedOnGround, boolean switched) {
         var navigation = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
                 .extraInterfaces(NavigationAccess.class));
-        var destination = new BlockPos(4, 70, 0);
-        var path = new Path(List.of(new Node(4, 70, 0)), destination, true);
+        var target = new BlockPos(4, 70, 0);
+        var path = new Path(List.of(new Node(4, 70, 0)), target, true);
         // Seed the current path without asking the mock for block states.
         path.advance();
         navigation.moveTo(path, 1);
         path.setNextNodeIndex(0);
         assertFalse(navigation.isDone());
-        doReturn(null).when(navigation).createPath(eq(destination), anyInt());
-        pursue(navigation, 4.5, false, false, switched);
-        assertEquals(switched, navigation.isDone());
-        if (!switched) assertEquals(destination, navigation.getPath().getTarget());
-    }
-
-    @Test
-    void aRecalculationQueuedBeforeAJumpCannotEraseTheRouteOnTheFollowingTick() {
-        var navigation = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
-                .extraInterfaces(NavigationAccess.class));
-        var target = new BlockPos(4, 70, 0);
-        var path = new Path(List.of(new Node(4, 70, 0)), target, true);
-        path.advance();
-        navigation.moveTo(path, 1);
-        path.setNextNodeIndex(0);
-        var delayed = new AtomicBoolean(true);
+        var delayed = new AtomicBoolean(!startedOnGround);
         var destination = new AtomicReference<>(target);
         doAnswer(call -> {
             delayed.set(call.getArgument(0));
@@ -126,8 +111,7 @@ class AssaultNavigationTest {
             destination.set(call.getArgument(0));
             return null;
         }).when((NavigationAccess) navigation).everdeep$destination(any());
-        doReturn(null).when(navigation).createPath(eq(target), anyInt());
-        // A pending vanilla recomputation clears the route before attempting to replace it.
+        // Vanilla clears the route before attempting to replace it on a later tick.
         doAnswer(call -> {
             if (delayed.get() && destination.get() != null) {
                 navigation.stop();
@@ -135,18 +119,23 @@ class AssaultNavigationTest {
             }
             return null;
         }).when(navigation).tick();
-        pursue(navigation, 4.5, false, false, false);
-        assertSame(path, navigation.getPath());
+        doReturn(startedOnGround ? path : null).when(navigation).createPath(eq(target), anyInt());
+        doReturn(true).when(navigation).moveTo(same(path), anyDouble());
+        pursue(navigation, 4.5, false, false, switched);
+        var expected = switched ? null : path;
+        assertSame(expected, navigation.getPath());
+        doReturn(null).when(navigation).createPath(eq(target), anyInt());
         navigation.tick();
-        assertSame(path, navigation.getPath());
+        assertSame(expected, navigation.getPath());
         delayed.set(true);
         navigation.tick();
-        assertSame(path, navigation.getPath());
+        assertSame(expected, navigation.getPath());
     }
 
     @Test
     void aZombieJustOutsideMeleeReachWalksIntoTheAdjacentCell() {
-        var nav = mock(PathNavigation.class, CALLS_REAL_METHODS);
+        var nav = mock(PathNavigation.class, withSettings().defaultAnswer(CALLS_REAL_METHODS)
+                .extraInterfaces(NavigationAccess.class));
         var start = new Node(0, 70, 0);
         var target = new BlockPos(1, 70, 0);
         doAnswer(call -> {
