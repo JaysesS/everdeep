@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {"item": "minecraft:magma_cream"},
+    {"item": "minecraft:amethyst_shard"},
+    {"item": "minecraft:string"},
+    {"item": "minecraft:gold_nugget"}
+  ],
+  "result": {"id": "everdeep:fire_ward", "count": 1}
+}

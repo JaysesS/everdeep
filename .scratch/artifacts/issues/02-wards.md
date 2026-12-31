@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 
@@ -16,6 +16,16 @@ Blocked by: 01
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — В первой модели снижает остаток после обычной защиты на 15/25/40/55/75% только для соответствующих источников. Падение не меняется.
-- [ ] **Данные для игроков** — Видны вид, редкость, источник защиты и фактическая потеря здоровья без штрафов.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — В первой модели снижает остаток после обычной защиты на 15/25/40/55/75% только для соответствующих источников. Падение не меняется.
+- [x] **Данные для игроков** — Видны вид, редкость, источник защиты и фактическая потеря здоровья без штрафов.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+Сценарий 33 проверен через Siege и событие урона. Оберег лучника действует на прямое попадание стрелы, огненный оберег — на огонь и лаву. Редкости от обычной до легендарной по [первой модели](../../balance/spec.md#артефакты) оставляют из 10 единиц после обычной защиты 8,5 / 7,5 / 6 / 4,5 / 2,5. Дополнительного уменьшения при одновременном ношении нет. Трезубец, падение и союзник без оберегов получают исходный урон. Легендарное перо по-прежнему полностью защищает от падения. Проверены отдельное попадание и последующее горение, одинаковый результат для лавы с тегом огня и без, перенос между сумками, в руки и инвентарь, отказ от второго экземпляра.
+
+Оба предмета используют сохранение редкости и перенос из 08.01. Переводы и подсказки указывают вид, редкость, источник и процент. Изменение здоровья отражается штатными сердцами. Для известного рецепта предварительно приняты осколок аметиста, золотой самородок, нить и `minecraft:magma_cream` либо `minecraft:arrow`. Проверены рецепты, модели, иконки и четыре улучшения. Постоянное открытие и ограничение доступа — [12.06](../../permanent-rewards/issues/06-equipment.md).
+
+`./gradlew -q test --tests '*Artifact*Test' --tests '*Bag*Test' --tests '*CreativePickupTest' --tests '*Jetpack*Test' --tests '*Observer*Test' --tests '*InventoryLossTest' --tests '*CoreStorageTest' --tests '*Defeat*Test'` (201), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test' --tests '*Bag*Test' --tests '*CoreRecipeTest' --tests '*StoragePacketsTest' --tests '*CreativePickupTest' --tests '*HandDrill*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*CoreInputTest' --tests '*LavaCool*Test' --tests '*Jetpack*Test' --tests '*Artifact*Test'` (961), `./gradlew -q build` (968) прошли без ошибок и пропусков. Проверены JAR 0.1.0, основной класс, метаданные, mixin, 44 JSON, совпадение 130 ключей переводов, отсутствие тестовых NBT и `git diff --check`. Minecraft не запускался.
+
+На собранном JAR командами `javap -p -c -s` и `javap -v` сверены подключение события, порядок защиты и разделение сторон. В ресурсах игры проверены теги огня и падения. На изолированном стенде с подменой окружения `javac -proc:none` и `java -ea` проверены 20 сочетаний оберегов и редкостей, пять источников, отдельный участник, отказы и регрессии пера (90 сочетаний).

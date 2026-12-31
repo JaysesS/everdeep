@@ -10,7 +10,12 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.inventory.ClickType;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -18,6 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static dev.jayse.everdeep.siege.Artifacts.Return.*;
 import static net.minecraft.world.inventory.ClickType.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest.Item> {
     record Item(Artifacts.Kind kind, GearRarity rarity, List<Item> bag, int count) {
@@ -212,5 +219,38 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         inventory.put(0, outer);
         assertFalse(Siege.canCarry(this, feather, -1));
         assertEquals(10, Siege.artifacts(this).damage(Artifacts.Harm.FALL, 10));
+    }
+
+    @Test
+    void scenario33TheServerReducesTheRemainingHitAccordingToItsSpecificDamageSource() {
+        inventory.put(40, new Item(Artifacts.Kind.ARCHER_WARD, GearRarity.RARE, null));
+        inventory.put(2, new Item(null, null, List.of(feather,
+                new Item(Artifacts.Kind.FIRE_WARD, GearRarity.EPIC, null))));
+        var arrow = mock(DamageSource.class);
+        when(arrow.is(DamageTypes.ARROW)).thenReturn(true);
+        assertEquals(6, hit(arrow));
+        var trident = mock(DamageSource.class);
+        when(trident.is(DamageTypes.TRIDENT)).thenReturn(true);
+        when(trident.is(DamageTypeTags.IS_PROJECTILE)).thenReturn(true);
+        assertEquals(10, hit(trident));
+        var lava = mock(DamageSource.class);
+        when(lava.is(DamageTypes.LAVA)).thenReturn(true);
+        assertEquals(4.5f, hit(lava));
+        when(lava.is(DamageTypeTags.IS_FIRE)).thenReturn(true);
+        assertEquals(4.5f, hit(lava));
+        var fire = mock(DamageSource.class);
+        when(fire.is(DamageTypeTags.IS_FIRE)).thenReturn(true);
+        assertEquals(4.5f, hit(fire));
+        var fall = mock(DamageSource.class);
+        when(fall.is(DamageTypeTags.IS_FALL)).thenReturn(true);
+        assertEquals(0, hit(fall));
+    }
+
+    private float hit(DamageSource source) {
+        var damage = new DamageContainer(source, 15);
+        damage.setNewDamage(10);
+        CarriedArtifacts.protect(this, new LivingDamageEvent.Pre(null, damage));
+        assertEquals(15, damage.getOriginalDamage());
+        return damage.getNewDamage();
     }
 }

@@ -6,6 +6,8 @@ import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -50,8 +52,20 @@ public record CarriedArtifacts(Inventory inventory) implements Artifacts.Invento
     @Override public GearRarity rarity(ItemStack stack) { return GearItem.rarity(stack); }
 
     public static void onDamage(LivingDamageEvent.Pre event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !event.getSource().is(DamageTypeTags.IS_FALL)) return;
-        var worn = Siege.artifacts(new CarriedArtifacts(player.getInventory()));
-        event.setNewDamage(worn.damage(Artifacts.Harm.FALL, event.getNewDamage()));
+        if (event.getEntity() instanceof ServerPlayer player) protect(new CarriedArtifacts(player.getInventory()), event);
+    }
+
+    static void protect(Artifacts.Inventory<?> inventory, LivingDamageEvent.Pre event) {
+        var source = harm(event.getSource());
+        if (source == Artifacts.Harm.OTHER) return;
+        event.setNewDamage(Siege.artifacts(inventory).damage(source, event.getNewDamage()));
+    }
+
+    private static Artifacts.Harm harm(DamageSource source) {
+        if (source.is(DamageTypeTags.IS_FALL)) return Artifacts.Harm.FALL;
+        if (source.is(DamageTypes.ARROW)) return Artifacts.Harm.ARROW;
+        if (source.is(DamageTypes.LAVA)) return Artifacts.Harm.LAVA;
+        if (source.is(DamageTypeTags.IS_FIRE)) return Artifacts.Harm.FIRE;
+        return Artifacts.Harm.OTHER;
     }
 }
