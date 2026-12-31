@@ -55,7 +55,6 @@ class ArtifactWindTest {
         assertEquals(expected, effects.windPercent(true, false));
         assertEquals(0, effects.windPercent(false, false));
         assertEquals(0, effects.windPercent(true, true), "Jetpack thrust suppresses the walking bonus");
-        assertEquals(expected, effects.windPercent(true, false), "An ordinary jump keeps the walking bonus");
         assertEquals(0, Siege.artifacts(new Player()).windPercent(true, false));
         for (var source : Artifacts.Harm.values()) assertEquals(10, effects.damage(source, 10));
     }
