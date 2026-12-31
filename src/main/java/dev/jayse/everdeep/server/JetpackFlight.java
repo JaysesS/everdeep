@@ -25,6 +25,7 @@ public final class JetpackFlight {
 
     private int heldTicks;
     private boolean lifting;
+    private boolean confirmingHeight;
     private ItemStack requested;
 
     public void input(ServerPlayer player, boolean held) {
@@ -35,6 +36,21 @@ public final class JetpackFlight {
 
     void input(boolean held) {
         heldTicks = held ? 4 : 0;
+    }
+
+    public boolean transferring(Vec3 pending) {
+        return pending != null && !confirmingHeight;
+    }
+
+    // Vanilla moves back to the pending position when the receipt arrives.
+    public Vec3 pendingPosition(Vec3 pending, double y) {
+        return pending != null && confirmingHeight && lifting ? new Vec3(pending.x, y, pending.z) : pending;
+    }
+
+    void confirmHeight(Runnable send) {
+        send.run();
+        // The teleport hook first cancels all previous inputs, including our own.
+        confirmingHeight = true;
     }
 
     public void tick(ServerPlayer player, boolean teleporting) {
@@ -61,13 +77,15 @@ public final class JetpackFlight {
         requested = null;
         if (wasLifting) {
             // Confirm the last server height once before accepting client gravity again.
-            player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(),
-                    Set.of(RelativeMovement.X, RelativeMovement.Z, RelativeMovement.X_ROT, RelativeMovement.Y_ROT));
+            confirmHeight(() -> player.connection.teleport(player.getX(), player.getY(), player.getZ(),
+                    player.getYRot(), player.getXRot(),
+                    Set.of(RelativeMovement.X, RelativeMovement.Z, RelativeMovement.X_ROT, RelativeMovement.Y_ROT)));
         }
     }
 
     public void cancel() {
         requested = null;
+        confirmingHeight = false;
         lifting = false;
         heldTicks = 0;
     }

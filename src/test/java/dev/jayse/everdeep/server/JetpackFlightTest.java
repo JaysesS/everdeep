@@ -74,4 +74,46 @@ class JetpackFlightTest {
         assertFalse(flight.lifting());
         assertEquals(136, pack.remaining());
     }
+
+    @Test
+    void shortBurstsBeforeTheHeightReceiptAreNotLost() {
+        for (int receipt : new int[]{2, 3, 5}) {
+            var engine = new JetpackFlight();
+            var pack = new Jetpack(GearRarity.COMMON, 0);
+            var held = new boolean[]{true, false, true, true, false, false};
+            Vec3 pending = null;
+            double y = 40;
+            for (int i = 0; i < held.length; i++) {
+                if (i == receipt && pending != null) {
+                    y = pending.y;
+                    pending = null;
+                }
+                boolean lifting = engine.lifting();
+                engine.input(held[i] && !engine.transferring(pending));
+                var step = engine.step(siege, player, pack, true);
+                if (step.isPresent()) {
+                    pack = step.get().pack();
+                    y += step.get().rise();
+                    pending = engine.pendingPosition(pending, y);
+                } else if (lifting) {
+                    engine.confirmHeight(engine::cancel);
+                    pending = new Vec3(8, y, -12);
+                }
+            }
+            assertEquals(3, pack.spent(), "receipt tick " + receipt);
+            assertEquals(40.6, y, 1e-9, "receipt tick " + receipt);
+        }
+    }
+
+    @Test
+    void anActualPortalCancelsTheBurstEvenAfterAHeightCorrection() {
+        var pending = new Vec3(20, 64, 0);
+        flight.confirmHeight(flight::cancel);
+        flight.input(true);
+        flight.cancel();
+        assertTrue(flight.transferring(pending));
+        assertSame(pending, flight.pendingPosition(pending, 10));
+        assertTrue(flight.step(siege, player, new Jetpack(GearRarity.COMMON, 1), true).isEmpty());
+        assertFalse(flight.transferring(null));
+    }
 }

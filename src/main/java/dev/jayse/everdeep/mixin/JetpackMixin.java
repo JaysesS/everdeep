@@ -20,14 +20,17 @@ abstract class JetpackMixin implements JetpackFlight.Controls {
     @Unique private final JetpackFlight everdeep$flight = new JetpackFlight();
 
     @Override public void everdeep$jetpackInput(boolean held) {
-        everdeep$flight.input(player, held && awaitingPositionFromClient == null);
+        everdeep$flight.input(player, held && !everdeep$flight.transferring(awaitingPositionFromClient));
     }
 
     // Before resetPosition records the coordinates restored after ServerPlayer.doTick.
     @Inject(method = "tick", at = @At("HEAD"))
     private void everdeep$lift(CallbackInfo callback) {
-        everdeep$flight.tick(player, awaitingPositionFromClient != null);
-        if (everdeep$flight.lifting()) clientIsFloating = false;
+        everdeep$flight.tick(player, everdeep$flight.transferring(awaitingPositionFromClient));
+        if (everdeep$flight.lifting()) {
+            clientIsFloating = false;
+            awaitingPositionFromClient = everdeep$flight.pendingPosition(awaitingPositionFromClient, player.getY());
+        }
     }
 
     // Leave the first read (finite coordinate validation) and horizontal movement intact.
