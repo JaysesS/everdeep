@@ -200,4 +200,28 @@ class AutoDrillTest implements AutoDrill.Ground {
         assertEquals(both, lift >= longShaft);
         if (both) assertEquals(4, lift - longShaft, 1e-9);
     }
+
+    @Test
+    void aFullSeriesAndBothRingsNeverShortenAnAutomaticDrillCycle() {
+        var miner = new TestBags.Player();
+        miner.inventory.put(0, new TestBags.Stack("miner_ring"));
+        miner.inventory.put(1, new TestBags.Stack("prospector_ring"));
+        var worn = Siege.artifacts(miner);
+        var owner = team.getFirst().id();
+        int steady = siege.mining(owner, worn).percent();
+        assertTrue(steady > 0);
+        assertTrue(siege.installDrill(MINING, machine, GearRarity.COMMON, () -> true));
+        assertEquals(1, siege.fuelDrill(machine, 1));
+        int ticks = siege.drillAt(machine).orElseThrow().seconds() * 20;
+        for (int i = 0; i < 5; i++) siege.mined(owner, worn, 9);
+        for (int i = 0; i < ticks - 1; i++) {
+            siege.advanceMining(1);
+            if (i % 20 == 0) siege.mined(owner, worn, 1);
+            assertTrue(siege.mining(owner, worn).percent() > steady);
+            run(1);
+        }
+        assertTrue(removed.isEmpty());
+        run(1);
+        assertEquals(9, removed.size());
+    }
 }

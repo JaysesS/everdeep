@@ -85,6 +85,7 @@ public final class HandDrilling implements HandDrill.World {
 
     private boolean finish() {
         if (!pass.advance(1, this)) return false;
+        MiningSpeed.mined(player, pass.mined());
         int left = stack.isEmpty() ? 0 : stack.getMaxDamage() - stack.getDamageValue();
         player.displayClientMessage(Component.translatable("everdeep.hand_drill.result", pass.mined(), left), true);
         return true;

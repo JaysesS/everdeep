@@ -35,6 +35,8 @@ public final class SiegeServer {
         NeoForge.EVENT_BUS.addListener(SiegePause::register);
         NeoForge.EVENT_BUS.addListener(SiegePause::limitCommands);
         NeoForge.EVENT_BUS.addListener(SiegePause::beforeTick);
+        NeoForge.EVENT_BUS.addListener(MiningSpeed::beforeTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, MiningSpeed::breakSpeed);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogin);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onLogout);
         NeoForge.EVENT_BUS.addListener(SiegePlayers::onClone);

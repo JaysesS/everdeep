@@ -72,6 +72,7 @@ public final class SiegeData extends SavedData {
     final CoreRepairs repairs = new CoreRepairs();
     final Map<UUID, MiningGate.Request> gateRequests = new HashMap<>();
     final Map<UUID, HandDrilling> drills = new HashMap<>();
+    final MiningSpeed mining = new MiningSpeed();
     BorderChangeListener miningBorder;
     boolean areaLoaded;
 
@@ -482,6 +483,7 @@ public final class SiegeData extends SavedData {
     }
 
     boolean onLogout(Participant member, List<Participant> remaining, Runnable checkpoint) {
+        mining.logout(member.id());
         boolean paused = siege.disconnected(member, remaining);
         // PlayerList saves the departing player's inventory immediately after this event.
         if (siege.siegeMembers().contains(member.id())) checkpoint.run();

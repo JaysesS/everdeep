@@ -1,0 +1,77 @@
+package dev.jayse.everdeep.server;
+
+import dev.jayse.everdeep.gear.CarriedArtifacts;
+import dev.jayse.everdeep.gear.HandDrillItem;
+import dev.jayse.everdeep.network.MiningSignal;
+import dev.jayse.everdeep.siege.Artifacts;
+import dev.jayse.everdeep.siege.Siege;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+public final class MiningSpeed {
+    private final Map<UUID, Integer> shown = new HashMap<>();
+
+    void update(Siege siege, UUID id, Artifacts worn, int blocks, Consumer<MiningSignal> send) {
+        if (blocks > 0) siege.mined(id, worn, blocks);
+        int percent = siege.mining(id, worn).percent();
+        if (shown.getOrDefault(id, 0) == percent) return;
+        if (percent == 0) shown.remove(id);
+        else shown.put(id, percent);
+        send.accept(new MiningSignal(percent));
+    }
+
+    void logout(UUID player) { shown.remove(player); }
+
+    private static Artifacts worn(ServerPlayer player) {
+        return Siege.artifacts(new CarriedArtifacts(player.getInventory()));
+    }
+
+    // The overworld ticks once before players and completed drill passes, even before a core exists.
+    static void beforeTick(LevelTickEvent.Pre event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level != level.getServer().overworld()) return;
+        var server = level.getServer();
+        var data = SiegeData.get(server);
+        if (!data.readable()) return;
+        if (server.tickRateManager().runsNormally()) data.siege().advanceMining(1);
+        for (var player : server.getPlayerList().getPlayers()) sync(data, player, 0);
+    }
+
+    public static void inventoryChanged(ServerPlayer player) {
+        if (player.connection == null || !player.server.isSameThread()) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable()) sync(data, player, 0);
+    }
+
+    private static void sync(SiegeData data, ServerPlayer player, int blocks) {
+        data.mining.update(data.siege(), player.getUUID(), worn(player), blocks,
+                signal -> PacketDistributor.sendToPlayer(player, signal));
+    }
+
+    public static void harvested(ServerPlayer player, ItemStack tool) {
+        // A drill counts the whole square after its last block, even if tagged as a pickaxe.
+        if (tool.getItem() instanceof HandDrillItem || !tool.is(ItemTags.PICKAXES)) return;
+        mined(player, 1);
+    }
+
+    static void mined(ServerPlayer player, int blocks) {
+        if (blocks == 0 || player.isCreative() || SiegePause.restricted(player)) return;
+        var data = SiegeData.get(player.server);
+        if (data.readable()) sync(data, player, blocks);
+    }
+
+    static void breakSpeed(PlayerEvent.BreakSpeed event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !player.server.isSameThread()) return;
+        var data = SiegeData.get(player.server);
+        if (!data.readable()) return;
+        CarriedArtifacts.accelerate(event, data.siege().mining(player.getUUID(), worn(player)));
+    }
+}

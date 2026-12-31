@@ -1,16 +1,19 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.siege.Artifacts;
+import dev.jayse.everdeep.siege.MiningRings;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 public record CarriedArtifacts(Inventory inventory) implements Artifacts.Inventory<ItemStack> {
     // The selected hand is already in the hotbar. Count the cursor while moving items.
@@ -50,6 +53,14 @@ public record CarriedArtifacts(Inventory inventory) implements Artifacts.Invento
         return stack.getItem() instanceof ArtifactItem item ? item.kind() : null;
     }
     @Override public GearRarity rarity(ItemStack stack) { return GearItem.rarity(stack); }
+
+    public static void accelerate(PlayerEvent.BreakSpeed event, MiningRings.Bonus bonus) {
+        if (bonus.percent() == 0) return;
+        var tool = event.getEntity().getMainHandItem();
+        if (tool.is(ItemTags.PICKAXES) || tool.getItem() instanceof HandDrillItem) {
+            event.setNewSpeed(bonus.speed(event.getNewSpeed()));
+        }
+    }
 
     public static void onDamage(LivingDamageEvent.Pre event) {
         if (event.getEntity() instanceof ServerPlayer player) protect(new CarriedArtifacts(player.getInventory()), event);

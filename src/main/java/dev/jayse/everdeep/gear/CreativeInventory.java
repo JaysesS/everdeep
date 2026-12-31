@@ -2,6 +2,7 @@ package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.network.CreativeMove;
 import dev.jayse.everdeep.network.CreativePickup;
+import dev.jayse.everdeep.server.MiningSpeed;
 import dev.jayse.everdeep.server.SiegePause;
 import dev.jayse.everdeep.siege.CreativeTransfer;
 import dev.jayse.everdeep.siege.CreativeTransfer.Action;
@@ -53,7 +54,10 @@ public final class CreativeInventory {
                     var removed = change.before().copyWithCount(change.before().getCount() - change.after().getCount());
                     player.connection.handleSetCreativeModeSlot(new ServerboundSetCreativeModeSlotPacket(-1, removed));
                 });
-        if (result == Result.APPLIED) menu.broadcastChanges();
+        if (result == Result.APPLIED) {
+            menu.broadcastChanges();
+            MiningSpeed.inventoryChanged(player);
+        }
         if (result == Result.CONFLICT) ArtifactTransfers.explain(player);
         if (result == Result.STALE) player.displayClientMessage(Component.translatable("everdeep.artifact.changed"), true);
         if (result == Result.NO_SPACE) player.displayClientMessage(Component.translatable("everdeep.artifact.no_space"), true);

@@ -222,6 +222,7 @@ public final class Siege {
 
     private final Wave.Planner planner;
     private final Breach breach = new Breach();
+    private final MiningRings rings = new MiningRings();
     private View current;
     private GolemCombat golem;
     private Builder builder;
@@ -323,6 +324,18 @@ public final class Siege {
 
     public static <T> Artifacts artifacts(Artifacts.Inventory<T> player) {
         return Artifacts.carried(player);
+    }
+
+    public MiningRings.Bonus mining(UUID player, Artifacts worn) {
+        return rings.bonus(player, worn);
+    }
+
+    public void mined(UUID player, Artifacts worn, int blocks) {
+        if (!paused) rings.mined(player, worn, blocks);
+    }
+
+    public void advanceMining(int ticks) {
+        if (!paused) rings.advance(ticks);
     }
 
     public static <T> Optional<Bag.Session<T>> openBag(Bag.Owner<T> owner, int held) {
@@ -894,6 +907,7 @@ public final class Siege {
     }
 
     public boolean disconnected(Participant leaving, List<Participant> remaining) {
+        rings.remove(leaving.id());
         ready.remove(leaving.id());
         admit(leaving);
         if (current != null && current.stage == Stage.BATTLE && current.livingDefender(leaving.id())) {

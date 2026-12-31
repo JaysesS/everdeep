@@ -109,4 +109,26 @@ class ArtifactResourcesTest {
                     ArtifactItem.effect(ring, rarity));
         }
     }
+
+    @Test
+    void scenario35BothRingsShowThePermanentOrMaximumBonusAndTheDrillAcceptsEfficiency() throws IOException {
+        for (var ring : List.of(Artifacts.Kind.MINER_RING, Artifacts.Kind.PROSPECTOR_RING)) {
+            var material = ring == Artifacts.Kind.MINER_RING ? "minecraft:iron_pickaxe" : "minecraft:raw_gold";
+            assertEquals(List.of("minecraft:amethyst_shard", "minecraft:gold_nugget", material, "minecraft:string"),
+                    ingredients(ring));
+            for (var rarity : GearRarity.values()) {
+                assertEquals(Component.translatable("everdeep.artifact." + ring.path(), ring.bonus(rarity)),
+                        ArtifactItem.effect(ring, rarity));
+            }
+        }
+        var tag = json("data/minecraft/tags/item/enchantable/mining");
+        assertFalse(tag.get("replace").getAsBoolean());
+        assertEquals(List.of("everdeep:hand_drill"),
+                tag.getAsJsonArray("values").asList().stream().map(value -> value.getAsString()).toList());
+        for (var locale : List.of("en_us", "ru_ru")) {
+            var labels = json("assets/everdeep/lang/" + locale);
+            assertTrue(labels.get("everdeep.mining.bonus").getAsString().contains("%s%%"));
+            assertTrue(labels.get("everdeep.artifact.series").getAsString().contains("5"));
+        }
+    }
 }

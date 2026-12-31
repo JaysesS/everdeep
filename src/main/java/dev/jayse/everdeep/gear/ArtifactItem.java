@@ -31,6 +31,7 @@ public final class ArtifactItem extends Item implements GearItem {
         var rarity = GearItem.rarity(stack);
         lines.add(GearItem.rarityName(rarity));
         lines.add(effect(kind, rarity));
+        if (kind == Artifacts.Kind.PROSPECTOR_RING) lines.add(Component.translatable("everdeep.artifact.series"));
         lines.add(Component.translatable("everdeep.artifact.limit"));
         GearItem.upgradeHint(rarity, lines);
     }

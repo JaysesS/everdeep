@@ -1,0 +1,23 @@
+package dev.jayse.everdeep.mixin;
+
+import dev.jayse.everdeep.server.MiningSpeed;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(ServerGamePacketListenerImpl.class)
+abstract class MiningInventoryMixin {
+    @Shadow public ServerPlayer player;
+
+    // Check whole actions, not intermediate slots. Two actions can remove and return a ring in one tick.
+    @Inject(method = {"handleContainerClick", "handleContainerClose", "handleSetCreativeModeSlot",
+            "handleInteract", "handleUseItemOn", "handlePlayerAction", "handlePlaceRecipe", "handleSelectTrade"},
+            at = @At("RETURN"))
+    private void everdeep$afterTransfer(CallbackInfo callback) {
+        MiningSpeed.inventoryChanged(player);
+    }
+}

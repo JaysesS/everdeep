@@ -15,6 +15,7 @@ import dev.jayse.everdeep.network.CreativeMove;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.JetpackPackets;
+import dev.jayse.everdeep.network.MiningSignal;
 import dev.jayse.everdeep.network.StoragePackets;
 import dev.jayse.everdeep.server.AutoDrillBlock;
 import dev.jayse.everdeep.server.BaseConstruction;
@@ -97,6 +98,9 @@ public final class Everdeep {
         bus.addListener((RegisterPayloadHandlersEvent event) -> CreativeMove.register(event));
         bus.addListener((RegisterPayloadHandlersEvent event) -> JetpackPackets.register(event, y -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.JetpackControls.height(y);
+        }));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> MiningSignal.register(event, signal -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.MiningOverlay.show(signal);
         }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> GolemSignal.register(event, signal -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.GolemAlert.show(signal);
