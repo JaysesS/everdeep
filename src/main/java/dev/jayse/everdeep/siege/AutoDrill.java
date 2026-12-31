@@ -1,15 +1,25 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
 public final class AutoDrill {
     // First model: a stack covers 15 minutes on stone even at legendary speed.
     public static final int BLOCKS_PER_COAL = 64;
 
-    public record State(GearRarity rarity, long fuel, int depth, int progress, int next) {
-        public static State empty(GearRarity rarity) { return new State(rarity, 0, 0, 0, 0); }
+    public record State(GearRarity rarity, long fuel, int depth, int progress, int next, int duration,
+                        Set<Integer> stopped) {
+        public State { stopped = Set.copyOf(stopped); }
+
+        public static State fresh(GearRarity rarity, int remainder) {
+            return new State(rarity, remainder, 0, 0, 0, 0, Set.of());
+        }
 
         public int side() { return 3 + 2 * rarity.ordinal(); }
 
@@ -24,27 +34,56 @@ public final class AutoDrill {
         }
     }
 
+    public record Dismantled(GearRarity rarity, long fuel) {
+        public long coal() { return fuel / BLOCKS_PER_COAL; }
+        public int remainder() { return (int) (fuel % BLOCKS_PER_COAL); }
+
+        public void returnCoal(IntConsumer giveStack) {
+            for (long left = coal(); left > 0; left -= 64) giveStack.accept((int) Math.min(left, 64));
+        }
+    }
+
+    public sealed interface Target {}
+    public enum Surface implements Target { AIR, BARRIER, UNLOADED }
+    public record Rock(float hardness, HandDrill.Level required) implements Target {}
+
     public interface Ground {
-        boolean stone(Cell part);
-        Map<String, Integer> mine(Cell part);
+        Target target(Cell part);
+        Optional<Map<String, Integer>> mine(Cell part, HandDrill.Level tool);
     }
 
     private final GearRarity rarity;
+    private final Predicate<Cell> protectedCell;
+    private final HandDrill.Level level;
+    private final int side;
+    private final int stoneTicks;
+    private final Set<Integer> stopped;
+    private int duration;
     private long fuel;
     private int depth;
     private int progress;
     private int next;
     private boolean running;
 
-    AutoDrill(State state) {
+    AutoDrill(State state, Predicate<Cell> protectedCell) {
+        this.protectedCell = protectedCell;
         rarity = state.rarity;
+        level = HandDrill.Level.forRarity(rarity);
+        side = state.side();
+        stoneTicks = state.seconds() * 20;
+        stopped = new HashSet<>(state.stopped);
+        duration = state.duration;
         fuel = state.fuel;
         depth = state.depth;
         progress = state.progress;
         next = state.next;
     }
 
-    public State state() { return new State(rarity, fuel, depth, progress, next); }
+    public State state() { return new State(rarity, fuel, depth, progress, next, duration, stopped); }
+
+    boolean running() { return running; }
+
+    Dismantled pack() { return new Dismantled(rarity, fuel); }
 
     int fuel(int coal) {
         if (coal <= 0 || running) return 0;
@@ -54,32 +93,78 @@ public final class AutoDrill {
     }
 
     boolean advance(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
-        if (fuel <= 0 || running) return false;
-        int ticks = state().seconds() * 20;
-        if (progress < ticks) progress++;
-        if (progress < ticks) return true;
+        if (fuel <= 0 || running || stopped.size() == side * side) return false;
         running = true;
         try {
-            int side = state().side();
-            var items = new HashMap<String, Integer>();
-            while (next < side * side && fuel > 0) {
-                var cell = machine.offset(next % side - side / 2, -depth - 1, next / side - side / 2);
-                if (!ground.stone(cell)) break;
-                var drops = ground.mine(cell);
-                if (drops.isEmpty()) break;
-                drops.forEach((id, count) -> items.merge(id, count, Integer::sum));
-                fuel--;
-                next++;
+            if (duration == 0) duration = measure(machine, ground);
+            if (duration == 0) return false;
+            boolean waiting = progress < duration;
+            if (waiting) progress++;
+            if (progress < duration) return true;
+            int required = measure(machine, ground);
+            if (required == 0) return waiting;
+            if (required > duration) {
+                duration = required;
+                return true;
             }
-            if (next == side * side) {
-                depth++;
-                next = 0;
-                progress = 0;
-            }
-            items.forEach(deliver);
-            return true;
+            return mineLayer(machine, ground, deliver) || waiting;
         } finally {
             running = false;
         }
+    }
+
+    private Cell cell(Cell machine, int column) {
+        return machine.offset(column % side - side / 2, -depth - 1, column / side - side / 2);
+    }
+
+    private Target target(Cell pos, Ground ground) {
+        if (protectedCell.test(pos)) return Surface.BARRIER;
+        var target = ground.target(pos);
+        if (target instanceof Rock rock && (rock.hardness < 0 || rock.required.ordinal() > level.ordinal())) {
+            return Surface.BARRIER;
+        }
+        return target;
+    }
+
+    private int ticks(Rock rock) {
+        return Math.max(1, (int) Math.ceil(stoneTicks * (double) rock.hardness / 1.5));
+    }
+
+    private int measure(Cell machine, Ground ground) {
+        int ticks = 1;
+        for (int i = next; i < side * side; i++) {
+            if (stopped.contains(i)) continue;
+            var target = target(cell(machine, i), ground);
+            if (target == Surface.UNLOADED) return 0;
+            if (target instanceof Rock rock) ticks = Math.max(ticks, ticks(rock));
+        }
+        return ticks;
+    }
+
+    private boolean mineLayer(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
+        int start = next;
+        var items = new HashMap<String, Integer>();
+        for (; next < side * side; next++) {
+            if (stopped.contains(next)) continue;
+            var cell = cell(machine, next);
+            var target = target(cell, ground);
+            if (target == Surface.UNLOADED) break;
+            if (target == Surface.BARRIER) stopped.add(next);
+            if (!(target instanceof Rock rock)) continue;
+            if (fuel == 0 || ticks(rock) > progress) break;
+            var drops = ground.mine(cell, level);
+            if (drops.isEmpty()) break;
+            drops.get().forEach((id, count) -> items.merge(id, count, Integer::sum));
+            fuel--;
+        }
+        boolean advanced = next != start;
+        if (next == side * side) {
+            if (stopped.size() < side * side) depth++;
+            next = 0;
+            progress = 0;
+            duration = 0;
+        }
+        items.forEach(deliver);
+        return advanced;
     }
 }

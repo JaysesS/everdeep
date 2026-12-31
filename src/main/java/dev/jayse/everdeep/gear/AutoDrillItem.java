@@ -1,5 +1,7 @@
 package dev.jayse.everdeep.gear;
 
+import com.mojang.serialization.Codec;
+import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.server.SiegeData;
 import dev.jayse.everdeep.server.SiegePause;
 import dev.jayse.everdeep.server.SiegePlayers;
@@ -19,6 +21,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class AutoDrillItem extends BlockItem implements GearItem {
+    public static final Codec<Integer> FUEL = Codec.intRange(1, AutoDrill.BLOCKS_PER_COAL - 1);
+
     public AutoDrillItem(Block block, Properties properties) {
         super(block, properties.stacksTo(1));
     }
@@ -55,7 +59,8 @@ public final class AutoDrillItem extends BlockItem implements GearItem {
         }
         var cell = SiegeData.cell(context.getClickedPos());
         var rarity = GearItem.rarity(context.getItemInHand());
-        boolean placed = data.siege().installDrill(world, cell, rarity, () -> super.placeBlock(context, state));
+        int remainder = context.getItemInHand().getOrDefault(Everdeep.DRILL_FUEL.get(), 0);
+        boolean placed = data.siege().installDrill(world, cell, rarity, remainder, () -> super.placeBlock(context, state));
         if (placed) data.setDirty();
         else if (world != Siege.Dimension.MINING) {
             player.sendSystemMessage(Component.translatable("everdeep.auto_drill.mine_only"));
@@ -65,6 +70,13 @@ public final class AutoDrillItem extends BlockItem implements GearItem {
 
     public static Component speed(AutoDrill.State state) {
         return Component.translatable("everdeep.auto_drill.speed", state.side(), state.side(), state.seconds());
+    }
+
+    public ItemStack recovered(AutoDrill.Dismantled machine) {
+        var stack = new ItemStack(this);
+        setRarity(stack, machine.rarity());
+        if (machine.remainder() > 0) stack.set(Everdeep.DRILL_FUEL.get(), machine.remainder());
+        return stack;
     }
 
     public static Component status(AutoDrill.State state) {
@@ -77,8 +89,12 @@ public final class AutoDrillItem extends BlockItem implements GearItem {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var rarity = GearItem.rarity(stack);
         lines.add(GearItem.rarityName(rarity));
-        lines.add(speed(AutoDrill.State.empty(rarity)));
+        int fuel = stack.getOrDefault(Everdeep.DRILL_FUEL.get(), 0);
+        var state = AutoDrill.State.fresh(rarity, fuel);
+        lines.add(speed(state));
+        if (fuel > 0) lines.add(status(state));
         lines.add(Component.translatable("everdeep.auto_drill.use"));
+        lines.add(Component.translatable("everdeep.auto_drill.dismantle"));
         GearItem.upgradeHint(rarity, lines);
     }
 }

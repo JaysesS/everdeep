@@ -1,14 +1,17 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.gear.AutoDrillItem;
+import dev.jayse.everdeep.gear.BagPickup;
 import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.siege.AutoDrill;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.HandDrill;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.ObjIntConsumer;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
@@ -24,9 +27,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 public final class AutoDrillBlock extends Block {
     public AutoDrillBlock(Properties properties) { super(properties); }
@@ -73,6 +77,33 @@ public final class AutoDrillBlock extends Block {
     }
 
     @Override
+    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player,
+                                       boolean harvest, FluidState fluid) {
+        if (level.isClientSide || level.dimension() != MiningGate.WORLD) {
+            return super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid);
+        }
+        if (!(player instanceof ServerPlayer miner) || !miner.isAlive() || miner.isSpectator()
+                || SiegePause.restricted(miner)) return false;
+        var data = SiegeData.get(miner.server);
+        if (!data.readable() || !level.getBlockState(pos).is(this)) return false;
+        var siege = data.siege();
+        var cell = SiegeData.cell(pos);
+        if (siege.drillAt(cell).isEmpty()) {
+            return super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid);
+        }
+        var returned = siege.dismantleDrill(cell,
+                () -> super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid));
+        if (returned.isEmpty()) return false;
+        data.setDirty();
+        var packed = returned.get();
+        return BagPickup.giveAndSync(miner, () -> {
+            ItemHandlerHelper.giveItemToPlayer(miner, ((AutoDrillItem) asItem()).recovered(packed));
+            packed.returnCoal(count -> ItemHandlerHelper.giveItemToPlayer(miner, new ItemStack(Items.COAL, count)));
+            return true;
+        });
+    }
+
+    @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
         super.onRemove(state, level, pos, replacement, moving);
         if (replacement.is(this) || !(level instanceof ServerLevel mine) || level.dimension() != MiningGate.WORLD) return;
@@ -98,24 +129,39 @@ public final class AutoDrillBlock extends Block {
     }
 
     private record Ground(ServerLevel mine, BlockPos machine) implements AutoDrill.Ground {
-        @Override public boolean stone(Cell part) {
+        @Override public AutoDrill.Target target(Cell part) {
             var pos = SiegeData.pos(part);
-            return loaded(mine, pos) && mine.getWorldBorder().isWithinBounds(pos)
-                    && mine.getBlockState(machine).getBlock() instanceof AutoDrillBlock
-                    && mine.getBlockState(pos).is(Blocks.STONE);
+            if (!mine.isInWorldBounds(pos) || !mine.getWorldBorder().isWithinBounds(pos)) return AutoDrill.Surface.BARRIER;
+            if (!loaded(mine, pos) || !(mine.getBlockState(machine).getBlock() instanceof AutoDrillBlock)) {
+                return AutoDrill.Surface.UNLOADED;
+            }
+            var state = mine.getBlockState(pos);
+            if (state.isAir()) return AutoDrill.Surface.AIR;
+            if (!state.getFluidState().isEmpty() || state.hasBlockEntity() || state.getBlock() instanceof MiningGate
+                    || state.getBlock() instanceof AutoDrillBlock) return AutoDrill.Surface.BARRIER;
+            float hardness = state.getDestroySpeed(mine, pos);
+            if (hardness < 0) return AutoDrill.Surface.BARRIER;
+            if (!state.requiresCorrectToolForDrops() || new ItemStack(Items.IRON_PICKAXE).isCorrectToolForDrops(state)) {
+                return new AutoDrill.Rock(hardness, HandDrill.Level.IRON);
+            }
+            if (new ItemStack(Items.DIAMOND_PICKAXE).isCorrectToolForDrops(state)) {
+                return new AutoDrill.Rock(hardness, HandDrill.Level.DIAMOND);
+            }
+            return AutoDrill.Surface.BARRIER;
         }
 
-        @Override public Map<String, Integer> mine(Cell part) {
+        @Override public Optional<Map<String, Integer>> mine(Cell part, HandDrill.Level tool) {
             var pos = SiegeData.pos(part);
             var state = mine.getBlockState(pos);
-            var drops = Block.getDrops(state, mine, pos, null, null, new ItemStack(Items.IRON_PICKAXE));
+            var pick = new ItemStack(tool == HandDrill.Level.IRON ? Items.IRON_PICKAXE : Items.DIAMOND_PICKAXE);
+            var drops = Block.getDrops(state, mine, pos, null, null, pick);
             var items = new HashMap<String, Integer>();
             for (var stack : drops) {
                 if (!stack.isEmpty()) items.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
                         stack.getCount(), Integer::sum);
             }
-            if (items.isEmpty() || mine.getBlockState(pos) != state || !mine.destroyBlock(pos, false)) return Map.of();
-            return items;
+            if (mine.getBlockState(pos) != state || !mine.destroyBlock(pos, false)) return Optional.empty();
+            return Optional.of(items);
         }
     }
 }

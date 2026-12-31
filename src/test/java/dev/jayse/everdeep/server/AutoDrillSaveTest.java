@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.siege.AutoDrill;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GearRarity;
+import dev.jayse.everdeep.siege.HandDrill;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.io.ByteArrayInputStream;
@@ -14,6 +15,7 @@ import java.math.BigInteger;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -28,15 +30,17 @@ class AutoDrillSaveTest implements AutoDrill.Ground {
     private final Cell core = new Cell(-4, 70, 10);
     private final Cell machine = new Cell(-17, 0, 38);
     private final Set<Cell> removed = new HashSet<>();
+    private Cell barrier;
 
-    public boolean stone(Cell part) {
+    public AutoDrill.Target target(Cell part) {
         assertFalse(removed.contains(part), "repeated cell " + part);
-        return true;
+        if (part.equals(barrier)) return AutoDrill.Surface.BARRIER;
+        return new AutoDrill.Rock(1.5f, HandDrill.Level.IRON);
     }
 
-    public Map<String, Integer> mine(Cell part) {
+    public Optional<Map<String, Integer>> mine(Cell part, HandDrill.Level tool) {
         assertTrue(removed.add(part));
-        return Map.of(STOCK, 1);
+        return Optional.of(Map.of(STOCK, 1));
     }
 
     private Siege reload(Siege siege) throws IOException {
@@ -97,6 +101,39 @@ class AutoDrillSaveTest implements AutoDrill.Ground {
         var data = SiegeData.load(old, ZOMBIES);
         assertTrue(data.readable());
         assertTrue(data.siege().installedDrills().isEmpty());
-        assertEquals(11, data.save(new CompoundTag(), null).getInt("format"));
+        assertEquals(12, data.save(new CompoundTag(), null).getInt("format"));
+    }
+
+    @Test
+    void aBlockedColumnRemainsClosedAcrossRestart() throws IOException {
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, Wave.announce(1, 1, core, ZOMBIES)));
+        assertTrue(siege.installDrill(MINING, machine, GearRarity.COMMON, () -> true));
+        siege.fuelDrill(machine, 2);
+        barrier = new Cell(machine.x(), machine.y() - 1, machine.z());
+        int ticks = siege.drillAt(machine).orElseThrow().seconds() * 20;
+        for (int i = 0; i < ticks; i++) siege.runDrill(machine, this, List.of());
+        assertEquals(8, removed.size());
+        var restored = reload(siege);
+        for (int i = 0; i < ticks; i++) restored.runDrill(machine, this, List.of());
+        assertEquals(16, removed.size());
+        assertFalse(removed.contains(new Cell(machine.x(), machine.y() - 2, machine.z())));
+    }
+
+    @Test
+    void formatElevenContinuesStoneWithOnlyTheRemainingTick() {
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, Wave.announce(1, 1, core, ZOMBIES)));
+        assertTrue(siege.installDrill(MINING, machine, GearRarity.COMMON, () -> true));
+        siege.fuelDrill(machine, 1);
+        var drill = siege.drillAt(machine).orElseThrow();
+        for (int i = 1; i < drill.seconds() * 20; i++) siege.runDrill(machine, this, List.of());
+        var legacy = new SiegeData(siege).save(new CompoundTag(), null);
+        legacy.putInt("format", 11);
+        var device = legacy.getList("autoDrills", CompoundTag.TAG_COMPOUND).getCompound(0);
+        device.remove("duration");
+        device.remove("stopped");
+        var restored = SiegeData.load(legacy, ZOMBIES).siege();
+        assertTrue(restored.runDrill(machine, this, List.of()));
+        assertEquals(9, removed.size());
+        assertEquals(drill.fuel() - 9, restored.drillAt(machine).orElseThrow().fuel());
     }
 }

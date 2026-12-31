@@ -692,8 +692,13 @@ public final class Siege {
     }
 
     public boolean installDrill(Dimension dimension, Cell pos, GearRarity rarity, BooleanSupplier place) {
+        return installDrill(dimension, pos, rarity, 0, place);
+    }
+
+    public boolean installDrill(Dimension dimension, Cell pos, GearRarity rarity, int remainder, BooleanSupplier place) {
         if (dimension != Dimension.MINING || paused || !canStayInMine(expeditions.generation())) return false;
-        var machine = new AutoDrill(AutoDrill.State.empty(rarity));
+        if (remainder < 0 || remainder >= AutoDrill.BLOCKS_PER_COAL) return false;
+        var machine = new AutoDrill(AutoDrill.State.fresh(rarity, remainder), this::protectedFromDrilling);
         if (machines.putIfAbsent(pos, machine) != null) return false;
         if (place.getAsBoolean()) return true;
         machines.remove(pos, machine);
@@ -709,11 +714,27 @@ public final class Siege {
     }
 
     public void restoreDrill(Cell pos, AutoDrill.State saved) {
-        machines.putIfAbsent(pos, new AutoDrill(saved));
+        machines.putIfAbsent(pos, new AutoDrill(saved, this::protectedFromDrilling));
+    }
+
+    private boolean protectedFromDrilling(Cell part) {
+        var exit = expeditions.exit();
+        return machines.containsKey(part) || exit != null && (exit.equals(part) || MiningPortals.frame(exit, part));
     }
 
     public boolean removeDrill(Cell pos) {
         return machines.remove(pos) != null;
+    }
+
+    public Optional<AutoDrill.Dismantled> dismantleDrill(Cell pos, BooleanSupplier remove) {
+        var machine = machines.get(pos);
+        if (machine == null || machine.running() || paused || !canStayInMine(expeditions.generation())) {
+            return Optional.empty();
+        }
+        machines.remove(pos);
+        if (remove.getAsBoolean()) return Optional.of(machine.pack());
+        machines.putIfAbsent(pos, machine);
+        return Optional.empty();
     }
 
     public int fuelDrill(Cell pos, int coal) {

@@ -24,7 +24,16 @@ public record HandDrill(GearRarity rarity, int damage) {
                     at(center, -1, -1), at(center, 1, -1), at(center, -1, 1), at(center, 1, 1));
         }
     }
-    public enum Level { IRON, DIAMOND }
+    public enum Level {
+        IRON, DIAMOND;
+
+        static Level forRarity(GearRarity rarity) {
+            return switch (rarity) {
+                case COMMON, UNCOMMON -> IRON;
+                default -> DIAMOND;
+            };
+        }
+    }
 
     public record Rock(String id, Level required, float hardness, boolean liquid, boolean hasBlockEntity, boolean placed) {
         boolean accessible(Level level) {
@@ -54,10 +63,7 @@ public record HandDrill(GearRarity rarity, int damage) {
     public float speedMultiplier() { return 1f + rarity.ordinal() * .25f; }
 
     public Level level() {
-        return switch (rarity) {
-            case COMMON, UNCOMMON -> Level.IRON;
-            default -> Level.DIAMOND;
-        };
+        return Level.forRarity(rarity);
     }
 
     Optional<Pass> start(Cell center, Axis axis, World world, Predicate<Cell> allowed) {

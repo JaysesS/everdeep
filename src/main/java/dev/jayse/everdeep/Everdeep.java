@@ -56,6 +56,8 @@ public final class Everdeep {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GearRarity>> GEAR_RARITY =
             COMPONENTS.registerComponentType("gear_rarity", builder -> builder.persistent(GearItem.RARITY));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> DRILL_FUEL =
+            COMPONENTS.registerComponentType("drill_fuel", builder -> builder.persistent(AutoDrillItem.FUEL));
     public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> BAG_MENU =
             MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
     public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GearUpgrade>> BAG_UPGRADE =

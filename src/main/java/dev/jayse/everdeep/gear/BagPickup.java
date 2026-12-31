@@ -33,17 +33,20 @@ public final class BagPickup implements Bag.Pickup<ItemStack> {
         if (entity.isRemoved() || entity.getItem() != stack || stack.isEmpty()) return false;
         var pickup = new BagPickup(inventory, entity, stack, insert);
         var cargo = BagItem.cargo(stack);
-        if (inventory.player instanceof ServerPlayer player && player.isCreative()) {
-            return collectAndSyncCreativeSlots(player.inventoryMenu::getItems, ItemStack::copy, ItemStack::matches,
-                    () -> Siege.pickUp(cargo, pickup.bags, pickup),
-                    packet -> {
-                        PacketDistributor.sendToPlayer(player, packet);
-                        // ServerPlayer.take broadcasts again after pickup. Avoid a second,
-                        // potentially stale replacement after the player's next click.
-                        player.inventoryMenu.setRemoteSlot(packet.slot(), packet.stack());
-                    });
+        if (inventory.player instanceof ServerPlayer player) {
+            return giveAndSync(player, () -> Siege.pickUp(cargo, pickup.bags, pickup));
         }
         return Siege.pickUp(cargo, pickup.bags, pickup);
+    }
+
+    public static boolean giveAndSync(ServerPlayer player, BooleanSupplier give) {
+        if (!player.isCreative()) return give.getAsBoolean();
+        return collectAndSyncCreativeSlots(player.inventoryMenu::getItems, ItemStack::copy, ItemStack::matches,
+                give, packet -> {
+                    PacketDistributor.sendToPlayer(player, packet);
+                    // Avoid a second, potentially stale replacement after the player's next click.
+                    player.inventoryMenu.setRemoteSlot(packet.slot(), packet.stack());
+                });
     }
 
     // Creative category tabs ignore ordinary updates to the main inventory.

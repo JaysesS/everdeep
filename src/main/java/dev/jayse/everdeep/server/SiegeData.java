@@ -43,7 +43,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 11;
+    static final int FORMAT = 12;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -240,8 +240,11 @@ public final class SiegeData extends SavedData {
         }
         for (var item : tag.getList("autoDrills", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
+            var stopped = new HashSet<Integer>();
+            for (int column : entry.getIntArray("stopped")) stopped.add(column);
             var saved = new AutoDrill.State(GearRarity.valueOf(entry.getString("rarity")), entry.getLong("fuel"),
-                    entry.getInt("depth"), entry.getInt("progress"), entry.getInt("next"));
+                    entry.getInt("depth"), entry.getInt("progress"), entry.getInt("next"),
+                    entry.getInt("duration"), stopped);
             data.siege.restoreDrill(cell(BlockPos.of(entry.getLong("pos"))), saved);
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
@@ -665,6 +668,8 @@ public final class SiegeData extends SavedData {
             entry.putInt("depth", drill.depth());
             entry.putInt("progress", drill.progress());
             entry.putInt("next", drill.next());
+            entry.putInt("duration", drill.duration());
+            entry.putIntArray("stopped", drill.stopped().stream().mapToInt(Integer::intValue).sorted().toArray());
             machines.add(entry);
         }
         tag.put("autoDrills", machines);

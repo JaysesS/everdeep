@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -28,11 +29,13 @@ class AutoDrillTest implements AutoDrill.Ground {
     private final Siege siege = new Siege(ZOMBIES, Siege.View.preparation(core, 18000, Wave.announce(1, 2, core, ZOMBIES)));
     private final Set<Cell> removed = new HashSet<>();
 
-    @Override public boolean stone(Cell part) { return !removed.contains(part); }
+    @Override public AutoDrill.Target target(Cell part) {
+        return removed.contains(part) ? AutoDrill.Surface.AIR : new AutoDrill.Rock(1.5f, HandDrill.Level.IRON);
+    }
 
-    @Override public Map<String, Integer> mine(Cell part) {
+    @Override public Optional<Map<String, Integer>> mine(Cell part, HandDrill.Level tool) {
         assertTrue(removed.add(part), "mined twice " + part);
-        return Map.of(STONE, 1);
+        return Optional.of(Map.of(STONE, 1));
     }
 
     private void run(int ticks) {
@@ -141,10 +144,10 @@ class AutoDrillTest implements AutoDrill.Ground {
         var charged = siege.drillAt(machine).orElseThrow();
         run(charged.seconds() * 20 - 1);
         var broken = new AutoDrill.Ground() {
-            public boolean stone(Cell part) { return true; }
-            public Map<String, Integer> mine(Cell part) {
+            public AutoDrill.Target target(Cell part) { return new AutoDrill.Rock(1.5f, HandDrill.Level.IRON); }
+            public Optional<Map<String, Integer>> mine(Cell part, HandDrill.Level tool) {
                 assertFalse(siege.runDrill(machine, this, team));
-                return Map.of();
+                return Optional.empty();
             }
         };
         siege.runDrill(machine, broken, team);
