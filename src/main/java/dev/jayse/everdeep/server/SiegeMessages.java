@@ -5,6 +5,7 @@ import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 
 final class SiegeMessages {
@@ -61,10 +62,17 @@ final class SiegeMessages {
         var message = Component.empty();
         if (showResult) message.append(result(view)).append(" · ");
         message.append(phase).append(" · ♥ " + view.health());
-        if (view.stage() != Siege.Stage.REWARD) {
-            for (var group : view.wave().groups()) message.append(" · ").append(group(group));
-        }
+        attack(view, line -> message.append(" · ").append(line));
         return message;
+    }
+
+    static void attack(Siege.View view, Consumer<Component> show) {
+        if (view.stage() == Siege.Stage.REWARD) return;
+        var wave = view.wave();
+        if (wave.rushPercent() > 0 && (view.stage() == Siege.Stage.PREPARATION || view.stage() == Siege.Stage.BATTLE)) {
+            show.accept(Component.translatable("everdeep.siege.rush", wave.rushPercent()));
+        }
+        for (var group : wave.groups()) show.accept(group(group));
     }
 
     static Component result(Siege.View view) {

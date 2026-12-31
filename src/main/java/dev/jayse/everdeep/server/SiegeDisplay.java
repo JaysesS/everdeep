@@ -76,8 +76,6 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         chat.accept(Component.translatable("everdeep.core.status",
                 center.x(), center.y(), center.z(), view.health()));
         chat.accept(phase);
-        if (view.stage() != Siege.Stage.REWARD) {
-            for (var group : view.wave().groups()) chat.accept(SiegeMessages.group(group));
-        }
+        SiegeMessages.attack(view, chat);
     }
 }

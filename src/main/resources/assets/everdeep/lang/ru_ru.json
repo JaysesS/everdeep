@@ -33,6 +33,7 @@
   "everdeep.siege.preparation": "Подготовка к волне %s · Противников %s · %s · Монет %s",
   "everdeep.siege.battle": "Оборона · Волна %s · Противников %s · Монет %4$s",
   "everdeep.siege.group": "%s · %s × %s",
+  "everdeep.siege.rush": "Стремительный штурм · Скорость врагов +%s%%",
   "everdeep.siege.enemy": "%s · Волна %s",
   "everdeep.siege.mini_boss": "Мини-босс · %s",
   "everdeep.siege.fire_zombie": "Огнестойкий зомби",

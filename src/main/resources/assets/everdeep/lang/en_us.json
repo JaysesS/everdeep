@@ -33,6 +33,7 @@
   "everdeep.siege.preparation": "Preparing for wave %s · Enemies %s · %s · Coins %s",
   "everdeep.siege.battle": "Battle · Wave %s · Enemies %s · Coins %4$s",
   "everdeep.siege.group": "%s · %s × %s",
+  "everdeep.siege.rush": "Swift Assault · Enemy movement speed +%s%%",
   "everdeep.siege.enemy": "%s · Wave %s",
   "everdeep.siege.mini_boss": "Mini-boss · %s",
   "everdeep.siege.fire_zombie": "Fire-resistant Zombie",

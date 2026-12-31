@@ -7,7 +7,8 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
-public record Wave(int number, int participants, List<Group> groups, Cell portal) {
+public record Wave(int number, int participants, List<Group> groups, Cell portal, int rushPercent) {
+    private static final int RUSH_PERCENT = 20;
     public enum Enemy { ZOMBIE, SKELETON, SPIDER, FIRE_ZOMBIE, BREACH_GOLEM }
     private static final List<Enemy> REGULARS = List.of(Enemy.ZOMBIE, Enemy.SKELETON, Enemy.SPIDER, Enemy.FIRE_ZOMBIE);
 
@@ -54,7 +55,7 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
     public record Lava(int y, boolean source) {}
 
     public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded,
-                          Function<Cell, Lava> lavaSurface) {
+                          Function<Cell, Lava> lavaSurface, IntUnaryOperator eventDraw) {
         private Enemy regular(boolean moat) {
             int choice = draw.applyAsInt(REGULARS.size() + (moat ? 1 : 0));
             return choice == REGULARS.size() ? Enemy.FIRE_ZOMBIE : REGULARS.get(choice);
@@ -62,7 +63,7 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
     }
 
     public Wave(int number, int participants, List<Group> groups) {
-        this(number, participants, groups, null);
+        this(number, participants, groups, null, 0);
     }
 
     public Wave {
@@ -84,13 +85,14 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
             budget -= Rank.MINI_BOSS.cost();
             groups.add(new Group(planner.regular(portal.moat()), 1, portal.side(), Rank.MINI_BOSS));
         }
+        int rush = groups.isEmpty() && planner.eventDraw.applyAsInt(4) == 0 ? RUSH_PERCENT : 0;
         var counts = new EnumMap<Enemy, Integer>(Enemy.class);
         while (budget >= Rank.REGULAR.cost()) {
             counts.merge(planner.regular(portal.moat()), 1, Integer::sum);
             budget -= Rank.REGULAR.cost();
         }
         counts.forEach((type, count) -> groups.add(new Group(type, count, portal.side())));
-        return new Wave(number, participants, groups, portal.feet());
+        return new Wave(number, participants, groups, portal.feet(), rush);
     }
 
     public int count() {

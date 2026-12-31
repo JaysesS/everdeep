@@ -53,7 +53,7 @@ class WaveAdaptationTest {
         }
         int dry = dryWeight();
         var planner = new Wave.Planner(n -> n > dry ? n - 1 : 0,
-                p -> p.equals(ledge) ? p : null, (cx, cz) -> true, surface::get);
+                p -> p.equals(ledge) ? p : null, (cx, cz) -> true, surface::get, n -> n - 1);
         assertEquals(Siege.Placement.PLACED, place(new Siege(planner)));
         var wave = announced.getFirst();
         assertEquals(ledge, wave.portal());
@@ -79,7 +79,7 @@ class WaveAdaptationTest {
                 (cx, cz) -> cx != missingX || cz != missingZ, p -> {
                     if ((p.x() >> 4) == missingX && (p.z() >> 4) == missingZ) fail("unloaded terrain");
                     return surface.get(p);
-                });
+                }, n -> n - 1);
         var siege = new Siege(planner);
         assertEquals(Siege.Placement.PLACED, siege.placeCore(preview, Siege.Dimension.OVERWORLD, true, preview, site, team));
         assertEquals(sourceDistance > 0 ? FIRE_ZOMBIE : ZOMBIE, announced.getFirst().groups().getFirst().enemy());
@@ -102,7 +102,7 @@ class WaveAdaptationTest {
                 (cx, cz) -> ready.get() || cx != 1 || cz != -4, p -> {
                     if ((p.x() >> 4) == 1 && (p.z() >> 4) == -4) assertTrue(ready.get());
                     return surface.get(p);
-                });
+                }, n -> n - 1);
         var siege = new Siege(planner);
         if (knownSource) {
             assertEquals(Siege.Placement.LOADING, siege.placeCore(preview, Siege.Dimension.OVERWORLD, true, preview, site, team));
@@ -129,7 +129,7 @@ class WaveAdaptationTest {
             assertTrue(ready.get());
             return n > dry ? n - 1 : 0;
         }, p -> p.equals(north) ? p : null,
-                (cx, cz) -> cx != 0 || cz != -1 && (cz != -2 || ready.get()), surface::get);
+                (cx, cz) -> cx != 0 || cz != -1 && (cz != -2 || ready.get()), surface::get, n -> n - 1);
         var siege = new Siege(planner, reward, 2);
         assertTrue(siege.vote(1, voter, WaveRewards.Bonus.CORE, team, n -> fail()));
         var closed = siege.view().orElseThrow();
@@ -161,7 +161,7 @@ class WaveAdaptationTest {
                 (x, z) -> ready.get() || x != (missingX >> 4) || z != -2, p -> {
                     if ((p.z() >> 4) == -2 && (p.x() >> 4) == (missingX >> 4)) assertTrue(ready.get());
                     return surface.get(p);
-                });
+                }, n -> n - 1);
         var siege = new Siege(planner);
         assertEquals(Siege.Placement.LOADING, place(siege));
         assertTrue(installed.isEmpty());

@@ -40,7 +40,7 @@ class WaveAdaptationTest {
     }
 
     private Wave.Planner planner(IntUnaryOperator draw) {
-        return new Wave.Planner(draw, column -> column, (x, z) -> true, surface::get);
+        return new Wave.Planner(draw, column -> column, (x, z) -> true, surface::get, n -> n - 1);
     }
 
     private SiegeData place(IntUnaryOperator draw) {

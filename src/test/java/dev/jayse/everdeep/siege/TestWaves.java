@@ -13,7 +13,7 @@ public final class TestWaves {
 
     public static Wave.Planner dryGround(IntUnaryOperator draw, Function<Cell, Cell> surface,
                                          BiPredicate<Integer, Integer> loaded) {
-        return new Wave.Planner(draw, surface, loaded, column -> null);
+        return new Wave.Planner(draw, surface, loaded, column -> null, bound -> bound - 1);
     }
 
     private TestWaves() {}

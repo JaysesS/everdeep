@@ -59,6 +59,7 @@ final class WaveAttack {
     private static final String WAVE = "everdeep_wave";
     private static final String BATTLE = "everdeep_battle";
     private static final ResourceLocation MINI_HEALTH = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "mini_boss_health");
+    private static final ResourceLocation RUSH_SPEED = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "rush_speed");
     private static final ResourceKey<MobEffect> FIRE_RESISTANCE = ResourceKey.create(Registries.MOB_EFFECT,
             ResourceLocation.withDefaultNamespace("fire_resistance"));
 
@@ -131,6 +132,12 @@ final class WaveAttack {
         return true;
     }
 
+    static void accelerate(Wave wave, AttributeInstance speed) {
+        if (wave.rushPercent() <= 0 || speed.hasModifier(RUSH_SPEED)) return;
+        speed.addPermanentModifier(new AttributeModifier(RUSH_SPEED, wave.rushPercent() / 100.0,
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
     static UUID spawn(ServerLevel level, Siege.View battle, Wave.Group group, Cell feet, long battleId) {
         var mob = type(group.enemy()).create(level);
         if (mob == null) return null;
@@ -144,6 +151,7 @@ final class WaveAttack {
             var effect = BuiltInRegistries.MOB_EFFECT.getHolderOrThrow(key);
             return mob.addEffect(new MobEffectInstance(effect, duration)) && mob.hasEffect(effect);
         })) return null;
+        accelerate(battle.wave(), mob.getAttribute(Attributes.MOVEMENT_SPEED));
         mob.setCustomName(SiegeMessages.enemy(group, battle.wave().number()));
         mob.setPersistenceRequired();
         mob.addTag(WAVE);

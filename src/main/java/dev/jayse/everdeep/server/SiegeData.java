@@ -75,7 +75,8 @@ public final class SiegeData extends SavedData {
     public static SiegeData get(MinecraftServer server) {
         var level = server.overworld();
         var planner = new Wave.Planner(level.random::nextInt, column -> WaveAttack.surface(level, column),
-                (x, z) -> WaveAttack.loaded(level, x, z), column -> WaveAttack.lavaSurface(level, column));
+                (x, z) -> WaveAttack.loaded(level, x, z), column -> WaveAttack.lavaSurface(level, column),
+                level.random::nextInt);
         var factory = new Factory<>(() -> new SiegeData(planner),
                 (tag, registries) -> load(tag, planner, level.getGameTime()));
         return level.getDataStorage().computeIfAbsent(factory, "everdeep_siege");
@@ -549,7 +550,7 @@ public final class SiegeData extends SavedData {
                     Wave.From.valueOf(group.getString("direction")), rank));
         }
         Cell portal = tag.contains("invasionPortal", Tag.TAG_LONG) ? cell(BlockPos.of(tag.getLong("invasionPortal"))) : null;
-        return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups, portal);
+        return new Wave(tag.getInt("wave"), tag.getInt("participants"), groups, portal, tag.getInt("rushPercent"));
     }
 
     private static void writeBattle(CompoundTag tag, Siege.View view) {
@@ -558,6 +559,7 @@ public final class SiegeData extends SavedData {
         tag.put("fallen", writeIds(view.fallen()));
         tag.putInt("wave", view.wave().number());
         tag.putInt("participants", view.wave().participants());
+        tag.putInt("rushPercent", view.wave().rushPercent());
         if (view.wave().portal() != null) tag.putLong("invasionPortal", pos(view.wave().portal()).asLong());
         var groups = new ListTag();
         for (var group : view.wave().groups()) {
