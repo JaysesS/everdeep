@@ -7,9 +7,12 @@ import dev.jayse.everdeep.siege.Pusher;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.Weapon;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.VecDeltaCodec;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -38,21 +41,22 @@ class PusherMovementTest {
         var second = new UUID(2, 2);
         var start = new Vec3(.5 + .8 * x, 70, .5 + .8 * z);
         var end = new Vec3(.5 + 2.2 * x, 70, .5 + 2.2 * z);
-        var left = new ArrayList<Vec3>();
-        var right = new ArrayList<Vec3>();
+        var positions = new HashMap<UUID, Vec3>();
+        positions.put(first, start);
+        var observers = Map.of(one.id(), new VecDeltaCodec(), two.id(), new VecDeltaCodec());
+        observers.values().forEach(client -> client.setBase(positions.get(first)));
         var field = new Pusher.Field() {
-            UUID atGate = first;
             List<VoxelShape> walls = List.of(Shapes.block().move(3 * x, 71, 3 * z));
             @Override public Weapon.Target target(UUID id) {
-                return id.equals(atGate) ? new Weapon.Target(id, start.x, 70.9, start.z) : null;
+                var feet = positions.get(id);
+                return feet == null ? null : new Weapon.Target(id, feet.x, feet.y + .9, feet.z);
             }
             @Override public Wave.Rank rank(UUID id) { return Wave.Rank.REGULAR; }
             @Override public boolean push(UUID id, double dx, double dz) {
-                var body = new AABB(start.x - .3, 70, start.z - .3, start.x + .3, 71.8, start.z + .3);
-                return WeaponFire.push(body, start, dx, dz, walls, position -> {
-                    left.add(position);
-                    right.add(position);
-                });
+                var feet = positions.get(id);
+                var body = new WeaponFire.PushedBody(box(feet), () -> positions.get(id), () -> {},
+                        (a, b, c) -> positions.put(id, new Vec3(a, b, c)));
+                return body.move(dx, dz, walls);
             }
         };
         assertTrue(siege.installWeapon(one, gun, PUSHER, GearRarity.COMMON, 0, () -> true));
@@ -65,25 +69,49 @@ class PusherMovementTest {
         var projectiles = mock(Weapon.Field.class);
         siege.advanceProjectiles(1, projectiles);
         assertTrue(siege.pushWeapon(gun, face, 1, field));
-        field.atGate = second;
+        assertEquals(0, positions.get(first).distanceTo(end), 1e-8);
+        var server = new VecDeltaCodec();
+        server.setBase(start);
+        var tracked = positions.get(first);
+        var update = new ClientboundMoveEntityPacket.Pos(1, (short) server.encodeX(tracked),
+                (short) server.encodeY(tracked), (short) server.encodeZ(tracked), true);
+        for (var defender : siege.view().orElseThrow().defenders()) {
+            var client = observers.get(defender);
+            assertNotNull(client);
+            var received = client.decode(update.getXa(), update.getYa(), update.getZa());
+            assertEquals(0, received.distanceTo(end), 1.0 / 4096);
+        }
+        assertEquals(observers.keySet(), siege.view().orElseThrow().defenders());
+        positions.put(second, start);
         for (int tick = 2; tick <= 50; tick++) {
             siege.advanceProjectiles(tick, projectiles);
             assertFalse(siege.pushWeapon(gun, face, tick, field));
         }
-        assertEquals(1, left.size());
-        assertEquals(0, left.getFirst().distanceTo(end), 1e-8);
-        assertEquals(left, right);
+        assertEquals(start, positions.get(second));
+        assertEquals(tracked, positions.get(first));
         field.walls = List.of(Shapes.block().move(5 * x, 70, 5 * z));
         siege.advanceProjectiles(51, projectiles);
         assertTrue(siege.pushWeapon(gun, face, 51, field));
-        assertEquals(3, left.getLast().distanceTo(start), 1e-8);
-        assertEquals(left, right);
+        assertEquals(3, positions.get(second).distanceTo(start), 1e-8);
+        assertEquals(tracked, positions.get(first));
+    }
+
+    private static AABB box(Vec3 feet) {
+        return new AABB(feet.x - .3, feet.y, feet.z - .3, feet.x + .3, feet.y + 1.8, feet.z + .3);
+    }
+
+    @Test
+    void anUnchangedTrackedPositionIsNotASuccessfulPush() {
+        var start = new Vec3(1.3, 70, .5);
+        var body = new WeaponFire.PushedBody(box(start), () -> start, () -> {}, (x, y, z) -> {});
+        assertFalse(body.move(3, 0, List.of()));
     }
 
     @Test
     void aTargetAlreadyAgainstAThinBarrierDoesNotMove() {
-        var body = new AABB(1, 70, .2, 1.6, 71.8, .8);
+        var start = new Vec3(1.3, 70, .5);
+        var body = new WeaponFire.PushedBody(box(start), () -> start, () -> fail(), (x, y, z) -> fail());
         var door = Shapes.box(1.6, 70, 0, 1.7875, 71, 1);
-        assertFalse(WeaponFire.push(body, new Vec3(1.3, 70, .5), 3, 0, List.of(door), pos -> fail()));
+        assertFalse(body.move(3, 0, List.of(door)));
     }
 }

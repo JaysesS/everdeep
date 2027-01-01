@@ -109,7 +109,7 @@ class PusherTest implements Pusher.Field, Weapon.Field {
     }
 
     @Test
-    void theBossIsImmuneAndTheMiniBossMovesHalfAsFar() {
+    void theBossIsImmuneAndTheMiniBossMovesLessThanARegularEnemy() {
         start(GearRarity.LEGENDARY);
         at(first, 1.3, .5);
         ranks.put(first, Wave.Rank.BOSS);
@@ -118,7 +118,19 @@ class PusherTest implements Pusher.Field, Weapon.Field {
         ranks.put(second, Wave.Rank.MINI_BOSS);
         assertTrue(activate(gun, EAST, 2));
         assertEquals(1.3, target(first).center().x());
-        assertEquals(3.8, target(second).center().x(), 1e-8);
+        double moved = target(second).center().x() - 1.3;
+        assertTrue(moved > 0 && moved < siege.weaponAt(gun).orElseThrow().pushDistance());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"COMMON,1.5", "UNCOMMON,1.75", "RARE,2", "EPIC,2.25", "LEGENDARY,2.5"})
+    void firstModelHalvesTheDistanceAndProtectsForThreeSeconds(GearRarity rarity, double blocks) {
+        start(rarity);
+        at(first, 1.3, .5);
+        ranks.put(first, Wave.Rank.MINI_BOSS);
+        assertTrue(activate(gun, EAST, 1));
+        assertEquals(1.3 + blocks, target(first).center().x(), 1e-8);
+        assertEquals(60, siege.pushProtection().get(first) - siege.weaponTick());
     }
 
     @Test
@@ -176,9 +188,11 @@ class PusherTest implements Pusher.Field, Weapon.Field {
         at(first, 1.3, .5);
         assertTrue(activate(gun, EAST, 1));
         at(first, 4.7, .5);
+        long due = siege.pushProtection().get(first);
+        assertTrue(due > siege.weaponTick() + 1);
         assertFalse(activate(opposite, WEST, 1));
-        assertFalse(activate(opposite, WEST, 60));
-        assertTrue(activate(opposite, WEST, 61));
+        assertFalse(activate(opposite, WEST, due - 1));
+        assertTrue(activate(opposite, WEST, due));
         assertEquals(1.7, target(first).center().x(), 1e-8);
         assertEquals(2, moves.size());
     }

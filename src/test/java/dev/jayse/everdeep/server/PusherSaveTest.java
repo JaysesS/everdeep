@@ -63,10 +63,18 @@ class PusherSaveTest implements Pusher.Field, Weapon.Field {
         return SiegeData.load(tag, ZOMBIES, time);
     }
 
+    @Test
+    void firstModelAlsoProtectsARegularZombieForSixtyTicks() {
+        start();
+        assertEquals(60, siege.pushProtection().get(enemy) - siege.weaponTick());
+    }
+
     @ParameterizedTest
     @CsvSource({"100,0", "100,40", "10,0", "500,30"})
     void protectionIsSharedThroughTwoLoadsAndWaitingForTheDefenceArea(long time, int delay) {
         start();
+        long duration = siege.pushProtection().get(enemy) - siege.weaponTick();
+        assertTrue(duration > 1);
         var data = savePaused(time);
         assertFalse(data.siege().pushWeapon(right, WEST, time + 120, this));
         assertTrue(data.siege().resume(player.id(), data.siege().battleId(), team));
@@ -77,10 +85,10 @@ class PusherSaveTest implements Pusher.Field, Weapon.Field {
         var game = data.siege();
         assertEquals(GearRarity.RARE, game.weaponAt(right).orElseThrow().rarity());
         assertEquals(0, game.weaponAt(left).orElseThrow().ammo());
-        for (int step = 1; step <= 60; step++) {
+        for (int step = 1; step <= duration; step++) {
             long tick = time + delay + step;
             assertTrue(WeaponFire.beginTick(data, tick, this, (a, b) -> true, pos -> PUSHER));
-            assertEquals(step == 60, game.pushWeapon(right, WEST, tick, this));
+            assertEquals(step == duration, game.pushWeapon(right, WEST, tick, this));
         }
         assertEquals(2, pushes);
         assertEquals(.7, x, 1e-8);

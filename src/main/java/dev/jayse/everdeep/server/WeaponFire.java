@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
@@ -108,25 +109,32 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field, Pushe
         var sweep = body.expandTowards(dx, 0, dz);
         var obstacles = Iterables.concat(level.getCollisions(mob, sweep),
                 List.of(level.getWorldBorder().getCollisionShape()));
-        return push(body, mob.position(), dx, dz, obstacles, end -> {
-            WaveAssault.stop(mob.getNavigation());
-            mob.stopRiding();
-            mob.teleportTo(end.x, end.y, end.z);
-            mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
-            level.sendParticles(ParticleTypes.CLOUD, end.x, end.y + .2, end.z, 7, .22, .1, .22, .025);
-        });
+        var target = new PushedBody(body, mob::trackingPosition, mob::stopRiding, mob::teleportTo);
+        if (!target.move(dx, dz, obstacles)) return false;
+        WaveAssault.stop(mob.getNavigation());
+        mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
+        var end = mob.trackingPosition();
+        level.sendParticles(ParticleTypes.CLOUD, end.x, end.y + .2, end.z, 7, .22, .1, .22, .025);
+        return true;
     }
 
-    static boolean push(AABB body, Vec3 start, double dx, double dz, Iterable<VoxelShape> obstacles,
-                        Consumer<Vec3> move) {
-        var axis = dx == 0 ? Direction.Axis.Z : Direction.Axis.X;
-        double requested = dx == 0 ? dz : dx;
-        double allowed = Shapes.collide(axis, body, obstacles, requested);
-        if (allowed * requested <= 0) return false;
-        var end = start.add(dx == 0 ? 0 : allowed, 0, dz == 0 ? 0 : allowed);
-        if (start.equals(end)) return false;
-        move.accept(end);
-        return true;
+    interface Teleport {
+        void to(double x, double y, double z);
+    }
+
+    record PushedBody(AABB box, Supplier<Vec3> trackingPosition, Runnable dismount, Teleport teleport) {
+        boolean move(double dx, double dz, Iterable<VoxelShape> obstacles) {
+            var axis = dx == 0 ? Direction.Axis.Z : Direction.Axis.X;
+            double requested = dx == 0 ? dz : dx;
+            double allowed = Shapes.collide(axis, box, obstacles, requested);
+            if (allowed * requested <= 0) return false;
+            var start = trackingPosition.get();
+            var end = start.add(dx == 0 ? 0 : allowed, 0, dz == 0 ? 0 : allowed);
+            if (start.distanceToSqr(end) == 0) return false;
+            dismount.run();
+            teleport.to(end.x, end.y, end.z);
+            return trackingPosition.get().distanceToSqr(end) == 0;
+        }
     }
 
     @Override public Contact obstruction(Cell origin, Projectile.Path path) {
