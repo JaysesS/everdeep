@@ -29,10 +29,11 @@ class ShopTest {
         private final List<Shop.Lot> received = new ArrayList<>();
         private int room = 256;
 
-        @Override public boolean fits(Shop.Lot lot) { return lot.count() <= room; }
+        @Override public boolean fits(Shop.Order order) { return order.lot().count() <= room; }
 
-        @Override public void give(Shop.Lot lot) {
-            assertTrue(fits(lot));
+        @Override public void give(Shop.Order order) {
+            assertTrue(fits(order));
+            var lot = order.lot();
             room -= lot.count();
             received.add(lot);
         }
@@ -134,8 +135,8 @@ class ShopTest {
         siege.offerRepair(two, core, otherToken, false).orElseThrow();
         var otherPack = new Pack();
         Pack buyer = new Pack() {
-            @Override public void give(Shop.Lot lot) {
-                super.give(lot);
+            @Override public void give(Shop.Order order) {
+                super.give(order);
                 assertEquals(REPEATED, siege.buy(one.id(), token, 0, STONE, this, team));
                 assertEquals(INSUFFICIENT, siege.buy(two.id(), otherToken, 0, STONE, otherPack, team));
             }

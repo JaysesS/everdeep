@@ -145,6 +145,8 @@
   "everdeep.shop.title": "Магазин",
   "everdeep.shop.lot": "%s × %s · %s мон.",
   "everdeep.shop.hint": "Выберите партию для покупки",
+  "everdeep.shop.balance": "Монет осталось %s",
+  "everdeep.shop.recovered": "Магазин выдал ранее оплаченные партии (%s)",
   "everdeep.shop.bought": "Партия получена",
   "everdeep.shop.closed": "Магазин закрыт · Откройте ядро при подготовке",
   "everdeep.shop.no_access": "Ядро недоступно · Подойдите к нему снова",

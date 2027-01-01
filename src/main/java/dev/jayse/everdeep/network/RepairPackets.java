@@ -53,14 +53,18 @@ public final class RepairPackets {
         @Override public Type<Menu> type() { return TYPE; }
     }
 
-    public record Pay(UUID token, int option) implements CustomPacketPayload {
+    public sealed interface Action extends CustomPacketPayload permits Pay, Buy {
+        UUID token();
+    }
+
+    public record Pay(UUID token, int option) implements Action {
         public static final int CANCEL = -1;
         private static final Type<Pay> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("everdeep", "repair_core"));
 
         @Override public Type<Pay> type() { return TYPE; }
     }
 
-    public record Buy(UUID token, long number, String item) implements CustomPacketPayload {
+    public record Buy(UUID token, long number, String item) implements Action {
         private static final Type<Buy> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("everdeep", "buy_supplies"));
         static final StreamCodec<ByteBuf, Buy> CODEC = StreamCodec.composite(
                 UUIDUtil.STREAM_CODEC, Buy::token, ByteBufCodecs.VAR_LONG, Buy::number,
@@ -86,7 +90,7 @@ public final class RepairPackets {
         registrar.playToClient(Menu.TYPE, Menu.CODEC, (menu, context) -> open.accept(menu));
         registrar.playToClient(Receipt.TYPE, Receipt.CODEC, (receipt, context) -> received.accept(receipt));
         registrar.playToServer(Buy.TYPE, Buy.CODEC,
-                (request, context) -> CoreRepairs.buy((ServerPlayer) context.player(), request));
+                (request, context) -> CoreRepairs.queue((ServerPlayer) context.player(), request));
         registrar.playToServer(Pay.TYPE, StreamCodec.composite(
                 UUIDUtil.STREAM_CODEC, Pay::token,
                 ByteBufCodecs.VAR_INT, Pay::option, Pay::new),

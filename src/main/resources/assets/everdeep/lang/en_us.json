@@ -145,6 +145,8 @@
   "everdeep.shop.title": "Shop",
   "everdeep.shop.lot": "%s × %s · %s coins",
   "everdeep.shop.hint": "Select a batch to buy",
+  "everdeep.shop.balance": "Coins left %s",
+  "everdeep.shop.recovered": "Shop delivered previously paid batches (%s)",
   "everdeep.shop.bought": "Batch received",
   "everdeep.shop.closed": "Shop closed · Use the core during preparation",
   "everdeep.shop.no_access": "Core out of reach · Move closer and try again",

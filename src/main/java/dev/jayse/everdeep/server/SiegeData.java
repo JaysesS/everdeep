@@ -46,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 20;
+    static final int FORMAT = 21;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -200,6 +200,7 @@ public final class SiegeData extends SavedData {
                     lastHits(enemies, tag.getCompound("hits"), worldTime), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals"), ranks);
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
+            ShopDelivery.load(data.siege, tag);
             data.missing.load(data.siege, tag);
             for (var item : tag.getList("breaches", Tag.TAG_COMPOUND)) {
                 var entry = (CompoundTag) item;
@@ -877,6 +878,7 @@ public final class SiegeData extends SavedData {
             });
             writeRewards(tag, view.rewards());
             writeAssets(tag, view.assets());
+            ShopDelivery.save(siege, tag);
             tag.putInt("ticks", view.ticksLeft());
             tag.putInt("deployed", view.deployed());
         });

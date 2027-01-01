@@ -25,8 +25,8 @@ class ShopUnlockTest {
     private final UUID token = new UUID(2, 1);
     private final List<Shop.Lot> given = new ArrayList<>();
     private final Shop.Inventory inventory = new Shop.Inventory() {
-        public boolean fits(Shop.Lot lot) { return true; }
-        public void give(Shop.Lot lot) { given.add(lot); }
+        public boolean fits(Shop.Order order) { return true; }
+        public void give(Shop.Order order) { given.add(order.lot()); }
     };
 
     private Siege preparing() {

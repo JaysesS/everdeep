@@ -64,6 +64,7 @@ public final class SiegeServer {
         if (!data.readable()) return;
         if (server.getTickCount() % 100 == 0) data.walls(server.overworld()).refresh(data);
         if (data.siege().paused()) {
+            data.repairs.process(server, data);
             data.drills.clear();
             if (data.areaLoaded) {
                 updateApproaches(server.overworld(), data.siege().view().orElseThrow(), false);
@@ -75,7 +76,10 @@ public final class SiegeServer {
         DefeatReturn.pending(server, data);
         ObserverReturn.pending(server, data);
         if (server.getTickCount() % 20 == 0) {
-            for (var player : server.getPlayerList().getPlayers()) ObserverItems.deliver(player, data);
+            for (var player : server.getPlayerList().getPlayers()) {
+                ObserverItems.deliver(player, data);
+                ShopDelivery.recover(player, data);
+            }
         }
         MiningWorlds.pending(server, data);
         MiningGate.pending(server, data);

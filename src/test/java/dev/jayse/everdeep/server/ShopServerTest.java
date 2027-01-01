@@ -32,8 +32,8 @@ class ShopServerTest {
     private final List<Participant> team = List.of(one, two);
     private final List<Shop.Lot> given = new ArrayList<>();
     private final Shop.Inventory inventory = new Shop.Inventory() {
-        public boolean fits(Shop.Lot lot) { return lot.count() <= 16; }
-        public void give(Shop.Lot lot) { given.add(lot); }
+        public boolean fits(Shop.Order order) { return order.lot().count() <= 16; }
+        public void give(Shop.Order order) { given.add(order.lot()); }
     };
 
     private SiegeData open() {

@@ -61,7 +61,8 @@ public final class RepairScreen extends Screen {
     private static void message(Receipt receipt) {
         var player = Minecraft.getInstance().player;
         if (player != null) player.displayClientMessage(Component.translatable("everdeep.shop.title")
-                .append(" · ").append(Component.translatable(receipt.key())), false);
+                .append(" · ").append(Component.translatable(receipt.key()))
+                .append(" · ").append(Component.translatable("everdeep.shop.balance", receipt.coins())), false);
     }
 
     private static void cancel(Menu menu) {

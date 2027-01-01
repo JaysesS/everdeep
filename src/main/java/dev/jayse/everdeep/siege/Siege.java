@@ -24,6 +24,7 @@ import java.util.function.IntUnaryOperator;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
 public final class Siege {
@@ -275,6 +276,7 @@ public final class Siege {
     private long weaponTick = -1;
     private final Set<Cell> dismantlingWeapons = new HashSet<>();
     private final Set<Cell> dismantling = new HashSet<>();
+    private final Purchases purchases = new Purchases();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
@@ -958,17 +960,37 @@ public final class Siege {
         }
         if (number < 0 || number > offer.nextPurchase()) return Shop.Result.OUT_OF_ORDER;
         if (number < offer.nextPurchase()) return Shop.Result.REPEATED;
+        if (purchases.delivering(player)) return Shop.Result.OUT_OF_ORDER;
         repairs.put(player, offer.afterPurchaseRequest());
         var lot = Shop.catalog(current).stream().filter(goods -> goods.item().equals(item)).findFirst().orElse(null);
         if (lot == null) return Shop.Result.UNAVAILABLE;
         var assets = current.assets;
         if (assets.coins() < lot.price()) return Shop.Result.INSUFFICIENT;
-        if (!inventory.fits(lot)) return Shop.Result.NO_SPACE;
+        var order = purchases.next(player, history.defeats, battleId, lot);
+        if (!inventory.fits(order)) return Shop.Result.NO_SPACE;
         // A transfer can trigger other inventory listeners before this call returns.
         current = current.withCore(current.health, assets.withCoins(assets.coins() - lot.price()));
-        inventory.give(lot);
+        purchases.record(order);
+        purchases.give(order, inventory);
         online.forEach(member -> member.send(current, false));
         return Shop.Result.BOUGHT;
+    }
+
+    public List<Shop.Order> purchases() {
+        return purchases.orders();
+    }
+
+    public void restorePurchase(Shop.Order order) {
+        if (current != null && order.siege() == history.defeats && order.battle() <= battleId && order.paid() > 0) {
+            purchases.record(order);
+        }
+    }
+
+    public int deliverPurchases(Participant member, ToLongFunction<Shop.Order> received, Shop.Inventory inventory) {
+        if (paused || current == null || current.defeatPending() || !participant(member) || !canPrepare(member)) {
+            return 0;
+        }
+        return purchases.recover(member.id(), received, inventory);
     }
 
     public Result repair(UUID player, UUID token, Payment payment, Predicate<Payment> spend,
@@ -1627,6 +1649,7 @@ public final class Siege {
             siegeMembers.clear();
             receiptsOnPause.clear();
             storage.clear();
+            purchases.clear();
             lastDefeat = defeat;
             machines.clear();
             weapons.clear();

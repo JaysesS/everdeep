@@ -9,7 +9,7 @@ import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.neoforged.neoforge.items.wrapper.RangedWrapper;
 
-final class ShopInventory implements Shop.Inventory {
+final class ShopInventory implements ShopDelivery.Slots {
     private final RangedWrapper main;
 
     ShopInventory(Inventory inventory) {

@@ -2,7 +2,9 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.network.RepairPackets;
+import dev.jayse.everdeep.network.RepairPackets.Action;
 import dev.jayse.everdeep.network.RepairPackets.Buy;
+import dev.jayse.everdeep.network.RepairPackets.Pay;
 import dev.jayse.everdeep.network.RepairPackets.Receipt;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreRepair.Payment;
@@ -10,10 +12,12 @@ import dev.jayse.everdeep.siege.CoreRepair.Result;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Shop;
 import dev.jayse.everdeep.siege.Siege;
-import java.util.LinkedHashMap;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -25,7 +29,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class CoreRepairs {
-    private final LinkedHashMap<UUID, RepairPackets.Pay> requests = new LinkedHashMap<>();
+    private record Request(UUID player, Action action) {}
+    record Customer(Predicate<Cell> inReach, Shop.Inventory inventory, Predicate<Payment> materials,
+                    Consumer<Receipt> received, Consumer<Result> repaired) {}
+
+    private final ArrayDeque<Request> requests = new ArrayDeque<>();
 
     public static void open(ServerPlayer player, BlockPos part) {
         var data = SiegeData.get(player.server);
@@ -51,21 +59,23 @@ public final class CoreRepairs {
         var id = player.getUUID();
         data.siege().repairOffer(id).ifPresent(offer -> {
             var menu = RepairPackets.Menu.refresh(offer, view);
-            if (menu.mode() == RepairPackets.Mode.CLOSE) data.repairs.cancel(data, id);
+            if (menu.mode() == RepairPackets.Mode.CLOSE) data.siege().closeRepair(id);
             PacketDistributor.sendToPlayer(player, menu);
         });
     }
 
-    public static void queue(ServerPlayer player, RepairPackets.Pay request) {
-        if (request.option() < RepairPackets.Pay.CANCEL || request.option() >= Payment.values().length) return;
+    public static void queue(ServerPlayer player, Action action) {
         var data = SiegeData.get(player.server);
-        if (!data.readable()) return;
-        var id = player.getUUID();
-        var offer = data.siege().repairOffer(id);
-        if (offer.isPresent() && offer.get().token().equals(request.token())) {
-            if (request.option() == RepairPackets.Pay.CANCEL) data.repairs.cancel(data, id);
-            else data.repairs.requests.putIfAbsent(id, request);
+        if (!data.readable()) {
+            SiegePlayers.unsupported(player);
+            return;
         }
+        data.repairs.queue(player.getUUID(), action);
+    }
+
+    void queue(UUID player, Action action) {
+        if (action instanceof Pay pay && (pay.option() < Pay.CANCEL || pay.option() >= Payment.values().length)) return;
+        requests.addLast(new Request(player, action));
     }
 
     static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -76,7 +86,7 @@ public final class CoreRepairs {
     }
 
     void cancel(SiegeData data, UUID id) {
-        requests.remove(id);
+        requests.removeIf(request -> request.player.equals(id));
         data.siege().closeRepair(id);
     }
 
@@ -87,28 +97,16 @@ public final class CoreRepairs {
                 && player.level().getBlockState(pos).getBlock() instanceof CoreBlock;
     }
 
-    public static void buy(ServerPlayer player, Buy request) {
-        var data = SiegeData.get(player.server);
-        if (!data.readable()) {
-            SiegePlayers.unsupported(player);
-            return;
-        }
-        var result = buy(data, player.getUUID(), request, part -> inReach(player, part),
-                new ShopInventory(player.getInventory()), SiegePlayers.online(player.server));
-        if (result.result() == Shop.Result.BOUGHT) player.inventoryMenu.broadcastChanges();
-        PacketDistributor.sendToPlayer(player, result);
-    }
-
     static Receipt buy(SiegeData data, UUID player, Buy request, Predicate<Cell> inReach,
                        Shop.Inventory inventory, List<Participant> online) {
         var siege = data.siege();
         var offer = siege.repairOffer(player).filter(open -> open.token().equals(request.token()));
         var result = Shop.Result.CLOSED;
-        if (offer.isPresent() && !data.repairs.requests.containsKey(player)) {
+        if (offer.isPresent()) {
             if (inReach.test(offer.get().part())) {
                 result = siege.buy(player, request.token(), request.number(), request.item(), inventory, online);
             } else result = Shop.Result.NO_ACCESS;
-            if (result.closesMenu()) data.repairs.cancel(data, player);
+            if (result.closesMenu()) siege.closeRepair(player);
             if (result == Shop.Result.BOUGHT) data.setDirty();
         }
         long balance = siege.view().map(view -> view.assets().coins()).orElse(0L);
@@ -118,25 +116,48 @@ public final class CoreRepairs {
     // Damage and changes of phase for this tick take precedence over spending.
     void process(MinecraftServer server, SiegeData data) {
         if (requests.isEmpty()) return;
-        var online = SiegePlayers.online(server);
-        var siege = data.siege();
-        while (!requests.isEmpty()) {
-            var entry = requests.pollFirstEntry();
-            var id = entry.getKey();
+        process(data, SiegePlayers.online(server), id -> {
             var player = server.getPlayerList().getPlayer(id);
-            var offer = siege.repairOffer(id);
-            if (player == null || offer.isEmpty()) continue;
-            if (!inReach(player, offer.get().part())) {
-                siege.closeRepair(id);
-                message(player, Result.CLOSED);
-                continue;
+            if (player == null) return null;
+            ShopDelivery.recover(player, data);
+            return new Customer(part -> inReach(player, part), ShopDelivery.buying(player, data),
+                    payment -> consume(player, payment), receipt -> {
+                        if (receipt.result() == Shop.Result.BOUGHT) player.inventoryMenu.broadcastChanges();
+                        PacketDistributor.sendToPlayer(player, receipt);
+                    }, result -> {
+                        if (result != Result.REPAIRED) player.sendSystemMessage(refusal(result, data.siege()));
+                    });
+        });
+    }
+
+    void process(SiegeData data, List<Participant> online, Function<UUID, Customer> resolve) {
+        while (!requests.isEmpty()) {
+            var request = requests.removeFirst();
+            var id = request.player;
+            var customer = resolve.apply(id);
+            if (customer == null) continue;
+            switch (request.action) {
+                case Buy buy -> customer.received.accept(buy(data, id, buy, customer.inReach, customer.inventory, online));
+                case Pay pay -> pay(data, id, pay, customer, online);
             }
-            var pay = entry.getValue();
-            var result = siege.repair(id, pay.token(), Payment.values()[pay.option()],
-                    payment -> consume(player, payment), online);
-            if (result == Result.REPAIRED) data.setDirty();
-            else message(player, result);
         }
+    }
+
+    private static void pay(SiegeData data, UUID id, Pay pay, Customer customer, List<Participant> online) {
+        var siege = data.siege();
+        var offer = siege.repairOffer(id).filter(open -> open.token().equals(pay.token()));
+        if (pay.option() == Pay.CANCEL) {
+            if (offer.isPresent()) siege.closeRepair(id);
+            return;
+        }
+        if (offer.isPresent() && !customer.inReach.test(offer.get().part())) {
+            siege.closeRepair(id);
+            customer.repaired.accept(Result.CLOSED);
+            return;
+        }
+        var result = siege.repair(id, pay.token(), Payment.values()[pay.option()], customer.materials, online);
+        if (result == Result.REPAIRED) data.setDirty();
+        customer.repaired.accept(result);
     }
 
     private static boolean consume(ServerPlayer player, Payment payment) {
@@ -155,6 +176,13 @@ public final class CoreRepairs {
 
     private static void message(ServerPlayer player, Result result) {
         player.displayClientMessage(message(result), true);
+    }
+
+    static Component refusal(Result result, Siege siege) {
+        var reply = message(result).copy();
+        siege.view().ifPresent(view -> reply.append(" · ").append(Component.translatable("everdeep.repair.status",
+                view.health(), view.maxHealth(), view.assets().coins())));
+        return reply;
     }
 
     static Component message(Result result) {

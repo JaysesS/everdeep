@@ -67,6 +67,9 @@ class ShopPacketsTest {
             try (var input = getClass().getResourceAsStream("/assets/everdeep/lang/" + language + ".json")) {
                 assertNotNull(input);
                 var texts = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                for (var key : List.of("everdeep.shop.balance", "everdeep.shop.recovered")) {
+                    assertTrue(texts.get(key).getAsString().contains("%s"));
+                }
                 for (var result : Shop.Result.values()) {
                     var receipt = roundTrip(Receipt.CODEC, new Receipt(token, 1, result, 6));
                     assertFalse(texts.get(receipt.key()).getAsString().isBlank());

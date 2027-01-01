@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02, [Ядро 04](../../core/issues/04-repair.md)
 
@@ -16,6 +16,23 @@ Blocked by: 02, [Ядро 04](../../core/issues/04-repair.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Обрабатывает по очереди, проверяя этап и доступный остаток. При 10 монетах оплачивает либо одну партию, либо один ремонт на 100 при подготовке. При базовой эффективности в бою за те же монеты восстанавливает 50. В бою остаётся только ремонт. После сбоя завершает недостающую часть один раз.
-- [ ] **Данные для игроков** — У обоих ноль после успешной траты. Товар только у одного либо одно изменение здоровья. Проигравший получает отказ с актуальными данными.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Обрабатывает по очереди, проверяя этап и доступный остаток. При 10 монетах оплачивает либо одну партию, либо один ремонт на 100 при подготовке. При базовой эффективности в бою за те же монеты восстанавливает 50. В бою остаётся только ремонт. После сбоя завершает недостающую часть один раз.
+- [x] **Данные для игроков** — У обоих ноль после успешной траты. Товар только у одного либо одно изменение здоровья. Проигравший получает отказ с актуальными данными.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+Реализован [порядок оплаты и восстановления](../spec.md#порядок-оплаты-и-восстановления). Оба пакета попадают в одну серверную очередь. После урона и смены этапа проверяем текущий доступ к ядру и остаток для каждого обращения. Каждому участнику передаются новые здоровье и казна. При отказе причина и остаток видны в личном чате. Закрытие окна не обгоняет предыдущие покупки, выход удаляет только свои заявки.
+
+Предварительно по №20, 166 и 221 для покупки вместе со списанием запоминаем число оплаченных партий по покупателю и товару. Перед выдачей записываем осаду, число полученных партий хранится у игрока с инвентарём. При загрузке довыдаём целиком только недостающие партии. При ремонте здоровье и монеты меняются в одном состоянии осады. Формат 21 читает и прежние сохранения без заказов. Полное поражение сбрасывает заказы.
+
+В сценарии 16 проверены оба порядка двух покупок за последние 10, затем покупки и ремонта. По первой модели в подготовке получаем либо 64 булыжника у одного, либо рост здоровья с 400 до 500. Остаток у обоих 0. На границе боя оба прежних запроса отклонены, затем ремонт за 10 даёт 450. Проверены сохранение, ответы, закрытие, выход, повтор и чужое окно. Отдельно проверены снимки между оплатой и выдачей, несколько партий с частично занятым инвентарём, повтор после расхода, пауза, наблюдение, поражение и смена осады. Тест вложенного обращения из обработчика инвентаря воспроизвёл повторную выдачу. Повтор блокируется до конца передачи этому игроку.
+
+Команды из корня проекта с `GRADLE_USER_HOME="$PWD/.gradle/user-home"`:
+
+- `./gradlew -q test --tests '*Shop*Test'` — 45 проверок магазина.
+- `./gradlew -q test --tests '*Shop*Test' --tests '*Income*Test' --tests '*Core*Test' --tests '*Storage*Test' --tests '*Siege*Test' --tests '*Admission*Test' --tests '*Observer*Test' --tests '*CountdownTest' --tests '*ReadinessTest' --tests '*PauseTest' --tests '*ResetBaseTest' --tests '*OrdinaryDeathTest' --tests '*InventoryLossTest' --tests '*HandDrill*Test' --tests '*Bag*Test' --tests '*Creative*Test' --tests '*Mining*Test' --tests '*Artifact*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*InventoryLoss*Test' --tests '*Recovery*Test' --tests '*Reward*Test' --tests '*Golem*Test'` — 714 проверок.
+- `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test' --tests '*Bag*Test' --tests '*CoreRecipeTest' --tests '*StoragePacketsTest' --tests '*CreativePickupTest' --tests '*HandDrill*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*CoreInputTest' --tests '*LavaCool*Test' --tests '*Jetpack*Test' --tests '*Artifact*Test' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*Launcher*Test' --tests '*Projectile*Test' --tests '*Pusher*Test' --tests '*Income*Test' --tests '*Shop*Test'` — 1397 проверок.
+- `./gradlew -q build` — 1404 теста без ошибок и пропусков. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, 69 JSON, 175 ключей в обоих языках и ресурсы `build/libs/everdeep-0.1.0.jar`. Через `javap -classpath build/libs/everdeep-0.1.0.jar -p -c` проверены обработчики пакетов, входа, такта и выдачи. `git diff --check` и `git diff --cached --check`.
+
+Minecraft не запускался. Прерывание проверено на раздельных снимках NBT осады и игрока. Сбои самого носителя, изменения файлов вручную и вмешательство других модов не моделировались. Фактическая передача пакетов и сохранения в игре остаются в 00.27–00.28.

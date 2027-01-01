@@ -2,14 +2,22 @@ package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public final class Shop {
     public record Lot(String item, int count, int price) {}
 
+    // The total for this player and batch spans waves, including purchases since the last player save.
+    public record Order(UUID player, int siege, long battle, Lot lot, long paid) {
+        Order after(long received) {
+            return new Order(player, siege, battle, lot, received + 1);
+        }
+    }
+
     public interface Inventory {
         // Probe the same main inventory without changing it. Give runs immediately after a successful probe.
-        boolean fits(Lot lot);
-        void give(Lot lot);
+        boolean fits(Order order);
+        void give(Order order);
     }
 
     public enum Result {
