@@ -76,11 +76,18 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Point aim, 
             return b != null && b.compareTo(a) < 0 ? b : a;
         }
 
-        private double coordinate(double start, double aim) {
+        private BigDecimal scaled(double start, double aim) {
             var a = BigDecimal.valueOf(start);
             var delta = BigDecimal.valueOf(aim).subtract(a);
-            return a.multiply(denominator).add(delta.multiply(numerator))
-                    .divide(denominator, MathContext.DECIMAL128).doubleValue();
+            return a.multiply(denominator).add(delta.multiply(numerator));
+        }
+
+        private double coordinate(double start, double aim) {
+            return scaled(start, aim).divide(denominator, MathContext.DECIMAL128).doubleValue();
+        }
+
+        private BigDecimal squaredOffset(double start, double aim, double target) {
+            return scaled(start, aim).subtract(BigDecimal.valueOf(target).multiply(denominator)).pow(2);
         }
     }
 
@@ -88,8 +95,33 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Point aim, 
         public Path(Point from, Point to) { this(from, to, from, to, 0, Double.POSITIVE_INFINITY); }
 
         public Point at(Contact contact) {
+            if (contact == Contact.START) return from;
             return new Point(contact.coordinate(origin.x, aim.x), contact.coordinate(origin.y, aim.y),
                     contact.coordinate(origin.z, aim.z));
+        }
+
+        boolean withinBlast(Contact hit, Point point, Point target) {
+            double radius = Weapon.BLAST_RADIUS;
+            double difference = point.distanceSquared(target) - radius * radius;
+            if (Math.abs(difference) > point.uncertainty(radius)) return difference < 0;
+            if (hit == Contact.START) return withinBlastAtStart(target);
+            // Multiply both sides by the denominator squared instead of rounding a point on the ray.
+            var squared = hit.squaredOffset(origin.x, aim.x, target.x)
+                    .add(hit.squaredOffset(origin.y, aim.y, target.y))
+                    .add(hit.squaredOffset(origin.z, aim.z, target.z));
+            return squared.compareTo(BigDecimal.valueOf(radius).multiply(hit.denominator).pow(2)) <= 0;
+        }
+
+        private boolean withinBlastAtStart(Point target) {
+            if (travelled == 0) return origin.within(target, Weapon.BLAST_RADIUS);
+            // Law of cosines. Compare signed squares to avoid rounding the length of the aim vector.
+            var pathSquared = origin.preciseDistanceSquared(aim);
+            var targetSquared = origin.preciseDistanceSquared(target);
+            var distance = BigDecimal.valueOf(travelled);
+            var left = targetSquared.add(distance.pow(2)).subtract(BigDecimal.valueOf(Weapon.BLAST_RADIUS).pow(2));
+            var right = pathSquared.add(targetSquared).subtract(aim.preciseDistanceSquared(target)).multiply(distance);
+            if (left.signum() != right.signum()) return left.signum() < right.signum();
+            return left.signum() * left.pow(2).multiply(pathSquared).compareTo(right.pow(2)) <= 0;
         }
 
         // Test the whole line against the box, then clip to this tick's distance.
@@ -104,10 +136,8 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Point aim, 
             }
             if (interval.exit != null && compareTravel(interval.exit, travelled) <= 0) return null;
             if (compareTravel(interval.enter, limit) > 0) return null;
-            if (compareTravel(interval.enter, travelled) >= 0) return interval.enter;
-            // A new obstruction already covers the start of this step.
-            var fraction = travelled / Math.sqrt(origin.distanceSquared(aim));
-            return new Contact(BigDecimal.valueOf(fraction), BigDecimal.ONE);
+            // All bodies covering the first point of the step meet the projectile simultaneously.
+            return compareTravel(interval.enter, travelled) <= 0 ? Contact.START : interval.enter;
         }
 
         private int compareTravel(Contact contact, double distance) {
@@ -177,24 +207,25 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Point aim, 
         if (!collided && next < range) {
             return new Projectile(battle, origin, kind, aim, range, remaining, damage, age + 1, tick, false);
         }
-        // A rounded intersection may be just inside the wall. Trace the splash from the incoming side.
-        var outside = collided && contact == null ? new Point(Math.nextAfter(point.x, start.x),
-                Math.nextAfter(point.y, start.y), Math.nextAfter(point.z, start.z)) : point;
-        var hits = collided ? victims(point, outside, contact, enemies, field) : List.<Weapon.Target>of();
+        var hits = collided ? victims(path, first, point, contact, enemies, field) : List.<Weapon.Target>of();
         field.hit(new Weapon.Shot(kind, origin, point, collided && contact == null, hits, damage, remaining, range));
         return null;
     }
 
-    private List<Weapon.Target> victims(Point impact, Point outside, Weapon.Target contact, Set<UUID> enemies,
-                                        Weapon.Field field) {
+    private List<Weapon.Target> victims(Path path, Contact hit, Point impact, Weapon.Target contact,
+                                        Set<UUID> enemies, Weapon.Field field) {
         var hits = new ArrayList<Weapon.Target>();
         if (contact != null) hits.add(contact);
         if (kind == Weapon.Kind.LAUNCHER) {
+            // A rounded intersection may be just inside the wall. Trace the splash from the incoming side.
+            var start = path.origin();
+            var outside = contact == null ? new Point(Math.nextAfter(impact.x, start.x),
+                    Math.nextAfter(impact.y, start.y), Math.nextAfter(impact.z, start.z)) : impact;
             for (var id : enemies) {
                 if (contact != null && id.equals(contact.id())) continue;
                 var target = field.target(id);
                 if (target == null || !id.equals(target.id())) continue;
-                if (!impact.within(target.center(), Weapon.BLAST_RADIUS)) continue;
+                if (!path.withinBlast(hit, impact, target.center())) continue;
                 if (field.obstruction(null, new Path(outside, target.center())) == null) hits.add(target);
             }
         }

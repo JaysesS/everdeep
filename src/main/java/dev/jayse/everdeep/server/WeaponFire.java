@@ -43,25 +43,30 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         if (siege.installedWeapons().isEmpty() && siege.projectiles().isEmpty()) return;
         var field = new WeaponFire(level, siege.battleId());
         long tick = level.getGameTime();
-        if (!beginTick(data, tick, field, (x, z) -> WaveAttack.loaded(level, x, z))) return;
+        if (!beginTick(data, tick, field, (x, z) -> WaveAttack.loaded(level, x, z),
+                cell -> level.getBlockState(SiegeData.pos(cell)).getBlock() instanceof WeaponBlock block
+                        ? block.kind() : null)) return;
         for (var cell : siege.installedWeapons()) {
             var pos = SiegeData.pos(cell);
             if (!level.isLoaded(pos)) continue;
-            var actual = level.getBlockState(pos).getBlock() instanceof WeaponBlock block ? block.kind() : null;
-            if (siege.discardUnmatchedWeapon(cell, actual)) {
-                data.setDirty();
-            } else if (siege.fireWeapon(cell, tick, field)) {
-                level.playSound(null, pos, actual == Weapon.Kind.LAUNCHER ? SoundEvents.PISTON_EXTEND
+            if (siege.fireWeapon(cell, tick, field)) {
+                var weapon = siege.weaponAt(cell).orElseThrow();
+                level.playSound(null, pos, weapon.kind() == Weapon.Kind.LAUNCHER ? SoundEvents.PISTON_EXTEND
                         : SoundEvents.CROSSBOW_SHOOT, SoundSource.BLOCKS, 1, 1);
                 data.setDirty();
             }
         }
     }
 
-    static boolean beginTick(SiegeData data, long tick, Weapon.Field field, BiPredicate<Integer, Integer> loaded) {
+    static boolean beginTick(SiegeData data, long tick, Weapon.Field field, BiPredicate<Integer, Integer> loaded,
+                             Function<Cell, Weapon.Kind> installed) {
         var siege = data.siege();
         // After a pause the tickets return before the saved entities in those chunks.
-        if (!siege.view().orElseThrow().defenceArea().fullyLoaded(loaded)) return false;
+        var area = siege.view().orElseThrow().defenceArea();
+        if (!area.fullyLoaded(loaded) || data.missing.pendingIn(area)) return false;
+        for (var cell : siege.installedWeapons()) {
+            if (siege.discardUnmatchedWeapon(cell, installed.apply(cell))) data.setDirty();
+        }
         if (siege.advanceProjectiles(tick, field)) data.setDirty();
         return true;
     }
@@ -82,7 +87,6 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
     }
 
     @Override public Contact obstruction(Cell origin, Projectile.Path path) {
-        if (origin != null && !(level.getBlockState(SiegeData.pos(origin)).getBlock() instanceof WeaponBlock)) origin = null;
         return obstruction(pos -> level.getBlockState(pos).getCollisionShape(level, pos), origin, path);
     }
 

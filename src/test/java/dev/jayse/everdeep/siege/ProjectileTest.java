@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class ProjectileTest implements Weapon.Field {
     public static void land(Siege game, long firedAt, Weapon.Field field) {
-        for (long tick = firedAt + 1; tick <= firedAt + 14; tick++) game.advanceProjectiles(tick, field);
+        for (long tick = firedAt + 1; !game.projectiles().isEmpty(); tick++) {
+            assertTrue(game.advanceProjectiles(tick, field));
+        }
         assertTrue(game.projectiles().isEmpty());
     }
 

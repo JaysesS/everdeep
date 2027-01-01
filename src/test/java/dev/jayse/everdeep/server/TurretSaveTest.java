@@ -121,20 +121,26 @@ class TurretSaveTest implements Weapon.Field {
         field.present = false;
         var world = new MissingEnemies.World() {
             boolean ready;
+            boolean accepted;
             public boolean present(UUID id) { return field.present; }
             public boolean ready(String dimension, int x, int z) { return ready || x != 0 || z != 0; }
             public boolean restore(UUID id, CompoundTag state) {
                 assertEquals(enemy, id);
+                if (!accepted) return false;
                 field.present = true;
                 return true;
             }
         };
         assertFalse(loaded.missing.recover(game, world));
-        assertFalse(WeaponFire.beginTick(loaded, 3, field, (x, z) -> world.ready("minecraft:overworld", x, z)));
+        assertFalse(WeaponFire.beginTick(loaded, 3, field, (x, z) -> world.ready("minecraft:overworld", x, z), cell -> kind));
         assertEquals(siege.projectiles(), game.projectiles());
         world.ready = true;
+        assertFalse(loaded.missing.recover(game, world));
+        assertFalse(WeaponFire.beginTick(loaded, 4, field, (x, z) -> world.ready("minecraft:overworld", x, z), cell -> kind));
+        assertEquals(siege.projectiles(), game.projectiles());
+        world.accepted = true;
         assertTrue(loaded.missing.recover(game, world));
-        assertTrue(WeaponFire.beginTick(loaded, 4, field, (x, z) -> world.ready("minecraft:overworld", x, z)));
+        assertTrue(WeaponFire.beginTick(loaded, 5, field, (x, z) -> world.ready("minecraft:overworld", x, z), cell -> kind));
         assertEquals(List.of(field.target(enemy)), hits.getFirst().hits());
     }
 

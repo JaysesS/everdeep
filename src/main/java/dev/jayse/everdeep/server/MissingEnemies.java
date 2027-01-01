@@ -73,6 +73,21 @@ final class MissingEnemies {
         pending.clear();
     }
 
+    boolean pendingIn(Siege.DefenceArea area) {
+        for (var id : pending) {
+            var state = snapshots.get(id).state();
+            if (!"minecraft:overworld".equals(state.getString("Dimension"))) continue;
+            var pos = state.getList("Pos", Tag.TAG_DOUBLE);
+            if (pos.size() != 3) continue;
+            int x = (int) Math.floor(pos.getDouble(0)) >> 4;
+            int z = (int) Math.floor(pos.getDouble(2)) >> 4;
+            if (x >= area.minChunkX() && x <= area.maxChunkX() && z >= area.minChunkZ() && z <= area.maxChunkZ()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean recover(Siege siege, World world) {
         if (recovering || pending.isEmpty()) return false;
         recovering = true;
