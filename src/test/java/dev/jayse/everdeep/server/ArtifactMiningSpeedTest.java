@@ -94,7 +94,9 @@ class ArtifactMiningSpeedTest {
         var swing = new PickaxeProgress(initial, bonus.percent(), () -> efficiency[0] != 26);
         for (int tick = 0; tick <= change; tick++) {
             int selected = tick < change ? 26 : 0;
-            MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = selected);
+            PickaxeProgress.beforeTick(tick <= stop, tick > stop,
+                    () -> MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = selected),
+                    () -> fail("only one target"));
             float speed = (8f + efficiency[0]) / (tick >= 2 ? 5 : 1);
             float rate = bonus.speed(speed) / 3 / 30;
             float progress = swing.rate(tick, rate, bonus.percent()) * (tick + 1);

@@ -12,6 +12,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class PickaxeProgress {
+    // The game mode takes only the delayed sample while two hits overlap.
+    public static void beforeTick(boolean current, boolean delayed, Runnable refresh, Runnable sampleCurrent) {
+        if (current || delayed) refresh.run();
+        if (current && delayed) sampleCurrent.run();
+    }
+
     public record Swing(ResourceKey<Level> dimension, BlockPos pos, Block block, PickaxeProgress progress) {
         public static Swing start(ServerPlayer player, BlockPos pos, BlockState state, float first) {
             var tool = player.getMainHandItem();
@@ -41,6 +47,7 @@ public final class PickaxeProgress {
     private int ticks = 1;
     private double work;
     private boolean changed;
+    private boolean interrupted;
 
     PickaxeProgress(float first, int percent) {
         this(first, percent, () -> false);
@@ -53,13 +60,19 @@ public final class PickaxeProgress {
     }
 
     void whileDelayed(int elapsed, Supplier<Float> rate, IntSupplier bonus) {
-        if (elapsed < ticks || reset.getAsBoolean()) return;
+        if (interrupted() || elapsed < ticks) return;
         record(elapsed, rate.get(), bonus.getAsInt());
+    }
+
+    private boolean interrupted() {
+        // A new START gets a new swing. Returning to the original tool cannot resume this one.
+        if (!interrupted && reset.getAsBoolean()) interrupted = true;
+        return interrupted;
     }
 
     // Both vanilla checks multiply by elapsed + 1. STOP can repeat a tick already counted.
     float rate(int elapsed, float current, int percent) {
-        if (reset.getAsBoolean()) return current;
+        if (interrupted()) return current;
         record(elapsed, current, percent);
         return changed ? (float) (work / ticks) : current;
     }

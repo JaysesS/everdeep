@@ -2,6 +2,8 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.MiningRings;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -75,7 +77,9 @@ class ArtifactPickaxeProgressTest {
         for (int i = 1; i <= 15; i++) {
             int bonus = i <= 14 ? 75 : 0;
             assertTrue(previous.rate(46 + i, .005f, bonus) * (47 + i) < 1);
-            current.whileDelayed(i, () -> bonus == 0 ? .04f : .07f, () -> bonus);
+            int tick = i;
+            PickaxeProgress.beforeTick(true, true, () -> {},
+                    () -> current.whileDelayed(tick, () -> bonus == 0 ? .04f : .07f, () -> bonus));
         }
         assertEquals(1.09f, current.rate(15, .04f, 0) * 16, 1e-6);
     }
@@ -85,5 +89,34 @@ class ArtifactPickaxeProgressTest {
         var swing = new PickaxeProgress(6f / 45, 0);
         for (int tick = 1; tick <= 3; tick++) swing.whileDelayed(tick, () -> 6f / 45, () -> 0);
         assertEquals(30.9f / 45, swing.rate(4, 6.9f / 45, 15) * 5, 1e-6);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3, 4, 5, 6", "3, 4, 6, 7", "50, 15, 16, 32"})
+    void firstModelReturningToTheEnchantedPickaxeCannotReviveAnInterruptedHit(
+            int hardness, int stop, int change, int back) {
+        int[] efficiency = {26};
+        var swing = new PickaxeProgress(34 * 1.75f / hardness / 30, 75, () -> efficiency[0] != 26);
+        for (int tick = 1; tick <= back; tick++) {
+            efficiency[0] = tick < change || tick == back ? 26 : 0;
+            int percent = tick < change ? 75 : 0;
+            boolean airborne = hardness == 3 && tick >= 2;
+            float speed = (8f + efficiency[0]) / (airborne ? 5 : 1);
+            float rate = new MiningRings.Bonus(percent).speed(speed) / hardness / 30;
+            float progress = swing.rate(tick, rate, percent) * (tick + 1);
+            if (tick == stop) assertTrue(progress < .7f);
+            if (tick >= stop) assertTrue(progress < 1f, "premature break at " + progress);
+            if (tick == back) assertEquals(rate * (tick + 1), progress);
+        }
+    }
+
+    @Test
+    void aCurrentHitInterruptedWhileAnotherBlockFinishesAlsoStaysInterrupted() {
+        boolean[] changed = {true};
+        var swing = new PickaxeProgress(.2f, 50, () -> changed[0]);
+        swing.whileDelayed(1, () -> .02f, () -> 0);
+        changed[0] = false;
+        swing.whileDelayed(2, () -> .1f, () -> 0);
+        assertEquals(.1f, swing.rate(3, .1f, 0));
     }
 }

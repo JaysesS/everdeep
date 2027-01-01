@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.jayse.everdeep.server.MiningSpeed;
+import dev.jayse.everdeep.server.PickaxeProgress;
 import dev.jayse.everdeep.server.PickaxeProgress.Swing;
 import dev.jayse.everdeep.server.SiegePlayers;
 import net.minecraft.core.BlockPos;
@@ -40,10 +41,9 @@ abstract class GameModeMixin {
     // Vanilla increments gameTicks next and samples only the delayed target in this branch.
     @Inject(method = "tick", at = @At("HEAD"))
     private void everdeep$parallelProgress(CallbackInfo callback) {
-        if (hasDelayedDestroy || isDestroyingBlock) MiningSpeed.refreshPickaxe(player);
-        if (hasDelayedDestroy && isDestroyingBlock && everdeep$current != null) {
-            everdeep$current.whileDelayed(player, gameTicks + 1 - destroyProgressStart);
-        }
+        PickaxeProgress.beforeTick(isDestroyingBlock, hasDelayedDestroy, () -> MiningSpeed.refreshPickaxe(player), () -> {
+            if (everdeep$current != null) everdeep$current.whileDelayed(player, gameTicks + 1 - destroyProgressStart);
+        });
     }
 
     @WrapOperation(method = "handleBlockBreakAction", at = @At(value = "INVOKE",
