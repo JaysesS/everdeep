@@ -1,6 +1,5 @@
 package dev.jayse.everdeep.client;
 
-import dev.jayse.everdeep.network.RepairPackets.Buy;
 import dev.jayse.everdeep.network.RepairPackets.Menu;
 import dev.jayse.everdeep.network.RepairPackets.Mode;
 import dev.jayse.everdeep.network.RepairPackets.Pay;
@@ -23,51 +22,46 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class RepairScreen extends Screen {
-    private Menu menu;
+    private final ShopOrders orders;
     private boolean submitted;
     private boolean shopping;
-    private long nextPurchase;
-    private Receipt receipt;
     private final List<ItemStack> icons = new ArrayList<>();
 
     private RepairScreen(Menu menu) {
         super(Component.translatable("everdeep.repair.title"));
-        this.menu = menu;
+        orders = new ShopOrders(menu);
     }
 
     public static void update(Menu menu) {
         var client = Minecraft.getInstance();
         if (menu.mode() != Mode.OPEN) {
-            if (client.screen instanceof RepairScreen screen && screen.menu.token().equals(menu.token())) {
+            if (client.screen instanceof RepairScreen screen && screen.orders.menu().token().equals(menu.token())) {
                 if (menu.mode() == Mode.CLOSE) client.setScreen(null);
-                else {
-                    boolean changed = !screen.menu.terms().equals(menu.terms());
-                    if (screen.menu.coins() != menu.coins()) screen.receipt = null;
-                    screen.menu = menu;
-                    if (changed) screen.rebuildWidgets();
-                }
+                else if (screen.orders.update(menu)) screen.rebuildWidgets();
             }
             return;
         }
-        if (client.screen instanceof RepairScreen current && current.menu.token().equals(menu.token())) return;
+        if (client.screen instanceof RepairScreen current && current.orders.menu().token().equals(menu.token())) return;
         if (client.player != null && client.player.isAlive() && client.screen == null) {
             client.setScreen(new RepairScreen(menu));
         }
-        if (!(client.screen instanceof RepairScreen current && current.menu.token().equals(menu.token()))) {
+        if (!(client.screen instanceof RepairScreen current && current.orders.menu().token().equals(menu.token()))) {
             cancel(menu);
         }
     }
 
     public static void received(Receipt receipt) {
         var client = Minecraft.getInstance();
-        if (client.screen instanceof RepairScreen screen && screen.menu.token().equals(receipt.token())) {
-            if (receipt.number() != screen.nextPurchase - 1) return;
+        if (client.screen instanceof RepairScreen screen && screen.orders.menu().token().equals(receipt.token())) {
+            screen.orders.receive(receipt, RepairScreen::message);
             if (receipt.result() == Shop.Result.CLOSED) client.setScreen(null);
-            else screen.receipt = receipt;
-        }
-        if (client.screen == null && client.player != null && receipt.result() == Shop.Result.CLOSED) {
-            client.player.displayClientMessage(Component.translatable(receipt.key()), true);
-        }
+        } else message(receipt);
+    }
+
+    private static void message(Receipt receipt) {
+        var player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(Component.translatable("everdeep.shop.title")
+                .append(" · ").append(Component.translatable(receipt.key())), false);
     }
 
     private static void cancel(Menu menu) {
@@ -78,12 +72,13 @@ public final class RepairScreen extends Screen {
 
     @Override
     public void removed() {
-        if (!submitted) cancel(menu);
+        if (!submitted) cancel(orders.menu());
         super.removed();
     }
 
     @Override
     protected void init() {
+        var menu = orders.menu();
         icons.clear();
         if (!menu.terms().goods().isEmpty()) {
             tab("everdeep.repair.title", false, width / 2 - 110);
@@ -96,7 +91,7 @@ public final class RepairScreen extends Screen {
                 int y = height / 2 - 28 + 24 * icons.size();
                 icons.add(new ItemStack(item));
                 addRenderableWidget(Button.builder(label, button ->
-                        PacketDistributor.sendToServer(new Buy(menu.token(), nextPurchase++, lot.item())))
+                        PacketDistributor.sendToServer(orders.buy(lot)))
                         .bounds(width / 2 - 90, y, 200, 20).tooltip(Tooltip.create(label)).build());
             }
             return;
@@ -124,6 +119,7 @@ public final class RepairScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int x, int y, float partialTick) {
         super.render(graphics, x, y, partialTick);
+        var menu = orders.menu();
         var heading = menu.terms().goods().isEmpty() ? title : Component.translatable("block.everdeep.base_core");
         graphics.drawCenteredString(font, heading, width / 2, height / 2 - 94, 0xffdf91);
         var status = Component.translatable("everdeep.repair.status", menu.health(), menu.maximum(), menu.coins());
@@ -132,8 +128,9 @@ public final class RepairScreen extends Screen {
             for (int i = 0; i < icons.size(); i++) {
                 graphics.renderItem(icons.get(i), width / 2 - 110, height / 2 - 26 + 24 * i);
             }
+            var receipt = orders.latest();
             var message = receipt == null ? Component.translatable("everdeep.shop.hint")
-                    : Component.translatable(receipt.key(), receipt.coins());
+                    : Component.translatable(receipt.key());
             int color = receipt == null ? 0xdddddd : receipt.result() == Shop.Result.BOUGHT ? 0x99ff99 : 0xff9284;
             graphics.drawCenteredString(font, message, width / 2, height / 2 + 74, color);
         }

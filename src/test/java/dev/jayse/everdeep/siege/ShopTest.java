@@ -48,8 +48,14 @@ class ShopTest {
         return siege;
     }
 
+    private Shop.Lot lot(String item) {
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        return Shop.catalog(Siege.View.preparation(core, 1000, wave)).stream()
+                .filter(lot -> lot.item().equals(item)).findFirst().orElseThrow();
+    }
+
     @Test
-    void threeSeparateRequestsForTheSameLotSucceedButAReplayNeverDeliversTwice() {
+    void firstModelThreeSeparateRequestsForTheSameLotSucceedButAReplayNeverDeliversTwice() {
         var siege = preparing(30);
         for (int request = 0; request < 3; request++) {
             assertEquals(BOUGHT, siege.buy(one.id(), token, request, STONE, pack, team));
@@ -65,28 +71,29 @@ class ShopTest {
 
     @Test
     void noPartialDeliveryNoSellAndNoTransferOfARequestToAnotherPlayerOrAnotherWindow() {
-        var siege = preparing(24);
+        var logs = lot(LOG);
+        var siege = preparing(2L * logs.price());
         var otherToken = new UUID(2, 2);
         siege.offerRepair(two, core, otherToken, false).orElseThrow();
         var otherPack = new Pack();
         assertEquals(CLOSED, siege.buy(two.id(), token, 0, LOG, otherPack, team));
-        pack.room = 7;
+        pack.room = logs.count() - 1;
         assertEquals(NO_SPACE, siege.buy(one.id(), token, 0, LOG, pack, team));
-        pack.room = 8;
+        pack.room = logs.count();
         assertEquals(REPEATED, siege.buy(one.id(), token, 0, LOG, pack, team));
         assertEquals(UNAVAILABLE, siege.buy(one.id(), token, 1, "sell", pack, team));
         assertEquals(UNAVAILABLE, siege.buy(one.id(), token, 2, "minecraft:iron_ingot", pack, team));
-        assertEquals(24, siege.view().orElseThrow().assets().coins());
+        assertEquals(2L * logs.price(), siege.view().orElseThrow().assets().coins());
         assertTrue(pack.received.isEmpty());
         assertEquals(BOUGHT, siege.buy(two.id(), otherToken, 0, LOG, otherPack, team));
-        assertEquals(List.of(new Shop.Lot(LOG, 8, 12)), otherPack.received);
+        assertEquals(List.of(logs), otherPack.received);
         assertTrue(pack.received.isEmpty());
         siege.closeRepair(one.id());
         var next = new UUID(2, 3);
         siege.offerRepair(one, core, next, false).orElseThrow();
         assertEquals(CLOSED, siege.buy(one.id(), token, 3, LOG, pack, team));
         assertEquals(BOUGHT, siege.buy(one.id(), next, 0, LOG, pack, team));
-        assertEquals(List.of(new Shop.Lot(LOG, 8, 12)), pack.received);
+        assertEquals(List.of(logs), pack.received);
         assertEquals(0, left.getLast().view().assets().coins());
         assertEquals(left, right);
     }
@@ -106,22 +113,23 @@ class ShopTest {
 
     @Test
     void fullInventoryRefusesTheBatchButASecondNumberWorksAfterMakingRoom() {
-        var siege = preparing(24);
+        var bread = lot(BREAD);
+        var siege = preparing(bread.price());
         pack.room = 0;
         assertEquals(NO_SPACE, siege.buy(one.id(), token, 0, BREAD, pack, team));
         assertTrue(pack.received.isEmpty());
-        assertEquals(24, siege.view().orElseThrow().assets().coins());
-        pack.room = 4;
+        assertEquals(bread.price(), siege.view().orElseThrow().assets().coins());
+        pack.room = bread.count();
         assertEquals(REPEATED, siege.buy(one.id(), token, 0, BREAD, pack, team));
         assertEquals(BOUGHT, siege.buy(one.id(), token, 1, BREAD, pack, team));
-        assertEquals(List.of(new Shop.Lot(BREAD, 4, 6)), pack.received);
-        assertEquals(18, left.getLast().view().assets().coins());
+        assertEquals(List.of(bread), pack.received);
+        assertEquals(0, left.getLast().view().assets().coins());
         assertEquals(left, right);
     }
 
     @Test
     void givingTheLotCannotSpendTheSameCoinsAgain() {
-        var siege = preparing(10);
+        var siege = preparing(lot(STONE).price());
         var otherToken = new UUID(2, 2);
         siege.offerRepair(two, core, otherToken, false).orElseThrow();
         var otherPack = new Pack();
