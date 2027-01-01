@@ -93,6 +93,30 @@ class LauncherTest implements Weapon.Field {
     }
 
     @ParameterizedTest
+    @CsvSource({"64.929,2,false", "64.93,2,false", "64.931,1,false", "64.93000000000002,1,false",
+            "64.93,2,true", "64.93000000000002,1,true"})
+    void aSphereCanCrossIntoLargerWorldCoordinates(double x, int expected, boolean reverse) {
+        var pos = reverse ? new Cell(67, 65, 65) : new Cell(60, 63, 63);
+        var base = pos.offset(-5, 0, 0);
+        var group = Wave.announce(1, 1, base, ZOMBIES);
+        var game = new Siege(ZOMBIES, Siege.View.preparation(base, 1000, group));
+        var second = new UUID(1, 3);
+        assertTrue(game.installWeapon(player, pos, LAUNCHER, GearRarity.COMMON, 0, () -> true));
+        assertEquals(1, game.loadWeapon(player, pos, LAUNCHER, 1));
+        var left = reverse ? second : first;
+        var right = reverse ? first : second;
+        mobs.put(left, new Weapon.Target(left, 63.97, 63.98, 63.98));
+        mobs.put(right, new Weapon.Target(right, x, 65.18, 65.26));
+        health.put(first, 20d);
+        health.put(second, 20d);
+        assertTrue(game.advance(group.preparationTicks(), List.of(player)));
+        var ids = List.of(first, second).iterator();
+        assertTrue(game.deploy(enemy -> ids.hasNext() ? ids.next() : null));
+        assertTrue(game.fireWeapon(pos, 1, this));
+        assertEquals(expected, shots.getFirst().hits().size());
+    }
+
+    @ParameterizedTest
     @CsvSource({"false,7.4,1", "true,7.4,1", "false,7.399999999999999,3", "true,7.400000000000001,1"})
     void swappingAxesAtEqualRangeKeepsUuidPriority(boolean reverse, double otherX, int expected) {
         var pos = new Cell(3, 70, 3);
