@@ -24,6 +24,7 @@ public final class Shop {
         long received(Order order);
         void confirm(Order order);
         long spent(CoreRepair.Expense expense);
+        long spentFromShop(CoreRepair.Expense expense);
         void confirm(CoreRepair.Expense expense);
     }
 

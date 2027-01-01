@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.OptionalLong;
 import java.util.UUID;
 
 public final class CoreRepair {
@@ -12,7 +13,8 @@ public final class CoreRepair {
         default long received(Shop.Order order) { return order.paid(); }
     }
 
-    public record Expense(UUID player, int siege, Payment payment, long spent, long received) {}
+    public record Expense(UUID player, int siege, Payment payment, long spent, long received,
+                          OptionalLong shopLimit) {}
 
     public enum Payment {
         IRON(100, "minecraft:iron_ingot"), GOLD(200, "minecraft:gold_ingot"),

@@ -5,6 +5,7 @@ import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Shop;
 import dev.jayse.everdeep.siege.Siege;
+import java.util.OptionalLong;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -57,6 +58,10 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
 
     @Override public long spent(Expense expense) {
         return count(expense.siege(), expense.payment().item());
+    }
+
+    @Override public long spentFromShop(Expense expense) {
+        return count(expense.siege(), expense.payment().item() + "/spentFromShop");
     }
 
     @Override public boolean consume(Payment payment) {
@@ -114,6 +119,7 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
             tag.putString("payment", expense.payment().name());
             tag.putLong("spent", expense.spent());
             tag.putLong("received", expense.received());
+            expense.shopLimit().ifPresent(limit -> tag.putLong("fromShop", limit));
             expenses.add(tag);
         }
         world.put("repairExpenses", expenses);
@@ -124,7 +130,8 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
             var tag = (CompoundTag) item;
             siege.restoreRepairExpense(new Expense(tag.getUUID("player"), tag.getInt("siege"),
                     Payment.valueOf(tag.getString("payment")), tag.getLong("spent"),
-                    tag.getLong("received")));
+                    tag.getLong("received"), tag.contains("fromShop")
+                            ? OptionalLong.of(tag.getLong("fromShop")) : OptionalLong.empty()));
         }
         for (var item : world.getList("purchases", Tag.TAG_COMPOUND)) {
             var tag = (CompoundTag) item;

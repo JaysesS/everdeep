@@ -17,8 +17,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.entity.player.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
@@ -226,7 +229,7 @@ class ShopRepairSaveTest {
     }
 
     @Test
-    void allFiveStepOrdersOfBuyingAndRepairingSurviveEachPlayerSavePoint() {
+    void firstModelAllFiveStepOrdersOfBuyingAndRepairingSurviveEachPlayerSavePoint() {
         for (int sequence = 0; sequence < 32; sequence++) {
             for (int save = 0; save <= 5; save++) {
                 checkOrders(sequence, save);
@@ -266,5 +269,52 @@ class ShopRepairSaveTest {
         assertEquals(expected, sack.inventory, "sequence " + sequence + ", save after " + save);
         assertEquals(0, ShopDelivery.recover(restored, one, sack.player, sack));
         assertEquals(expected, sack.inventory);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,2,1,0,0,0,1", "4,3,2,1,1,1,2", "2,2,1,2,2,1,0", "2,2,0,0,0,0,2"})
+    void format21HonorsTheSavedLimitOnShopPaymentsBeforeAndAfterResaving(
+            long paid, long spent, long fromShop, long playerPaid, long playerSpent, long playerFromShop, int due) {
+        var world = start(0).save(new CompoundTag(), null);
+        world.putInt("format", 21);
+        var order = new CompoundTag();
+        order.putUUID("player", one.id());
+        order.putLong("battle", 1);
+        order.putInt("siege", 0);
+        order.putString("item", IRON.item());
+        order.putInt("count", 1);
+        order.putInt("price", 10);
+        order.putLong("paid", paid);
+        var purchases = new ListTag();
+        purchases.add(order);
+        world.put("purchases", purchases);
+        var cost = new CompoundTag();
+        cost.putUUID("player", one.id());
+        cost.putInt("siege", 0);
+        cost.putString("payment", "IRON");
+        cost.putLong("spent", spent);
+        cost.putLong("received", paid);
+        cost.putLong("fromShop", fromShop);
+        var expenses = new ListTag();
+        expenses.add(cost);
+        world.put("repairExpenses", expenses);
+
+        var receipt = new CompoundTag();
+        receipt.putInt("siege", 0);
+        receipt.putLong("minecraft:iron_ingot/1/10", playerPaid);
+        receipt.putLong("minecraft:iron_ingot", playerSpent);
+        receipt.putLong("minecraft:iron_ingot/spentFromShop", playerFromShop);
+        var playerTag = new CompoundTag();
+        playerTag.put("everdeep_purchases", receipt);
+        first.player.put(Player.PERSISTED_NBT_TAG, playerTag);
+        first.save();
+        for (int reload = 0; reload < 2; reload++) {
+            var data = SiegeData.load(world, ZOMBIES);
+            first.load();
+            assertEquals(due, ShopDelivery.recover(data.siege(), one, first.player, first));
+            assertEquals(0, ShopDelivery.recover(data.siege(), one, first.player, first));
+            assertEquals(due, first.inventory.size());
+            world = data.save(new CompoundTag(), null);
+        }
     }
 }

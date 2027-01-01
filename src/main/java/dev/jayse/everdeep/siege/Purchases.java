@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 
@@ -72,14 +73,15 @@ final class Purchases {
         long spent = previous == null ? 0 : previous.spent();
         var order = material(player, payment);
         long received = order == null ? 0 : inventory.received(order);
-        record(new Expense(player, siege, payment, spent + 1, received));
+        record(new Expense(player, siege, payment, spent + 1, received, OptionalLong.empty()));
     }
 
     void record(Expense expense) {
         var history = repairs.computeIfAbsent(expense.player(), id -> new EnumMap<>(Payment.class))
                 .computeIfAbsent(expense.payment(), payment -> new ArrayList<>());
         // Only a delivery between repairs changes which purchases can cover the next payment.
-        if (!history.isEmpty() && history.getLast().received() == expense.received()) history.removeLast();
+        if (!history.isEmpty() && history.getLast().received() == expense.received()
+                && history.getLast().shopLimit().isEmpty()) history.removeLast();
         history.add(expense);
     }
 
@@ -99,6 +101,10 @@ final class Purchases {
         if (order != null) {
             long received = inventory.received(order);
             long offset = Math.min(missing, expense.received() - received);
+            // Earlier saves recorded a single upper bound instead of the payment history.
+            if (expense.shopLimit().isPresent()) {
+                offset = Math.min(offset, expense.shopLimit().getAsLong() - inventory.spentFromShop(expense));
+            }
             if (offset > 0) {
                 inventory.confirm(new Order(order.player(), order.siege(), order.battle(), order.lot(), received + offset));
                 missing -= offset;
