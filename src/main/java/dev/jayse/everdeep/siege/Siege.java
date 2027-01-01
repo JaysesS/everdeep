@@ -934,6 +934,20 @@ public final class Siege {
         repairs.remove(player);
     }
 
+    public boolean producedBy(UUID player, String item, List<Participant> online) {
+        if (current == null || online.stream().noneMatch(p -> p.id().equals(player)
+                && participant(p) && canPrepare(p))) return false;
+        return produced(item, online);
+    }
+
+    public boolean produced(String item, List<Participant> online) {
+        if (paused || current == null || current.defeatPending()) return false;
+        var assets = current.assets.afterProduction(item);
+        if (assets == current.assets) return false;
+        updateCore(current.health, assets, online);
+        return true;
+    }
+
     public Shop.Result buy(UUID player, UUID token, long number, String item, Shop.Inventory inventory,
                            List<Participant> online) {
         var offer = repairs.get(player);

@@ -85,14 +85,18 @@ public final class RepairScreen extends Screen {
             tab("everdeep.shop.title", true, width / 2 + 2);
         } else shopping = false;
         if (shopping) {
-            for (var lot : menu.terms().goods()) {
+            for (var lot : orders.visible()) {
                 var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(lot.item()));
                 var label = Component.translatable("everdeep.shop.lot", item.getDescription(), lot.count(), lot.price());
-                int y = height / 2 - 28 + 24 * icons.size();
+                int y = height / 2 - 44 + 24 * icons.size();
                 icons.add(new ItemStack(item));
                 addRenderableWidget(Button.builder(label, button ->
                         PacketDistributor.sendToServer(orders.buy(lot)))
                         .bounds(width / 2 - 90, y, 200, 20).tooltip(Tooltip.create(label)).build());
+            }
+            if (orders.pageCount() > 1) {
+                turn("‹", -1, width / 2 - 110, orders.page() > 0);
+                turn("›", 1, width / 2 + 65, orders.page() + 1 < orders.pageCount());
             }
             return;
         }
@@ -107,11 +111,18 @@ public final class RepairScreen extends Screen {
         }
     }
 
+    private void turn(String text, int step, int x, boolean enabled) {
+        addRenderableWidget(Button.builder(Component.literal(text), button -> {
+            orders.turn(step);
+            rebuildWidgets();
+        }).bounds(x, height / 2 + 52, 45, 20).build()).active = enabled;
+    }
+
     private void tab(String key, boolean shop, int x) {
         var tab = Button.builder(Component.translatable(key), button -> {
             shopping = shop;
             rebuildWidgets();
-        }).bounds(x, height / 2 - 56, 108, 20).build();
+        }).bounds(x, height / 2 - 70, 108, 20).build();
         tab.active = shopping != shop;
         addRenderableWidget(tab);
     }
@@ -121,21 +132,25 @@ public final class RepairScreen extends Screen {
         super.render(graphics, x, y, partialTick);
         var menu = orders.menu();
         var heading = menu.terms().goods().isEmpty() ? title : Component.translatable("block.everdeep.base_core");
-        graphics.drawCenteredString(font, heading, width / 2, height / 2 - 94, 0xffdf91);
+        graphics.drawCenteredString(font, heading, width / 2, height / 2 - 102, 0xffdf91);
         var status = Component.translatable("everdeep.repair.status", menu.health(), menu.maximum(), menu.coins());
-        graphics.drawCenteredString(font, status, width / 2, height / 2 - 78, 0xffffff);
+        graphics.drawCenteredString(font, status, width / 2, height / 2 - 88, 0xffffff);
         if (shopping) {
             for (int i = 0; i < icons.size(); i++) {
-                graphics.renderItem(icons.get(i), width / 2 - 110, height / 2 - 26 + 24 * i);
+                graphics.renderItem(icons.get(i), width / 2 - 110, height / 2 - 42 + 24 * i);
+            }
+            if (orders.pageCount() > 1) {
+                graphics.drawCenteredString(font, (orders.page() + 1) + " / " + orders.pageCount(),
+                        width / 2, height / 2 + 58, 0xffffff);
             }
             var receipt = orders.latest();
             var message = receipt == null ? Component.translatable("everdeep.shop.hint")
                     : Component.translatable(receipt.key());
             int color = receipt == null ? 0xdddddd : receipt.result() == Shop.Result.BOUGHT ? 0x99ff99 : 0xff9284;
-            graphics.drawCenteredString(font, message, width / 2, height / 2 + 74, color);
+            graphics.drawCenteredString(font, message, width / 2, height / 2 + 79, color);
         }
         graphics.drawCenteredString(font, Component.translatable("everdeep.storage.hint"),
-                width / 2, height / 2 + 92, 0xdddddd);
+                width / 2, height / 2 + 96, 0xdddddd);
     }
 
     @Override public boolean isPauseScreen() { return false; }

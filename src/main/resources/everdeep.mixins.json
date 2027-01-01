@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": ["BlockItemMixin", "LevelChunkMixin", "LevelMixin", "FallingBlockMixin", "MiningStorageMixin", "ServerAccess", "PlayerListMixin", "PausedWorldMixin", "PausedPlayerMixin", "JetpackMixin", "GameModeMixin", "WaveRemovalMixin", "EntityStorageMixin", "NavigationAccess", "ClimberAccess", "BagPickupMixin", "ArtifactInventoryMixin", "ArtifactMenuMixin", "CreativeSlotMixin",
     "AllayItemMixin", "StandItemMixin", "MerchantPaymentMixin", "RecipeInputsMixin", "MiningInventoryMixin",
-    "EquipmentAccess", "ToolWearMixin"],
+    "EquipmentAccess", "ToolWearMixin", "FurnaceOutputMixin", "CrafterOutputMixin"],
   "client": ["MenuAccess"],
   "injectors": {
     "defaultRequire": 1

@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class Shop {
@@ -25,7 +26,22 @@ public final class Shop {
             new Lot("minecraft:bread", 4, 6),
             new Lot("minecraft:arrow", 16, 8));
 
+    private static final List<Lot> ADDITIONAL = List.of(
+            new Lot("minecraft:iron_ingot", 1, 10),
+            new Lot("minecraft:copper_ingot", 1, 6),
+            new Lot("minecraft:redstone", 4, 8),
+            new Lot("minecraft:crossbow", 1, 30));
+
+    public static boolean additional(String item) {
+        return ADDITIONAL.stream().anyMatch(lot -> lot.item().equals(item));
+    }
+
     public static List<Lot> catalog(Siege.View view) {
-        return view.stage() == Siege.Stage.PREPARATION && view.ticksLeft() > 0 ? SUPPLIES : List.of();
+        if (view.stage() != Siege.Stage.PREPARATION || view.ticksLeft() <= 0) return List.of();
+        var unlocked = view.assets().shop();
+        if (unlocked.isEmpty()) return SUPPLIES;
+        var goods = new ArrayList<>(SUPPLIES);
+        for (var lot : ADDITIONAL) if (unlocked.contains(lot.item())) goods.add(lot);
+        return List.copyOf(goods);
     }
 }

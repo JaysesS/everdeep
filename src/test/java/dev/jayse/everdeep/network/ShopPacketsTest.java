@@ -74,4 +74,23 @@ class ShopPacketsTest {
             }
         }
     }
+
+    @Test
+    void completedProductsArriveInAnExistingWindowWithTheirQuantitiesAndPrices() {
+        var core = new Cell(0, 70, 0);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var offer = siege.offerRepair(player, core, token, false).orElseThrow();
+        var team = List.of(player);
+        for (var id : List.of("minecraft:crossbow", "minecraft:iron_ingot", "minecraft:copper_ingot", "minecraft:redstone")) {
+            assertTrue(siege.producedBy(player.id(), id, team));
+            var view = siege.view().orElseThrow();
+            var update = roundTrip(Menu.CODEC, Menu.refresh(offer, view));
+            assertEquals(Mode.UPDATE, update.mode());
+            assertEquals(token, update.token());
+            assertEquals(Shop.catalog(view), update.terms().goods());
+            assertTrue(update.terms().goods().stream().anyMatch(lot -> lot.item().equals(id)));
+        }
+    }
 }

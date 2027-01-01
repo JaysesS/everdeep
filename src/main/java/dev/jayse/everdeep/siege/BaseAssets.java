@@ -2,6 +2,7 @@ package dev.jayse.everdeep.siege;
 
 import java.math.BigInteger;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -27,6 +28,13 @@ public record BaseAssets(long coins, Set<String> shop, Map<Cell, String> builder
 
     BaseAssets withCoins(long balance) {
         return new BaseAssets(balance, shop, builderWorks, stock, earned);
+    }
+
+    BaseAssets afterProduction(String item) {
+        if (shop.contains(item) || !Shop.additional(item)) return this;
+        var unlocked = new HashSet<>(shop);
+        unlocked.add(item);
+        return new BaseAssets(coins, unlocked, builderWorks, stock, earned);
     }
 
     BaseAssets earn(long amount) {

@@ -56,4 +56,39 @@ class ShopOrdersTest {
         assertEquals(full, orders.latest());
         assertEquals(List.of(full, success), messages);
     }
+
+    @Test
+    void openingProductsAddsASecondPageWithoutReopeningTheWindowOrResettingTheOrderNumber() {
+        var supplies = List.of(stone, bread, new Shop.Lot("minecraft:arrow", 2, 1),
+                new Shop.Lot("minecraft:oak_log", 3, 5));
+        var goods = new ArrayList<>(supplies);
+        var parts = List.of(new Shop.Lot("minecraft:crossbow", 1, 5), new Shop.Lot("minecraft:redstone", 1, 3),
+                new Shop.Lot("minecraft:copper_ingot", 1, 1), new Shop.Lot("minecraft:iron_ingot", 1, 2));
+        orders.update(menu(goods));
+        assertEquals(1, orders.pageCount());
+        assertEquals(supplies, orders.visible());
+        var first = orders.buy(stone);
+        goods.add(parts.getFirst());
+        assertTrue(orders.update(menu(goods)));
+        assertEquals(2, orders.pageCount());
+        assertEquals(supplies, orders.visible());
+        orders.turn(1);
+        assertEquals(List.of(parts.getFirst()), orders.visible());
+        goods.addAll(parts.subList(1, 4));
+        assertTrue(orders.update(menu(goods)));
+        assertEquals(parts, orders.visible());
+        var next = orders.buy(orders.visible().getLast());
+        assertEquals(parts.getLast().item(), next.item());
+        assertEquals(first.token(), next.token());
+        assertEquals(first.number() + 1, next.number());
+        orders.turn(-1);
+        assertEquals(supplies, orders.visible());
+        orders.turn(1);
+        orders.update(menu(supplies));
+        assertEquals(supplies, orders.visible());
+    }
+
+    private Menu menu(List<Shop.Lot> goods) {
+        return new Menu(token, 900, 1000, 24, new Terms(100, List.copyOf(goods)), Mode.UPDATE);
+    }
 }
