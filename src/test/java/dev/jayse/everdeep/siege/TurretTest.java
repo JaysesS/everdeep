@@ -82,6 +82,23 @@ class TurretTest implements Turret.Field {
     }
 
     @Test
+    void aShorterDistanceOutranksTheLowerUuidWhenBothEnemiesAreVisible() {
+        var nearest = new UUID(3, 7);
+        assertTrue(siege.installTurret(player, gun, COMMON, 0, () -> true));
+        assertEquals(2, siege.loadTurret(player, gun, 2));
+        assertTrue(siege.advance(wave.preparationTicks(), team));
+        var ids = List.of(nearest, zombie).iterator();
+        assertTrue(siege.deploy(group -> ids.hasNext() ? ids.next() : null));
+        at(zombie, 5);
+        at(nearest, -4);
+        assertTrue(siege.fireTurret(gun, 1, this));
+        assertEquals(nearest, shots.getLast().target().id());
+        at(zombie, 3);
+        assertTrue(siege.fireTurret(gun, 101, this));
+        assertEquals(zombie, shots.getLast().target().id());
+    }
+
+    @Test
     void coveredMissingAndDeadTargetsNeverConsumeAnArrowAndTiesUseTheSameId() {
         var spider = new UUID(1, 2);
         assertTrue(siege.installTurret(player, gun, COMMON, 0, () -> true));
@@ -168,13 +185,42 @@ class TurretTest implements Turret.Field {
         assertEquals(1, siege.loadTurret(player, gun, 1));
         assertTrue(siege.fireTurret(gun, 10 + interval, this));
         int now = 11 + interval;
-        var packed = siege.removeTurret(gun).orElseThrow();
+        var packed = siege.dismantleTurret(player, gun, false, () -> {
+            assertTrue(siege.removeTurret(gun).isEmpty());
+            return true;
+        }).orElseThrow();
         assertEquals(1, packed.arrows());
+        assertEquals(COMMON, packed.item().orElseThrow());
         assertTrue(siege.removeTurret(gun).isEmpty());
-        assertTrue(siege.installTurret(player, gun, packed.rarity(), now, () -> true));
+        assertTrue(siege.installTurret(player, gun, packed.item().orElseThrow(), now, () -> true));
         assertEquals(1, siege.loadTurret(player, gun, packed.arrows()));
         assertFalse(siege.fireTurret(gun, now + interval - 1, this));
         assertTrue(siege.fireTurret(gun, now + interval, this));
+    }
+
+    @Test
+    void onlySurvivalDismantlingReturnsTheWeaponAndSpilledArrowsAreNeverRepeated() {
+        for (boolean creative : List.of(false, true)) {
+            assertTrue(siege.installTurret(player, gun, GearRarity.EPIC, 0, () -> true));
+            assertEquals(14, siege.loadTurret(player, gun, 14));
+            assertTrue(siege.dismantleTurret(player, gun, creative, () -> false).isEmpty());
+            var packed = siege.dismantleTurret(player, gun, creative, () -> {
+                assertTrue(siege.dismantleTurret(player, gun, false, () -> fail()).isEmpty());
+                assertTrue(siege.removeTurret(gun).isEmpty());
+                return true;
+            }).orElseThrow();
+            assertEquals(14, packed.arrows());
+            if (creative) assertTrue(packed.item().isEmpty());
+            else assertEquals(GearRarity.EPIC, packed.item().orElseThrow());
+            assertTrue(siege.removeTurret(gun).isEmpty());
+            assertTrue(siege.dismantleTurret(player, gun, creative, () -> fail()).isEmpty());
+        }
+        assertTrue(siege.installTurret(player, gun, GearRarity.EPIC, 0, () -> true));
+        assertEquals(4, siege.loadTurret(player, gun, 4));
+        var breach = siege.removeTurret(gun).orElseThrow();
+        assertTrue(breach.item().isEmpty());
+        assertEquals(4, breach.arrows());
+        assertTrue(siege.removeTurret(gun).isEmpty());
     }
 
     @Test

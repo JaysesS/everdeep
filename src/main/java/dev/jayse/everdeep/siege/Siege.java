@@ -237,6 +237,7 @@ public final class Siege {
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
     private final Map<Cell, Turret> turrets = new LinkedHashMap<>();
+    private final Set<Cell> dismantlingTurrets = new HashSet<>();
     private final Set<Cell> dismantling = new HashSet<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
@@ -731,18 +732,33 @@ public final class Siege {
         turrets.putIfAbsent(pos, turret);
     }
 
-    public Optional<Turret> removeTurret(Cell pos) { return Optional.ofNullable(turrets.remove(pos)); }
+    public Optional<Turret.Salvage> removeTurret(Cell pos) {
+        if (dismantlingTurrets.contains(pos)) return Optional.empty();
+        return Optional.ofNullable(turrets.remove(pos)).map(turret -> turret.salvage(false));
+    }
+
+    public Optional<Turret.Salvage> dismantleTurret(Participant player, Cell pos, boolean creative, BooleanSupplier remove) {
+        var turret = turrets.get(pos);
+        if (turret == null || !canUseTurret(player, pos) || !dismantlingTurrets.add(pos)) return Optional.empty();
+        try {
+            // The block removal callback runs before the player's break is confirmed.
+            if (!remove.getAsBoolean() || !turrets.remove(pos, turret)) return Optional.empty();
+            return Optional.of(turret.salvage(!creative));
+        } finally {
+            dismantlingTurrets.remove(pos);
+        }
+    }
 
     public int loadTurret(Participant player, Cell pos, int offered) {
         var turret = turrets.get(pos);
-        if (turret == null || offered <= 0 || !canUseTurret(player, pos)) return 0;
+        if (turret == null || offered <= 0 || dismantlingTurrets.contains(pos) || !canUseTurret(player, pos)) return 0;
         int accepted = Math.min(offered, Turret.CAPACITY - turret.arrows());
         if (accepted > 0) turrets.put(pos, turret.reload(accepted));
         return accepted;
     }
 
     public boolean fireTurret(Cell pos, long tick, Turret.Field field) {
-        if (!canDeploy(battleId) || !Construction.inside(current.center, pos)) return false;
+        if (!canDeploy(battleId) || dismantlingTurrets.contains(pos) || !Construction.inside(current.center, pos)) return false;
         var turret = turrets.get(pos);
         if (turret == null || turret.arrows() == 0 || turret.battle() == battleId && tick < turret.readyAt()) return false;
         var target = turret.aim(pos, current.enemies(), field);

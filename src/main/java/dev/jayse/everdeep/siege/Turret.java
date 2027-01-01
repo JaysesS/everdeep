@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,7 +23,20 @@ public record Turret(GearRarity rarity, int arrows, long battle, long readyAt) {
         }
     }
 
-    public record Shot(Cell origin, Target target, double damage, int remaining, int range) {}
+    public record Shot(Cell origin, Target target, double damage, int remaining, int range) {
+        public boolean visibleTo(double x, double y, double z) {
+            double dx = x - (origin.x() + .5);
+            double dy = y - (origin.y() + .5);
+            double dz = z - (origin.z() + .5);
+            return dx * dx + dy * dy + dz * dz <= 32 * 32;
+        }
+    }
+
+    public record Salvage(Optional<GearRarity> item, int arrows) {}
+
+    Salvage salvage(boolean reclaim) {
+        return new Salvage(reclaim ? Optional.of(rarity) : Optional.empty(), arrows);
+    }
 
     public int range() { return 12 + 2 * rarity.ordinal(); }
 

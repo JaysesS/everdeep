@@ -4,8 +4,11 @@ import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Turret;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.DoubleFunction;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -22,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 record TurretFire(ServerLevel level, long battle) implements Turret.Field {
+    private static final Direction[] SIDES = Direction.values();
     private static final ResourceKey<DamageType> ARROW = ResourceKey.create(Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "turret"));
 
@@ -59,8 +63,21 @@ record TurretFire(ServerLevel level, long battle) implements Turret.Field {
         var origin = SiegeData.pos(pos);
         var start = Vec3.atCenterOf(origin);
         var end = new Vec3(target.x(), target.y(), target.z());
-        return BlockGetter.traverseBlocks(start, end, collision, (shapes, block) ->
-                origin.equals(block) ? null : shapes.apply(block).clip(start, end, block), shapes -> null) == null;
+        var neighbor = new BlockPos.MutableBlockPos();
+        return BlockGetter.traverseBlocks(start, end, collision, (shapes, block) -> {
+            if (!origin.equals(block) && shapes.apply(block).clip(start, end, block) != null) return false;
+            // Fences, walls and moving blocks can protrude through the face of an adjacent cell.
+            for (var side : SIDES) {
+                neighbor.setWithOffset(block, side);
+                if (origin.equals(neighbor)) continue;
+                var shape = shapes.apply(neighbor);
+                var axis = side.getAxis();
+                boolean protrudes = side.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                        ? shape.min(axis) < 0 : shape.max(axis) > 1;
+                if (protrudes && shape.clip(start, end, neighbor) != null) return false;
+            }
+            return null;
+        }, shapes -> true);
     }
 
     @Override public void hit(Turret.Shot shot) {
@@ -70,21 +87,28 @@ record TurretFire(ServerLevel level, long battle) implements Turret.Field {
         var pos = SiegeData.pos(shot.origin());
         var start = Vec3.atCenterOf(pos);
         var type = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(ARROW);
-        mob.hurt(new DamageSource(type, start), (float) shot.damage());
+        apply(shot, mob.getDisplayName(), damage -> {
+            mob.hurt(new DamageSource(type, start), (float) damage);
+            return mob.getHealth();
+        }, level.players().stream().map(player -> new Viewer(player.position(),
+                message -> player.displayClientMessage(message, true))).toList());
         level.playSound(null, pos, SoundEvents.CROSSBOW_SHOOT, SoundSource.BLOCKS, 1, 1);
         var end = new Vec3(target.x(), target.y(), target.z());
         for (int step = 1; step <= 8; step++) {
             var point = start.lerp(end, step / 8.0);
             level.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z, 1, 0, 0, 0, 0);
         }
-        var message = report(shot, mob.getDisplayName(), mob.getHealth());
-        for (var player : level.players()) {
-            if (player.distanceToSqr(start) <= 32 * 32) player.displayClientMessage(message, true);
-        }
     }
 
-    static Component report(Turret.Shot shot, Component target, float health) {
-        return Component.translatable("everdeep.turret.shot", target, health,
+    record Viewer(Vec3 position, Consumer<Component> show) {}
+
+    static void apply(Turret.Shot shot, Component target, DoubleFunction<Float> hurt, Iterable<Viewer> viewers) {
+        float health = hurt.apply(shot.damage());
+        var message = Component.translatable("everdeep.turret.shot", target, health,
                 Component.translatable("everdeep.turret.ammo", shot.remaining(), Turret.CAPACITY), shot.range());
+        for (var viewer : viewers) {
+            var pos = viewer.position();
+            if (shot.visibleTo(pos.x, pos.y, pos.z)) viewer.show().accept(message);
+        }
     }
 }

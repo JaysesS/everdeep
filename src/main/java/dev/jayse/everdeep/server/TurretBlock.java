@@ -1,11 +1,11 @@
 package dev.jayse.everdeep.server;
 
-import dev.jayse.everdeep.gear.BagPickup;
 import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.gear.TurretItem;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.Turret;
 import java.util.function.ObjIntConsumer;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
@@ -86,15 +86,25 @@ public final class TurretBlock extends Block {
                 || SiegePause.restricted(defender)) return false;
         var data = SiegeData.get(defender.server);
         if (!data.readable() || !level.getBlockState(pos).is(this)) return false;
-        var installed = data.siege().turretAt(SiegeData.cell(pos));
-        if (!super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid)) return false;
-        if (player.isCreative() || installed.isEmpty()) return true;
-        var packed = new ItemStack(asItem());
-        ((TurretItem) asItem()).setRarity(packed, installed.get().rarity());
-        return BagPickup.giveAndSync(defender, () -> {
+        var cell = SiegeData.cell(pos);
+        if (data.siege().turretAt(cell).isEmpty()) {
+            return super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid);
+        }
+        var salvage = data.siege().dismantleTurret(SiegePlayers.member(defender), cell, player.isCreative(),
+                () -> super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid));
+        if (salvage.isEmpty()) return false;
+        data.setDirty();
+        salvage.get().item().ifPresent(rarity -> {
+            var packed = new ItemStack(asItem());
+            ((TurretItem) asItem()).setRarity(packed, rarity);
             ItemHandlerHelper.giveItemToPlayer(defender, packed);
-            return true;
         });
+        spill(level, pos, salvage.get());
+        return true;
+    }
+
+    private static void spill(Level level, BlockPos pos, Turret.Salvage salvage) {
+        if (salvage.arrows() > 0) popResource(level, pos, new ItemStack(Items.ARROW, salvage.arrows()));
     }
 
     @Override
@@ -102,9 +112,9 @@ public final class TurretBlock extends Block {
         super.onRemove(state, level, pos, replacement, moving);
         if (replacement.is(this) || !(level instanceof ServerLevel world) || level.dimension() != Level.OVERWORLD) return;
         var data = SiegeData.get(world.getServer());
-        if (data.readable()) data.siege().removeTurret(SiegeData.cell(pos)).ifPresent(gun -> {
+        if (data.readable()) data.siege().removeTurret(SiegeData.cell(pos)).ifPresent(salvage -> {
             data.setDirty();
-            if (gun.arrows() > 0) popResource(world, pos, new ItemStack(Items.ARROW, gun.arrows()));
+            spill(world, pos, salvage);
         });
     }
 }
