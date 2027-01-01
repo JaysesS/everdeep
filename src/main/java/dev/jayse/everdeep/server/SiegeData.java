@@ -46,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 22;
+    static final int FORMAT = 23;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -650,9 +650,13 @@ public final class SiegeData extends SavedData {
             int count = tag.getCompound("earned").getInt(bonus.name());
             if (count > 0) earned.put(bonus, count);
         }
-        var votes = new HashMap<UUID, Bonus>();
+        var votes = new HashMap<UUID, WaveRewards.Vote>();
         var saved = tag.getCompound("votes");
-        for (var key : saved.getAllKeys()) votes.put(UUID.fromString(key), Bonus.valueOf(saved.getString(key)));
+        var numbers = tag.getCompound("voteNumbers");
+        for (var key : saved.getAllKeys()) {
+            var bonus = Bonus.valueOf(saved.getString(key));
+            votes.put(UUID.fromString(key), new WaveRewards.Vote(bonus, Math.max(1, numbers.getInt(key))));
+        }
         var last = tag.contains("last") ? Bonus.valueOf(tag.getString("last")) : null;
         if (!tag.contains("rewardOptions")) return new WaveRewards(earned, last, votes);
         var options = tag.getList("rewardOptions", Tag.TAG_STRING).stream()
@@ -666,8 +670,13 @@ public final class SiegeData extends SavedData {
         tag.put("earned", earned);
         if (rewards.last() != null) tag.putString("last", rewards.last().name());
         var votes = new CompoundTag();
-        rewards.votes().forEach((id, bonus) -> votes.putString(id.toString(), bonus.name()));
+        var numbers = new CompoundTag();
+        rewards.votes().forEach((id, vote) -> {
+            votes.putString(id.toString(), vote.bonus().name());
+            numbers.putInt(id.toString(), vote.number());
+        });
         tag.put("votes", votes);
+        tag.put("voteNumbers", numbers);
         var options = new ListTag();
         rewards.options().forEach(bonus -> options.add(StringTag.valueOf(bonus.name())));
         tag.put("rewardOptions", options);

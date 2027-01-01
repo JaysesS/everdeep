@@ -1196,7 +1196,9 @@ public final class Siege {
         }
         if (pauseAfterFall) return false;
         boolean lostLivingPlayer = current != null && leaving.alive() && participant(leaving);
-        return pauseIfNeeded(remaining, lostLivingPlayer);
+        if (pauseIfNeeded(remaining, lostLivingPlayer)) return true;
+        if (!paused) finishIfAllVoted(remaining);
+        return false;
     }
 
     public boolean pauseIfNeeded(List<Participant> online) {
@@ -1227,7 +1229,8 @@ public final class Siege {
     }
 
     public boolean canResume(Participant member) {
-        return paused && member.alive() && participant(member);
+        if (!paused || !member.alive() || !participant(member)) return false;
+        return current.stage != Stage.REWARD || current.awaitingPortal() || canVote(member.id());
     }
 
     public boolean resume(UUID id, long battle, List<Participant> online) {
@@ -1242,7 +1245,7 @@ public final class Siege {
         } else if (current.stage == Stage.PREPARATION) {
             online.forEach(this::admit);
         }
-        notifyPlayers(online, true);
+        if (!finishIfAllVoted(online)) notifyPlayers(online, true);
         return !paused;
     }
 
@@ -1807,8 +1810,10 @@ public final class Siege {
         return true;
     }
 
-    public boolean vote(long ballot, int wave, UUID player, int option, List<Participant> online, IntUnaryOperator draw) {
+    public boolean vote(long ballot, int wave, UUID player, int option, int number,
+                        List<Participant> online, IntUnaryOperator draw) {
         if (ballot != battleId || current == null || option < 0 || option >= current.rewards.options().size()) return false;
+        if (number != current.rewards.voteNumber(player) + 1) return false;
         return vote(wave, player, current.rewards.options().get(option), online, draw);
     }
 
@@ -1836,15 +1841,30 @@ public final class Siege {
         return current.admission(id) == Admission.VOTER && !awaitingSafeReturn(id);
     }
 
+    private Set<UUID> voters(List<Participant> online) {
+        return online.stream().map(Participant::id).filter(this::canVote).collect(Collectors.toSet());
+    }
+
+    private boolean finishIfAllVoted(List<Participant> online) {
+        if (current == null || current.stage != Stage.REWARD || current.awaitingPortal()) return false;
+        var eligible = voters(online);
+        if (!current.rewards.allVoted(eligible)) return false;
+        finishVote(current.rewards, eligible, online, planner.rewardDraw());
+        return true;
+    }
+
     private void settle(int remaining, WaveRewards rewards, List<Participant> online, IntUnaryOperator draw) {
-        var eligible = online.stream().map(Participant::id)
-                .filter(this::canVote).collect(Collectors.toSet());
-        if (remaining > 0 && (eligible.isEmpty() || !rewards.votes().keySet().containsAll(eligible))) {
+        var eligible = voters(online);
+        if (remaining > 0 && !rewards.allVoted(eligible)) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
                     current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets, current.revivals);
             if (remaining % 20 == 0) online.forEach(member -> member.send(current, false));
             return;
         }
+        finishVote(rewards, eligible, online, draw);
+    }
+
+    private void finishVote(WaveRewards rewards, Set<UUID> eligible, List<Participant> online, IntUnaryOperator draw) {
         var result = rewards.resolve(eligible, draw);
         double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_HEALTH / 10.0 : 0);
         // A closed vote survives a restart even when the approaches are still loading.

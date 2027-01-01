@@ -16,21 +16,24 @@ class RewardDeliveryTest {
     @Test
     void aChoiceWaitsForCreditsAndContainersToClose() {
         var options = List.of("HEART", "CORE", "DAMAGE");
-        assertFalse(new Choice(2L, 1, 60, options, -1, true).shouldShow(false, false));
-        assertTrue(new Choice(2L, 1, 59, options, -1, false).shouldShow(true, false));
+        var empty = new Vote(2L, 1, -1, 0);
+        assertFalse(new Choice(empty, 60, options, true).shouldShow(false, false));
+        assertTrue(new Choice(empty, 59, options, false).shouldShow(true, false));
     }
 
     @Test
     void aPortalMayInterruptTheVoteButTheNextUpdateCanRestoreIt() {
-        var update = new Choice(2L, 1, 32, List.of("CORE", "HEART", "DAMAGE"), 1, false);
+        var update = new Choice(new Vote(2L, 1, 1, 1), 32, List.of("CORE", "HEART", "DAMAGE"), false);
         assertTrue(update.shouldShow(true, false));
         assertFalse(update.shouldShow(true, true));
-        assertFalse(new Choice(2L, 1, 0, List.of(), -1, false).shouldShow(true, false));
+        var closed = Choice.closed(2L, 1);
+        assertEquals(new Choice(new Vote(2L, 1, -1, 0), 0, List.of(), false), closed);
+        assertFalse(closed.shouldShow(true, false));
     }
 
     @Test
     void choiceAndVoteCarryTheBallotAcrossTheWireAndBothLanguagesExplainAllBonuses() throws IOException {
-        var shown = new Choice(9000000000L, 2, 55, List.of("WALL", "HEART", "DISCOUNT"), 2, true);
+        var shown = new Choice(new Vote(9000000000L, 2, 2, 19), 55, List.of("WALL", "HEART", "DISCOUNT"), true);
         var buffer = Unpooled.buffer();
         try {
             Choice.CODEC.encode(buffer, shown);
@@ -38,7 +41,7 @@ class RewardDeliveryTest {
             assertEquals(shown, received);
             assertEquals(0, buffer.readableBytes());
             Vote.CODEC.encode(buffer, received.vote(1));
-            assertEquals(new Vote(shown.ballot(), 2, 1), Vote.CODEC.decode(buffer));
+            assertEquals(new Vote(shown.ballot(), 2, 1, 20), Vote.CODEC.decode(buffer));
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
@@ -48,7 +51,7 @@ class RewardDeliveryTest {
                 assertNotNull(input);
                 var texts = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
                 for (var option : Bonus.values()) {
-                    var choice = new Choice(2, 1, 60, List.of(option.name()), -1, true);
+                    var choice = new Choice(new Vote(2, 1, -1, 0), 60, List.of(option.name()), true);
                     var key = choice.description(0);
                     assertTrue(texts.has(key), key);
                     assertFalse(texts.get(key).getAsString().isBlank());

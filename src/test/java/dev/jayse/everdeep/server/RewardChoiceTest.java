@@ -112,7 +112,7 @@ class RewardChoiceTest {
     private boolean vote(Siege siege, Participant member, Bonus option, IntUnaryOperator draw) {
         var choice = packet(siege, member);
         var request = choice.vote(choice.options().indexOf(option.name()));
-        return siege.vote(request.ballot(), request.wave(), member.id(), request.option(), team, draw);
+        return siege.vote(request.ballot(), request.wave(), member.id(), request.option(), request.number(), team, draw);
     }
 
     private void result(Siege siege, Bonus winner) {
@@ -139,9 +139,9 @@ class RewardChoiceTest {
         assertEquals(List.of("DISCOUNT", "WALL", "HEART"), shown.options());
         assertEquals(60, shown.seconds());
         assertEquals(shown, packet(siege, two));
-        assertFalse(siege.vote(shown.ballot() - 1, 2, one.id(), 2, team, n -> fail()));
-        assertFalse(siege.vote(shown.ballot(), 2, one.id(), -1, team, n -> fail()));
-        assertFalse(siege.vote(shown.ballot(), 2, one.id(), 3, team, n -> fail()));
+        assertFalse(siege.vote(shown.ballot() - 1, 2, one.id(), 2, 1, team, n -> fail()));
+        assertFalse(siege.vote(shown.ballot(), 2, one.id(), -1, 1, team, n -> fail()));
+        assertFalse(siege.vote(shown.ballot(), 2, one.id(), 3, 1, team, n -> fail()));
         siege.advanceVote(100, team, n -> fail());
         assertTrue(vote(siege, one, HEART, n -> fail()));
         var first = packet(siege, one);
@@ -209,11 +209,13 @@ class RewardChoiceTest {
         var saved = new SiegeData(siege).save(new CompoundTag(), null);
         saved.putInt("format", 21);
         saved.remove("rewardOptions");
+        saved.remove("voteNumbers");
         saved.remove("repairDiscountUnlocked");
         var restored = SiegeData.load(saved, onFlatGround(n -> n - 1)).siege();
         var shown = packet(restored, one);
         assertEquals(List.of("CORE", "HEART", "DAMAGE"), shown.options());
         assertEquals(1, shown.selected());
+        assertEquals(2, shown.vote(0).number());
         assertEquals(55, shown.seconds());
         assertFalse(restored.repairDiscountUnlocked());
     }

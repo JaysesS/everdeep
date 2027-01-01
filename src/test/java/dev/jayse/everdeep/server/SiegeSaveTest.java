@@ -246,7 +246,7 @@ class SiegeSaveTest {
         var data = SiegeData.load(tag, ZOMBIES);
         var after = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege().view().orElseThrow();
         assertEquals(144, after.ticksLeft());
-        assertEquals(WaveRewards.Bonus.DAMAGE, after.rewards().votes().get(DEFENDER));
+        assertEquals(new WaveRewards.Vote(WaveRewards.Bonus.DAMAGE, 1), after.rewards().votes().get(DEFENDER));
         assertEquals(1, after.rewards().count(WaveRewards.Bonus.HEART));
         assertEquals(data.siege().view().orElseThrow(), after);
     }

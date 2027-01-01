@@ -113,7 +113,7 @@ class SiegeDisplayTest {
             assertEquals(awarded, player.health);
             assertEquals(List.of(result), player.chat);
             assertTrue(player.bar.getLast().getSiblings().contains(result));
-            assertEquals(new RewardPackets.Choice(siege.battleId(), 1, 0, List.of(), -1, false), player.packets.getLast());
+            assertEquals(RewardPackets.Choice.closed(siege.battleId(), 1), player.packets.getLast());
             player.packets.clear();
         }
         var loaded = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);

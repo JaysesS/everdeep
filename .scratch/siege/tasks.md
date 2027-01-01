@@ -163,7 +163,7 @@
 ### 11 · [Награды за волну и голосования](../wave-rewards/spec.md)
 
 - [x] [11.01 · Выбрать одну награду после победы](../wave-rewards/issues/01-vote.md) · [№24, 42](../wave-rewards/spec.md#testing-decisions) · после [03.03](../siege-cycle/issues/03-clear.md)
-- [ ] [11.02 · Сохранить право голоса при возвращении](../wave-rewards/issues/02-electorate.md) · [№24](../wave-rewards/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md), [04.02](../defeat/issues/02-observer.md), [03.04](../siege-cycle/issues/04-pause.md)
+- [x] [11.02 · Сохранить право голоса при возвращении](../wave-rewards/issues/02-electorate.md) · [№24](../wave-rewards/spec.md#testing-decisions), [№13](../defeat/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md), [04.02](../defeat/issues/02-observer.md), [03.04](../siege-cycle/issues/04-pause.md)
 - [ ] [11.03 · Повторно увеличить здоровье команды и ядра](../wave-rewards/issues/03-health.md) · [№41](../wave-rewards/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md), [04.03](../defeat/issues/03-last-defender.md)
 - [ ] [11.04 · Усилить стоящие и новые укрепления](../wave-rewards/issues/04-walls.md) · после [11.01](../wave-rewards/issues/01-vote.md), [06.02](../assault/issues/02-breach.md)
 - [ ] [11.05 · Усилить попадания команды по волне](../wave-rewards/issues/05-damage.md) · после [11.01](../wave-rewards/issues/01-vote.md), [09.03](../weapons/issues/03-projectiles.md)
@@ -359,6 +359,8 @@
 - [10.05](../economy/issues/05-contention.md) · Покупки и ремонт обрабатываются после урона и смены этапа в порядке получения. Последние 10 оплачивают один результат, а при загрузке игрок получает только недостающие оплаченные партии. При восстановлении учитываем и уже оплаченный слитком ремонт. Повторный ПКМ вслед за закрытием возвращает окно. При чередовании нескольких покупок и ремонтов учитываем порядок выдачи. Сверка прежних расходов при входе защищает новую добычу после паузы. При переходе с ранней записи формата 21 сохраняем её предел зачёта покупок за ремонт.
 
 - [11.01](../wave-rewards/issues/01-vote.md) · Команда выбирает одну из трёх открытых наград. Сервер сохраняет порядок, голоса и итог до отправки игрокам, разыгрывает ничью среди лидеров и выдаёт одно улучшение даже без голосов.
+
+- [11.02](../wave-rewards/issues/02-electorate.md) · При возвращении учитывается последний голос участника. Номер нажатия защищает смену решения от повтора. При выходе и ручном продолжении сервер сразу проверяет, все ли присутствующие с правом голоса уже выбрали награду.
 
 ### История обсуждений
 

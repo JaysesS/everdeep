@@ -13,6 +13,7 @@ public final class RewardScreen extends Screen {
     private static final int ROW_HEIGHT = 41;
     private static boolean dismissed;
     private Choice choice;
+    private int submitted;
 
     private RewardScreen(Choice choice) {
         super(Component.translatable("everdeep.reward.title", choice.wave()));
@@ -24,7 +25,10 @@ public final class RewardScreen extends Screen {
         if (choice.open()) dismissed = false;
         if (client.screen instanceof RewardScreen screen && screen.choice.ballot() == choice.ballot()) {
             if (choice.options().isEmpty()) client.setScreen(null);
-            else screen.choice = choice;
+            else {
+                if (choice.open()) screen.submitted = 0;
+                screen.choice = choice;
+            }
         } else if (choice.shouldShow(client.screen == null && client.player != null
                 && client.player.isAlive() && !client.player.isRemoved(), dismissed)) {
             client.setScreen(new RewardScreen(choice));
@@ -42,10 +46,15 @@ public final class RewardScreen extends Screen {
         for (int i = 0; i < choice.options().size(); i++) {
             int index = i;
             var label = Component.translatable(choice.description(i) + ".title");
-            addRenderableWidget(Button.builder(label,
-                    button -> PacketDistributor.sendToServer(choice.vote(index)))
+            addRenderableWidget(Button.builder(label, button -> submit(index))
                     .bounds(width / 2 - 112, height / 2 + FIRST_ROW + i * ROW_HEIGHT, 224, 20).build());
         }
+    }
+
+    private void submit(int index) {
+        var vote = choice.vote(index, submitted);
+        submitted = vote.number();
+        PacketDistributor.sendToServer(vote);
     }
 
     @Override
