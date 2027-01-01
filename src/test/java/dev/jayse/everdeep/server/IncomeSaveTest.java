@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreRepair;
 import dev.jayse.everdeep.siege.Participant;
@@ -12,8 +13,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.junit.jupiter.api.Test;
@@ -34,8 +38,14 @@ class IncomeSaveTest {
     private final List<UUID> arrivals = new ArrayList<>();
 
     private SiegeData battle(int number) {
+        return battle(number, BaseAssets.EMPTY);
+    }
+
+    private SiegeData battle(int number, BaseAssets assets) {
         var wave = Wave.announce(number, 2, core, ZOMBIES);
-        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 500, wave), 7);
+        var view = new Siege.View(core, 500, wave, wave.preparationTicks(), Siege.Stage.PREPARATION, Set.of(),
+                Set.of(), 0, Map.of(), WaveRewards.NONE, assets);
+        var siege = new Siege(ZOMBIES, view, 7);
         assertTrue(siege.advance(wave.preparationTicks(), team));
         assertTrue(siege.deploy(group -> {
             var id = new UUID(2, arrivals.size());
@@ -50,16 +60,17 @@ class IncomeSaveTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,REGULAR,2","5,MINI_BOSS,8","10,BOSS,16"})
-    void firstModelUsesTheLegacyMobRankOnceAndRejectsLateEvents(int wave, Wave.Rank rank, int payment) {
-        var old = battle(wave).save(new CompoundTag(), null);
-        old.putInt("format", 19);
-        old.remove("enemyRanks");
-        old.remove("earnedCoins");
-        old.remove("lastEarned");
-        old.putLong("coins", 20);
+    @CsvSource({"1,REGULAR,2", "5,MINI_BOSS,8", "10,BOSS,16"})
+    void firstModelUsesTheLegacyMobRankOnceAndKeepsGrossIncomeAfterRepairAndLoss(
+            int wave, Wave.Rank rank, int payment) throws Exception {
+        // The 6d25622 JAR wrote these v19 battles with 20 coins and two enemies already deployed.
+        CompoundTag old;
+        try (var input = getClass().getResourceAsStream("income-v19-wave-" + wave + ".snbt")) {
+            assertNotNull(input);
+            old = TagParser.parseTag(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
         var restored = reload(SiegeData.load(old, ZOMBIES));
-        var enemy = arrivals.getFirst();
+        var enemy = new UUID(2, 0);
         restored.setDirty(false);
         assertFalse(restored.enemyDied(6, enemy, rank, team));
         assertFalse(restored.enemyDied(Siege.NO_BATTLE, enemy, rank, team));
@@ -68,9 +79,23 @@ class IncomeSaveTest {
         assertTrue(restored.isDirty());
         assertEquals(20 + payment, left.getLast().view().assets().coins());
         assertEquals(left.getLast(), right.getLast());
+        repair(restored.siege());
         var after = reload(restored);
         assertFalse(after.enemyDied(7, enemy, rank, team));
+        assertEquals(10 + payment, after.siege().view().orElseThrow().assets().coins());
         assertEquals(20 + payment, after.siege().view().orElseThrow().assets().earned());
+        assertTrue(after.siege().defenderDied(one.id()));
+        assertTrue(after.siege().defenderDied(two.id()));
+        assertEquals(Siege.Outcome.DEFEAT, after.siege().finishBattle(team));
+        assertEquals(0, left.getLast().view().assets().coins());
+        assertEquals(left.getLast(), right.getLast());
+        assertEquals(20 + payment, reload(after).siege().history().lastEarned());
+    }
+
+    private void repair(Siege siege) {
+        var token = new UUID(3, 5);
+        siege.offerRepair(one, core, token, false).orElseThrow();
+        assertEquals(CoreRepair.Result.REPAIRED, siege.repair(one.id(), token, CoreRepair.Payment.COINS, p -> fail(), team));
     }
 
     @ParameterizedTest
@@ -79,9 +104,7 @@ class IncomeSaveTest {
         var data = battle(5);
         var siege = data.siege();
         for (var enemy : arrivals.subList(1, 6)) assertTrue(siege.enemyDied(enemy, team));
-        var token = new UUID(3, 5);
-        siege.offerRepair(one, core, token, false).orElseThrow();
-        assertEquals(CoreRepair.Result.REPAIRED, siege.repair(one.id(), token, CoreRepair.Payment.COINS, p -> fail(), team));
+        repair(siege);
         var loaded = reload(data);
         var battle = loaded.siege();
         assertEquals(0, battle.view().orElseThrow().assets().coins());
@@ -154,15 +177,13 @@ class IncomeSaveTest {
         assertEquals(left.getLast().view().assets().coins(), restored.assets().coins());
         assertEquals(restored.assets().coins(), restored.assets().earned());
         assertEquals(1, restored.rewards().count(WaveRewards.Bonus.CORE));
-        assertEquals(1100, restored.maxHealth());
+        assertEquals(left.getLast().view().maxHealth(), restored.maxHealth());
     }
 
     @Test
     void aFullTreasuryDoesNotBecomeNegativeOrPreventAnEnemyFromDying() {
-        var saved = battle(1).save(new CompoundTag(), null);
-        saved.putLong("coins", Long.MAX_VALUE - 1);
-        saved.putLong("earnedCoins", Long.MAX_VALUE);
-        var siege = SiegeData.load(saved, ZOMBIES).siege();
+        var full = new BaseAssets(Long.MAX_VALUE - 1, Set.of(), Map.of(), Map.of(), Long.MAX_VALUE);
+        var siege = reload(battle(1, full)).siege();
         assertTrue(siege.enemyDied(arrivals.getFirst(), team));
         assertEquals(Long.MAX_VALUE, left.getLast().view().assets().coins());
         assertEquals(Long.MAX_VALUE, right.getLast().view().assets().earned());
@@ -179,9 +200,7 @@ class IncomeSaveTest {
             assertTrue(siege.enemyDied(7, enemy, Wave.Rank.BOSS, team));
         }
         assertEquals(10, left.getLast().view().assets().coins());
-        var token = new UUID(3, 5);
-        siege.offerRepair(one, core, token, false).orElseThrow();
-        assertEquals(CoreRepair.Result.REPAIRED, siege.repair(one.id(), token, CoreRepair.Payment.COINS, p -> fail(), team));
+        repair(siege);
         assertEquals(0, right.getLast().view().assets().coins());
         assertTrue(siege.pauseIfNeeded(List.of()));
         var restored = reload(data).siege();

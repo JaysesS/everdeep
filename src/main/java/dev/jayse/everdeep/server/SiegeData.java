@@ -60,6 +60,7 @@ public final class SiegeData extends SavedData {
     private static final String INVENTORY_LOSS = "everdeep_inventory_loss";
     private static final String INVENTORY_AT_FALL = "everdeep_inventory_at_fall";
     private boolean awaitingEnemies;
+    private final Set<UUID> deathsDuringRecount = new HashSet<>();
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
@@ -114,6 +115,7 @@ public final class SiegeData extends SavedData {
 
     boolean enemyDied(long battle, UUID id, Wave.Rank legacyRank, List<Participant> online) {
         if (!readable() || !siege.enemyDied(battle, id, legacyRank, online)) return false;
+        if (awaitingEnemies()) deathsDuringRecount.add(id);
         missing.forget(id);
         setDirty();
         return true;
@@ -125,6 +127,7 @@ public final class SiegeData extends SavedData {
         var assets = siege.view().map(Siege.View::assets).orElse(BaseAssets.EMPTY);
         var outcome = siege.finishBattle(battle, online, removeCore, center -> loseBase.accept(center, assets));
         if (outcome != Siege.Outcome.UNDECIDED) {
+            deathsDuringRecount.clear();
             if (walls != null) walls.clear();
             missing.clear();
             setDirty();
@@ -216,6 +219,7 @@ public final class SiegeData extends SavedData {
                         readIds(tag, "golemWarned")));
             }
             data.awaitingEnemies = format == 2 && stage == Siege.Stage.BATTLE && tag.getInt("deployed") > 0;
+            if (data.awaitingEnemies()) data.deathsDuringRecount.addAll(readIds(tag, "deathsDuringRecount"));
         } else {
             Siege.View last = null;
             if (tag.contains("lastDefeat", Tag.TAG_COMPOUND)) {
@@ -545,11 +549,23 @@ public final class SiegeData extends SavedData {
         return paused;
     }
 
+    // Format 2 has no UUID list. A loaded mob can die before the last defence chunk becomes ready.
+    boolean recountEnemy(long battle, UUID enemy, int wave) {
+        if (siege.expired(battle) || battle == Siege.NO_BATTLE || deathsDuringRecount.contains(enemy)) return false;
+        var view = siege.view().orElseThrow();
+        if (wave != 0 && wave != view.wave().number()) return false;
+        var known = new HashSet<>(view.enemies());
+        if (known.add(enemy)) siege.restoreEnemies(known);
+        return true;
+    }
+
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
         var enemies = new HashSet<UUID>();
         loaded.values().forEach(enemies::addAll);
+        enemies.removeAll(deathsDuringRecount);
         siege.restoreEnemies(enemies);
         awaitingEnemies = false;
+        deathsDuringRecount.clear();
         setDirty();
         online.forEach(siege::onJoin);
     }
@@ -701,6 +717,7 @@ public final class SiegeData extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         if (!readable()) return unsupported.copy();
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
+        if (awaitingEnemies()) tag.put("deathsDuringRecount", writeIds(deathsDuringRecount));
         tag.putLong("battleId", siege.battleId());
         tag.putBoolean("paused", siege.paused());
         var expeditions = siege.expeditions();

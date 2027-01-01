@@ -31,8 +31,10 @@ final class BattleEntities<T> {
 
     boolean joinSavedEnemy(T entity, long battle, UUID enemy, String dimension, CompoundTag persistent, SiegeData data) {
         // A logout checkpoint may contain deaths newer than the chunk on disk.
-        if (!data.awaitingEnemies() && (!data.siege().tracksEnemy(battle, enemy)
-                || !data.missing.accepts(battle, enemy, dimension, persistent))) {
+        boolean accepted = data.awaitingEnemies()
+                ? data.recountEnemy(battle, enemy, persistent.getInt(WaveAttack.WAVE))
+                : data.siege().tracksEnemy(battle, enemy) && data.missing.accepts(battle, enemy, dimension, persistent);
+        if (!accepted) {
             discard.accept(entity);
             return false;
         }

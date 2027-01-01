@@ -7,6 +7,7 @@ import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -152,6 +153,72 @@ class SiegeSaveTest {
     }
 
     @Test
+    void aRealDeathBeforeTheOldWorldRecountPaysOnceEvenIfTheChunkAndWorldReload() {
+        var saved = SiegeData.load(battle(2), ZOMBIES);
+        var messages = new RecountMessages(saved, DEFENDER);
+        var member = messages.member(false);
+        saved.onJoin(member);
+        var rejected = new ArrayList<String>();
+        var mobs = new BattleEntities<String>(rejected::add);
+        var old = new CompoundTag();
+        old.putInt("everdeep_wave", 2);
+        long id = saved.siege().battleId();
+        assertTrue(mobs.joinSavedEnemy("zombie", id, ENEMY, "minecraft:overworld", old, saved));
+        assertTrue(saved.enemyDied(id, ENEMY, Wave.Rank.REGULAR, List.of(member)));
+        assertTrue(saved.awaitingEnemies());
+        assertTrue(messages.full.isEmpty());
+        long payment = saved.siege().view().orElseThrow().assets().coins();
+        assertTrue(payment > 0);
+        assertFalse(saved.enemyDied(id, ENEMY, Wave.Rank.REGULAR, List.of(member)));
+        var restored = SiegeData.load(saved.save(new CompoundTag(), null), ZOMBIES);
+        assertTrue(restored.awaitingEnemies());
+        assertFalse(mobs.joinSavedEnemy("old copy", id, ENEMY, "minecraft:overworld", old, restored));
+        assertEquals(List.of("old copy"), rejected);
+        assertFalse(restored.enemyDied(id, ENEMY, Wave.Rank.REGULAR, List.of(defender)));
+        var notices = new ArrayList<Participant.Notice>();
+        var online = List.of(new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notices::add));
+        restored.restoreEnemies(Map.of(), online);
+        assertFalse(restored.awaitingEnemies());
+        assertEquals(Siege.Outcome.VICTORY, restored.siege().finishBattle(online));
+        assertEquals(payment, notices.getLast().view().assets().coins());
+        assertEquals(payment, notices.getLast().view().assets().earned());
+    }
+
+    @Test
+    void recountPaysOnlyThisWaveAndKeepsTheSurvivingEnemyAfterRestart() {
+        var old = battle(2);
+        old.putInt("deployed", 2);
+        old.getList("groups", Tag.TAG_COMPOUND).getCompound(0).putInt("count", 2);
+        var data = SiegeData.load(old, ZOMBIES);
+        var online = List.of(defender);
+        data.onJoin(defender);
+        long id = data.siege().battleId();
+        var other = new UUID(3, 5);
+        var tags = new CompoundTag();
+        var discarded = new ArrayList<String>();
+        var mobs = new BattleEntities<String>(discarded::add);
+        tags.putInt("everdeep_wave", 1);
+        assertFalse(mobs.joinSavedEnemy("previous", id, ENEMY, "minecraft:overworld", tags, data));
+        assertFalse(data.enemyDied(id, ENEMY, Wave.Rank.REGULAR, online));
+        tags.putInt("everdeep_wave", 2);
+        assertFalse(mobs.joinSavedEnemy("wrong battle", id + 1, ENEMY, "minecraft:overworld", tags, data));
+        assertEquals(List.of("previous", "wrong battle"), discarded);
+        assertTrue(mobs.joinSavedEnemy("first", id, ENEMY, "minecraft:overworld", tags, data));
+        assertTrue(mobs.joinSavedEnemy("second", id, other, "minecraft:the_end", tags, data));
+        assertTrue(data.enemyDied(id, ENEMY, Wave.Rank.REGULAR, online));
+        var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        restored.restoreEnemies(Map.of(Siege.Dimension.END, Set.of(other)), online);
+        assertEquals(Siege.Outcome.UNDECIDED, restored.siege().finishBattle(online));
+        var view = restored.siege().view().orElseThrow();
+        assertEquals(Set.of(other), view.enemies());
+        assertTrue(view.assets().coins() > 0);
+        assertFalse(restored.enemyDied(id, ENEMY, Wave.Rank.REGULAR, online));
+        assertTrue(restored.enemyDied(id, other, Wave.Rank.REGULAR, online));
+        assertEquals(Siege.Outcome.VICTORY, restored.siege().finishBattle(online));
+        assertEquals(view.assets().coins() * 2, restored.siege().view().orElseThrow().assets().coins());
+    }
+
+    @Test
     void olderBattleMustWaitForLoadedEnemiesBeforeAnyVictory() {
         var saved = SiegeData.load(battle(2), ZOMBIES);
         assertTrue(saved.awaitingEnemies());
@@ -268,7 +335,7 @@ class SiegeSaveTest {
         assertEquals(new Siege.History(5, 15, 200), after.history());
         assertTrue(after.pendingReturns().contains(DEFENDER));
         assertFalse(saved.contains("coins"));
-        assertFalse(saved.contains("earnedCoins"));
+        assertEquals(0, after.lastDefeat().orElseThrow().assets().earned());
         assertFalse(saved.contains("shop"));
         assertFalse(saved.contains("works"));
     }

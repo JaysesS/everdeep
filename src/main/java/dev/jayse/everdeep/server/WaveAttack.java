@@ -48,7 +48,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.MobDespawnEvent;
 
 final class WaveAttack {
-    private static final String WAVE = "everdeep_wave";
+    static final String WAVE = "everdeep_wave";
     private static final String BATTLE = "everdeep_battle";
     private static final ResourceLocation MINI_HEALTH = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "mini_boss_health");
     private static final ResourceLocation RUSH_SPEED = ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "rush_speed");
