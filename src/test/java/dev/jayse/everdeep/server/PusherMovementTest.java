@@ -43,8 +43,6 @@ class PusherMovementTest {
         var end = new Vec3(.5 + 2.2 * x, 70, .5 + 2.2 * z);
         var positions = new HashMap<UUID, Vec3>();
         positions.put(first, start);
-        var observers = Map.of(one.id(), new VecDeltaCodec(), two.id(), new VecDeltaCodec());
-        observers.values().forEach(client -> client.setBase(positions.get(first)));
         var field = new Pusher.Field() {
             List<VoxelShape> walls = List.of(Shapes.block().move(3 * x, 71, 3 * z));
             @Override public Weapon.Target target(UUID id) {
@@ -69,19 +67,8 @@ class PusherMovementTest {
         var projectiles = mock(Weapon.Field.class);
         siege.advanceProjectiles(1, projectiles);
         assertTrue(siege.pushWeapon(gun, face, 1, field));
-        assertEquals(0, positions.get(first).distanceTo(end), 1e-8);
-        var server = new VecDeltaCodec();
-        server.setBase(start);
         var tracked = positions.get(first);
-        var update = new ClientboundMoveEntityPacket.Pos(1, (short) server.encodeX(tracked),
-                (short) server.encodeY(tracked), (short) server.encodeZ(tracked), true);
-        for (var defender : siege.view().orElseThrow().defenders()) {
-            var client = observers.get(defender);
-            assertNotNull(client);
-            var received = client.decode(update.getXa(), update.getYa(), update.getZa());
-            assertEquals(0, received.distanceTo(end), 1.0 / 4096);
-        }
-        assertEquals(observers.keySet(), siege.view().orElseThrow().defenders());
+        assertTrackedPosition(siege.view().orElseThrow(), one.id(), two.id(), start, tracked, end);
         positions.put(second, start);
         var weapon = siege.weaponAt(gun).orElseThrow();
         int next = 1 + weapon.interval();
@@ -97,6 +84,23 @@ class PusherMovementTest {
         assertTrue(siege.pushWeapon(gun, face, next, field));
         assertEquals(weapon.pushDistance(), positions.get(second).distanceTo(start), 1e-8);
         assertEquals(tracked, positions.get(first));
+    }
+
+    static void assertTrackedPosition(Siege.View view, UUID first, UUID second, Vec3 start, Vec3 tracked, Vec3 end) {
+        var observers = Map.of(first, new VecDeltaCodec(), second, new VecDeltaCodec());
+        observers.values().forEach(client -> client.setBase(start));
+        assertEquals(0, tracked.distanceTo(end), 1e-8);
+        var server = new VecDeltaCodec();
+        server.setBase(start);
+        var update = new ClientboundMoveEntityPacket.Pos(1, (short) server.encodeX(tracked),
+                (short) server.encodeY(tracked), (short) server.encodeZ(tracked), true);
+        for (var defender : view.defenders()) {
+            var client = observers.get(defender);
+            assertNotNull(client);
+            var received = client.decode(update.getXa(), update.getYa(), update.getZa());
+            assertEquals(0, received.distanceTo(end), 1.0 / 4096);
+        }
+        assertEquals(observers.keySet(), view.defenders());
     }
 
     private static AABB box(Vec3 feet) {

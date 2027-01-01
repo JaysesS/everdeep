@@ -26,10 +26,10 @@ import static org.mockito.Mockito.mock;
 
 class WeaponApproachTest {
     @ParameterizedTest
-    @CsvSource({"COMMON,13", "UNCOMMON,16", "RARE,18", "EPIC,20", "LEGENDARY,22"})
-    void scenario32FirstModelDelayAtTheSameCornerOnWaveForty(GearRarity rarity, int delay) {
-        var open = new Walk().untilFirstStrike(null);
-        var defended = new Walk().untilFirstStrike(rarity);
+    @CsvSource({"COMMON,3,13", "UNCOMMON,3.5,16", "RARE,4,18", "EPIC,4.5,20", "LEGENDARY,5,22"})
+    void scenario32FirstModelDelayAtTheSameCornerOnWaveForty(GearRarity rarity, double distance, int delay) {
+        var open = new Walk().untilFirstStrike(null, 0);
+        var defended = new Walk().untilFirstStrike(rarity, distance);
         assertEquals(56, open.inReach());
         assertEquals(delay, defended.inReach() - open.inReach());
         assertEquals(60, open.firstStrike());
@@ -59,7 +59,7 @@ class WeaponApproachTest {
         private final ArrayList<Cell> path = new ArrayList<>();
         private int pushes;
 
-        Arrival untilFirstStrike(GearRarity rarity) {
+        Arrival untilFirstStrike(GearRarity rarity, double expectedPush) {
             if (rarity != null) {
                 assertTrue(siege.installWeapon(team.getFirst(), wall, Weapon.Kind.PUSHER, rarity, 0, () -> true));
             }
@@ -74,11 +74,18 @@ class WeaponApproachTest {
             int inReach = -1;
             for (int tick = 0; tick < 600; tick++) {
                 siege.advanceProjectiles(tick, projectiles);
+                var before = feet;
                 if (siege.pushWeapon(wall, Wave.From.EAST, tick, this)) {
                     assertEquals(40, tick);
                     assertEquals(0, siege.weaponAt(wall).orElseThrow().ammo());
                     path.clear();
                     pushes++;
+                }
+                if (tick == 40) {
+                    var corner = new Vec3(1.3, 70, .5);
+                    assertEquals(0, before.distanceTo(corner), 1e-8);
+                    PusherMovementTest.assertTrackedPosition(siege.view().orElseThrow(),
+                            team.getFirst().id(), team.getLast().id(), before, feet, corner.add(expectedPush, 0, 0));
                 }
                 var eye = feet.add(0, 1.74, 0);
                 var attack = new CoreAttack(zombie, eye.x, eye.y, eye.z, cell -> true);
