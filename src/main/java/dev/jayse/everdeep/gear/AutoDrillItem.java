@@ -8,43 +8,19 @@ import dev.jayse.everdeep.server.SiegePlayers;
 import dev.jayse.everdeep.siege.AutoDrill;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
-import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class AutoDrillItem extends BlockItem implements GearItem {
+public final class AutoDrillItem extends GearBlockItem {
     public static final Codec<Integer> FUEL = Codec.intRange(1, AutoDrill.BLOCKS_PER_COAL - 1);
 
     public AutoDrillItem(Block block, Properties properties) {
-        super(block, properties.stacksTo(1));
-    }
-
-    @Override
-    public InteractionResult place(BlockPlaceContext context) {
-        return place(context.getLevel().isClientSide(), () -> super.place(context), () -> {
-            // BlockItem already broadcasts the sound to everyone except the installer.
-            if (context.getPlayer() instanceof ServerPlayer player) {
-                var sound = getBlock().defaultBlockState().getSoundType(context.getLevel(), context.getClickedPos(), player);
-                player.playNotifySound(sound.getPlaceSound(), SoundSource.BLOCKS,
-                        (sound.getVolume() + 1) / 2, sound.getPitch() * 0.8f);
-            }
-        });
-    }
-
-    static InteractionResult place(boolean client, Supplier<InteractionResult> install, Runnable sound) {
-        // A rejected placement does not resend an unchanged server inventory slot.
-        if (client) return InteractionResult.SUCCESS;
-        var result = install.get();
-        if (result.consumesAction()) sound.run();
-        return result;
+        super(block, properties);
     }
 
     @Override

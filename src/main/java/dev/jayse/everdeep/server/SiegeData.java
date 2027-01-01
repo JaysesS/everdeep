@@ -11,6 +11,7 @@ import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
+import dev.jayse.everdeep.siege.Turret;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
@@ -43,7 +44,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 13;
+    static final int FORMAT = 14;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -248,6 +249,12 @@ public final class SiegeData extends SavedData {
                     entry.getInt("depth"), entry.getInt("progress"), entry.getInt("next"),
                     entry.getInt("duration"), stopped);
             data.siege.restoreDrill(cell(BlockPos.of(entry.getLong("pos"))), saved);
+        }
+        for (var item : tag.getList("turrets", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            var turret = new Turret(GearRarity.valueOf(entry.getString("rarity")), entry.getInt("arrows"),
+                    entry.getLong("battle"), entry.getLong("readyAt"));
+            data.siege.restoreTurret(cell(BlockPos.of(entry.getLong("pos"))), turret, worldTime);
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
@@ -677,6 +684,18 @@ public final class SiegeData extends SavedData {
             machines.add(entry);
         }
         tag.put("autoDrills", machines);
+        var turrets = new ListTag();
+        for (var cell : siege.installedTurrets()) {
+            var turret = siege.turretAt(cell).orElseThrow();
+            var entry = new CompoundTag();
+            entry.putLong("pos", pos(cell).asLong());
+            entry.putString("rarity", turret.rarity().name());
+            entry.putInt("arrows", turret.arrows());
+            entry.putLong("battle", turret.battle());
+            entry.putLong("readyAt", turret.readyAt());
+            turrets.add(entry);
+        }
+        tag.put("turrets", turrets);
         tag.put("returns", writeIds(siege.pendingReturns()));
         tag.put("siegeMembers", writeIds(siege.siegeMembers()));
         tag.put("inventoryLosses", writeSequences(siege.inventoryLosses()));

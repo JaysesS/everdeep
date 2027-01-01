@@ -112,7 +112,7 @@ class AutoDrillSaveTest implements AutoDrill.Ground {
         var data = SiegeData.load(old, ZOMBIES);
         assertTrue(data.readable());
         assertTrue(data.siege().installedDrills().isEmpty());
-        assertEquals(13, data.save(new CompoundTag(), null).getInt("format"));
+        assertEquals(SiegeData.FORMAT, data.save(new CompoundTag(), null).getInt("format"));
     }
 
     @Test

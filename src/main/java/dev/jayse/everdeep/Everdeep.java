@@ -11,6 +11,7 @@ import dev.jayse.everdeep.gear.GearUpgrade;
 import dev.jayse.everdeep.gear.HandDrillItem;
 import dev.jayse.everdeep.gear.JetpackItem;
 import dev.jayse.everdeep.gear.LavaCoolerItem;
+import dev.jayse.everdeep.gear.TurretItem;
 import dev.jayse.everdeep.network.CreativeMove;
 import dev.jayse.everdeep.network.CreativePickup;
 import dev.jayse.everdeep.network.GolemSignal;
@@ -22,6 +23,7 @@ import dev.jayse.everdeep.server.BaseConstruction;
 import dev.jayse.everdeep.server.CoreStorage;
 import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.SiegeServer;
+import dev.jayse.everdeep.server.TurretBlock;
 import dev.jayse.everdeep.network.RepairPackets;
 import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Artifacts;
@@ -87,6 +89,10 @@ public final class Everdeep {
             AutoDrillBlock::new, BlockBehaviour.Properties.of().strength(3.5f, 6).noLootTable()
                     .pushReaction(PushReaction.BLOCK));
 
+    private static final DeferredBlock<TurretBlock> CROSSBOW_TURRET = BLOCKS.registerBlock("crossbow_turret",
+            TurretBlock::new, BlockBehaviour.Properties.of().strength(3, 6).noLootTable().noOcclusion()
+                    .pushReaction(PushReaction.BLOCK));
+
     private static final DeferredBlock<MiningGate> MINING_GATE = BLOCKS.registerBlock("mining_gate",
             MiningGate::new, BlockBehaviour.Properties.of().strength(2.5f, 6).lightLevel(state -> 6));
     public static final DeferredBlock<MiningGate> RETURN_GATE = BLOCKS.registerBlock("return_gate",
@@ -123,6 +129,7 @@ public final class Everdeep {
         ITEMS.registerItem("lava_cooler", LavaCoolerItem::new);
         ITEMS.registerItem("jetpack", JetpackItem::new);
         ITEMS.registerItem("auto_drill", properties -> new AutoDrillItem(AUTO_DRILL.get(), properties));
+        ITEMS.registerItem("crossbow_turret", properties -> new TurretItem(CROSSBOW_TURRET.get(), properties));
         for (var kind : Artifacts.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new ArtifactItem(properties, kind));
         }

@@ -1,4 +1,12 @@
 {
+  "death.attack.everdeep.turret": "%s was shot by a crossbow turret",
+  "death.attack.everdeep.turret.player": "%s was shot by a crossbow turret while fighting %s",
+  "block.everdeep.crossbow_turret": "Crossbow Turret",
+  "everdeep.turret.use": "Right-click at the base to load held arrows or inspect",
+  "everdeep.turret.stats": "Range %s blocks · fires every %s s",
+  "everdeep.turret.ammo": "Arrows %s/%s",
+  "everdeep.turret.shot": "%s · %s HP · %s · range %s",
+  "everdeep.turret.base_only": "Place the turret inside the base",
   "item.everdeep.miners_bag": "Miner's Bag",
   "item.everdeep.backpack": "Backpack",
   "item.everdeep.hand_drill": "Hand Drill",

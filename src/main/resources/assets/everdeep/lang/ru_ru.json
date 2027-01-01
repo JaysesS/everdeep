@@ -1,4 +1,12 @@
 {
+  "death.attack.everdeep.turret": "%s сражён арбалетной турелью",
+  "death.attack.everdeep.turret.player": "%s сражён арбалетной турелью в бою с %s",
+  "block.everdeep.crossbow_turret": "Арбалетная турель",
+  "everdeep.turret.use": "ПКМ на базе · зарядить стрелами из руки или осмотреть",
+  "everdeep.turret.stats": "Дальность %s блоков · выстрел раз в %s с",
+  "everdeep.turret.ammo": "Стрелы %s/%s",
+  "everdeep.turret.shot": "%s · здоровье %s · %s · дальность %s",
+  "everdeep.turret.base_only": "Турель можно поставить только внутри базы",
   "item.everdeep.miners_bag": "Шахтёрская сумка",
   "item.everdeep.backpack": "Походный рюкзак",
   "item.everdeep.hand_drill": "Ручной бур",

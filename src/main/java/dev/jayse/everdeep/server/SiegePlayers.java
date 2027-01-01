@@ -121,7 +121,7 @@ public final class SiegePlayers {
         if (data.siege().view().isPresent()) data.setDirty();
     }
 
-    static Participant member(ServerPlayer player) {
+    public static Participant member(ServerPlayer player) {
         var display = new SiegeDisplay(message -> player.displayClientMessage(message, true), player::sendSystemMessage,
                 choice -> PacketDistributor.sendToPlayer(player, choice),
                 signal -> PacketDistributor.sendToPlayer(player, signal));

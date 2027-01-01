@@ -236,6 +236,7 @@ public final class Siege {
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
+    private final Map<Cell, Turret> turrets = new LinkedHashMap<>();
     private final Set<Cell> dismantling = new HashSet<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
@@ -697,6 +698,59 @@ public final class Siege {
 
     public boolean canRemoveOrMove(Cell pos) {
         return current == null || !pos.isPartOfCore(current.center);
+    }
+
+    private boolean canUseTurret(Participant player, Cell pos) {
+        return current != null && !paused && !current.defeatPending() && !watchOnly(player.id())
+                && player.alive() && !player.spectator() && player.dimension() == Dimension.OVERWORLD
+                && !player.awaitingMineReturn()
+                && Construction.inside(current.center, pos) && canRemoveOrMove(pos);
+    }
+
+    public boolean installTurret(Participant player, Cell pos, GearRarity rarity, long tick, BooleanSupplier place) {
+        if (!canUseTurret(player, pos) || turrets.containsKey(pos)) return false;
+        var empty = new Turret(rarity, 0, NO_BATTLE, 0);
+        var turret = current.stage == Stage.BATTLE ? empty.waitUntilReady(battleId, tick) : empty;
+        turrets.put(pos, turret);
+        if (place.getAsBoolean()) return true;
+        turrets.remove(pos, turret);
+        return false;
+    }
+
+    public Optional<Turret> turretAt(Cell pos) { return Optional.ofNullable(turrets.get(pos)); }
+
+    public List<Cell> installedTurrets() { return List.copyOf(turrets.keySet()); }
+
+    public void restoreTurret(Cell pos, Turret turret, long worldTime) {
+        if (current == null || !Construction.inside(current.center, pos) || !canRemoveOrMove(pos)
+                || turret.arrows() < 0 || turret.arrows() > Turret.CAPACITY) return;
+        // A siege checkpoint can be newer than the overworld clock.
+        if (turret.readyAt() > worldTime && turret.readyAt() - worldTime > turret.interval()) {
+            turret = turret.waitUntilReady(turret.battle(), worldTime);
+        }
+        turrets.putIfAbsent(pos, turret);
+    }
+
+    public Optional<Turret> removeTurret(Cell pos) { return Optional.ofNullable(turrets.remove(pos)); }
+
+    public int loadTurret(Participant player, Cell pos, int offered) {
+        var turret = turrets.get(pos);
+        if (turret == null || offered <= 0 || !canUseTurret(player, pos)) return 0;
+        int accepted = Math.min(offered, Turret.CAPACITY - turret.arrows());
+        if (accepted > 0) turrets.put(pos, turret.reload(accepted));
+        return accepted;
+    }
+
+    public boolean fireTurret(Cell pos, long tick, Turret.Field field) {
+        if (!canDeploy(battleId) || !Construction.inside(current.center, pos)) return false;
+        var turret = turrets.get(pos);
+        if (turret == null || turret.arrows() == 0 || turret.battle() == battleId && tick < turret.readyAt()) return false;
+        var target = turret.aim(pos, current.enemies(), field);
+        if (target == null) return false;
+        var fired = turret.reload(-1).waitUntilReady(battleId, tick);
+        turrets.put(pos, fired);
+        field.hit(new Turret.Shot(pos, target, damageToEnemy(target.id(), Turret.DAMAGE), fired.arrows(), fired.range()));
+        return true;
     }
 
     private boolean canUseCore(Participant player, Cell part) {
@@ -1372,6 +1426,7 @@ public final class Siege {
             storage.clear();
             lastDefeat = defeat;
             machines.clear();
+            turrets.clear();
             completedRevivals.clear();
             current = null;
             expeditions.closeAfter(battleId++);
