@@ -5,11 +5,12 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 import java.util.function.ToIntFunction;
 
 public final class Artifacts {
     public enum Kind {
-        FEATHER, FIRE_WARD, ARCHER_WARD, WIND_RING, MINER_RING, PROSPECTOR_RING;
+        FEATHER, FIRE_WARD, ARCHER_WARD, WIND_RING, MINER_RING, PROSPECTOR_RING, MASTER_TALISMAN;
 
         public String path() { return name().toLowerCase(Locale.ROOT); }
 
@@ -18,6 +19,13 @@ public final class Artifacts {
                 case FEATHER -> 20 * (rarity.ordinal() + 1);
                 case MINER_RING -> 10 * (rarity.ordinal() + 1);
                 case PROSPECTOR_RING -> 15 * (rarity.ordinal() + 1);
+                case MASTER_TALISMAN -> switch (rarity) {
+                    case COMMON -> 10;
+                    case UNCOMMON -> 20;
+                    case RARE -> 30;
+                    case EPIC -> 45;
+                    case LEGENDARY -> 60;
+                };
                 case WIND_RING -> switch (rarity) {
                     case COMMON -> 8;
                     case UNCOMMON -> 12;
@@ -150,6 +158,18 @@ public final class Artifacts {
     }
 
     GearRarity rarity(Kind kind) { return worn.get(kind); }
+
+    public boolean protectsTools() { return worn.containsKey(Kind.MASTER_TALISMAN); }
+
+    public int toolWear(int units, IntUnaryOperator draw) {
+        int chance = bonus(Kind.MASTER_TALISMAN);
+        if (units <= 0 || chance == 0) return units;
+        int spent = 0;
+        for (int i = 0; i < units; i++) {
+            if (draw.applyAsInt(100) >= chance) spent++;
+        }
+        return spent;
+    }
 
     public boolean hasMiningRing() {
         return worn.containsKey(Kind.MINER_RING) || worn.containsKey(Kind.PROSPECTOR_RING);

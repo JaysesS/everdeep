@@ -7,6 +7,8 @@
   "everdeep.artifact.wind_ring": "Скорость ходьбы и бега · +%s%%",
   "item.everdeep.miner_ring": "Кольцо горняка",
   "item.everdeep.prospector_ring": "Кольцо старателя",
+  "item.everdeep.master_talisman": "Талисман мастера",
+  "everdeep.artifact.master_talisman": "Шанс сохранить каждую единицу прочности инструмента · %s%%",
   "everdeep.artifact.miner_ring": "Скорость кирки и ручного бура · +%s%%",
   "everdeep.artifact.prospector_ring": "Кирка и ручной бур · до +%s%% за 5 действий",
   "everdeep.artifact.series": "Через 5 с без добычи серия сбрасывается.",

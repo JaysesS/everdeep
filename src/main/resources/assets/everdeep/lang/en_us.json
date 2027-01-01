@@ -7,6 +7,8 @@
   "everdeep.artifact.wind_ring": "Walking and sprinting speed · +%s%%",
   "item.everdeep.miner_ring": "Miner's Ring",
   "item.everdeep.prospector_ring": "Prospector's Ring",
+  "item.everdeep.master_talisman": "Master's Talisman",
+  "everdeep.artifact.master_talisman": "Chance to save each point of tool durability · %s%%",
   "everdeep.artifact.miner_ring": "Pickaxe and hand drill speed · +%s%%",
   "everdeep.artifact.prospector_ring": "Pickaxe and hand drill · up to +%s%% in 5 actions",
   "everdeep.artifact.series": "The streak resets after 5 s without mining.",

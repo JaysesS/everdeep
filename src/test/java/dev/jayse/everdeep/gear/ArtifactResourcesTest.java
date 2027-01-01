@@ -111,6 +111,17 @@ class ArtifactResourcesTest {
     }
 
     @Test
+    void masterTalismanShowsItsChancePerPointOfWear() throws IOException {
+        var talisman = Artifacts.Kind.MASTER_TALISMAN;
+        assertEquals(List.of("minecraft:amethyst_shard", "minecraft:gold_nugget", "minecraft:iron_ingot",
+                "minecraft:string"), ingredients(talisman));
+        for (var rarity : GearRarity.values()) {
+            assertEquals(Component.translatable("everdeep.artifact.master_talisman", talisman.bonus(rarity)),
+                    ArtifactItem.effect(talisman, rarity));
+        }
+    }
+
+    @Test
     void scenario35BothRingsShowThePermanentOrMaximumBonusAndTheDrillAcceptsEfficiency() throws IOException {
         for (var ring : List.of(Artifacts.Kind.MINER_RING, Artifacts.Kind.PROSPECTOR_RING)) {
             var material = ring == Artifacts.Kind.MINER_RING ? "minecraft:iron_pickaxe" : "minecraft:raw_gold";
