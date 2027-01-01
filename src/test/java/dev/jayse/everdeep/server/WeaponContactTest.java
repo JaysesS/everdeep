@@ -172,6 +172,80 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
+    @CsvSource({"TURRET,0,2,0", "TURRET,2,2,7", "TURRET,0,5,40", "TURRET,2,5,40",
+            "LAUNCHER,0,2,0", "LAUNCHER,2,2,7", "LAUNCHER,0,5,40", "LAUNCHER,2,5,40"})
+    void movingWhileAShotIsInFlightCannotSkipReloadOnTheNewCell(Weapon.Kind kind, int z, int placed, int delay) {
+        prepare(kind, GearRarity.LEGENDARY, 2);
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        mobs.put(first, new Weapon.Target(first, weapon.range() - .5, 70.5, 1.5));
+        assertTrue(siege.fireWeapon(gun, 1, this));
+        assertTrue(siege.advanceProjectiles(2, this));
+        var packed = siege.dismantleWeapon(player, gun, kind, false, () -> true).orElseThrow();
+        var moved = new Cell(0, 70, z);
+        for (long tick = 3; tick <= placed; tick++) assertTrue(siege.advanceProjectiles(tick, this));
+        assertTrue(siege.installWeapon(player, moved, kind, packed.item().orElseThrow(), placed, () -> true));
+        for (long tick = placed + 1; tick <= 7; tick++) assertTrue(siege.advanceProjectiles(tick, this));
+        assertEquals(1, siege.loadWeapon(player, moved, kind, packed.ammo()));
+        var game = resumeAfterDelay(kind, 7, delay);
+        long due = placed + weapon.interval() + delay;
+        var impacts = new ArrayList<Long>();
+        for (long tick = 8 + delay; tick <= due + weapon.interval(); tick++) {
+            game.advanceProjectiles(tick, this);
+            assertEquals(tick == due, game.fireWeapon(moved, tick, this));
+            assertTrue(game.projectiles().size() <= 1);
+            if (shots.size() > impacts.size()) impacts.add(tick);
+        }
+        assertEquals(2, impacts.size());
+        assertEquals(placed - 1 + weapon.interval(), impacts.getLast() - impacts.getFirst());
+        for (var hit : shots) assertEquals(List.of(mobs.get(first)), hit.hits());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TURRET,0", "TURRET,1", "TURRET,40", "LAUNCHER,0", "LAUNCHER,1", "LAUNCHER,40"})
+    void rewindingTheWorldClockPreservesTheLongerWaitThroughLoading(Weapon.Kind kind, int delay) {
+        prepare(kind, GearRarity.LEGENDARY, 2);
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        mobs.put(first, new Weapon.Target(first, .5 + weapon.range(), 70.5, .5));
+        assertTrue(siege.fireWeapon(gun, 100, this));
+        for (long tick = 101; tick <= 105; tick++) assertTrue(siege.advanceProjectiles(tick, this));
+        var game = resumeAfterDelay(kind, 100, delay);
+        long due = 100 + delay + weapon.interval();
+        for (long tick = 101 + delay; tick <= due; tick++) {
+            game.advanceProjectiles(tick, this);
+            assertEquals(tick == due, game.fireWeapon(gun, tick, this));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void noActiveShotIsNeededToProtectThePlacementInterval(Weapon.Kind kind) {
+        prepare(kind, GearRarity.LEGENDARY, 1);
+        var other = new Cell(0, 70, 2);
+        mobs.put(first, new Weapon.Target(first, 4.5, 70.5, 1.5));
+        assertTrue(siege.installWeapon(player, other, kind, GearRarity.LEGENDARY, 100, () -> true));
+        assertEquals(1, siege.loadWeapon(player, other, kind, 1));
+        var game = resumeAfterDelay(kind, 100, 40);
+        int interval = game.weaponAt(other).orElseThrow().interval();
+        for (long tick = 141; tick <= 140 + interval; tick++) {
+            game.advanceProjectiles(tick, this);
+            if (tick == 141) assertTrue(game.fireWeapon(gun, tick, this));
+            assertEquals(tick == 140 + interval, game.fireWeapon(other, tick, this));
+        }
+    }
+
+    private Siege resumeAfterDelay(Weapon.Kind kind, long time, int delay) {
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var data = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), ZOMBIES, time);
+        assertTrue(data.siege().resume(player.id(), siege.battleId(), List.of(player)));
+        for (long tick = time + 1; tick <= time + delay; tick++) {
+            assertFalse(WeaponFire.beginTick(data, tick, this, (x, z) -> false, cell -> kind));
+            if (tick == time + 2) data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES, tick);
+        }
+        assertTrue(WeaponFire.beginTick(data, time + delay + 1, this, (x, z) -> true, cell -> kind));
+        return data.siege();
+    }
+
+    @ParameterizedTest
     @CsvSource({"TURRET,1,2", "TURRET,2,1", "LAUNCHER,1,2", "LAUNCHER,2,1"})
     void touchingAnEdgeStopsBothMirroredPaths(Weapon.Kind kind, int x, int z) {
         fire(kind, 5.5, 5.5);
@@ -376,19 +450,47 @@ class WeaponContactTest implements Weapon.Field {
         assertEquals(count, shot.hits().size());
     }
 
-    @Test
-    void aLateV16SaveKeepsTheAimPoint() throws Exception {
-        try (var bytes = getClass().getResourceAsStream("flight-v16-aim.snbt")) {
+    @ParameterizedTest
+    @CsvSource({"flight-v16-aim.snbt,0", "flight-v17.snbt,0", "flight-v17.snbt,40"})
+    void aSaveWithoutTheWeaponClockKeepsTheAimPointAndTheReload(String filename, int delay) throws Exception {
+        try (var bytes = getClass().getResourceAsStream(filename)) {
             assertNotNull(bytes);
             var old = TagParser.parseTag(new String(bytes.readAllBytes(), StandardCharsets.UTF_8));
             var game = SiegeData.load(old, ZOMBIES, 2).siege();
             assertTrue(game.resume(player.id(), game.battleId(), List.of(player)));
             mobs.put(first, new Weapon.Target(first, 3.5, 70.5, .5));
-            assertTrue(game.advanceProjectiles(3, this));
+            assertTrue(game.advanceProjectiles(3 + delay, this));
             var shot = shots.getFirst();
             assertEquals(Weapon.Kind.TURRET, shot.kind());
             assertEquals(3.2, shot.point().x());
             assertEquals(List.of(mobs.get(first)), shot.hits());
+            long due = 1 + delay + game.weaponAt(gun).orElseThrow().interval();
+            assertFalse(game.fireWeapon(gun, due - 1, this));
+            assertTrue(game.fireWeapon(gun, due, this));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void anInstallationDuringLoadingWaitsAtMostOneIntervalAfterTheFieldReturns(Weapon.Kind kind) {
+        prepare(kind, GearRarity.LEGENDARY, 2);
+        mobs.put(first, new Weapon.Target(first, 4.5, 70.5, 1.5));
+        assertTrue(siege.fireWeapon(gun, 1, this));
+        var data = new SiegeData(siege);
+        var other = new Cell(0, 70, 2);
+        for (long tick = 2; tick < 42; tick++) {
+            assertFalse(WeaponFire.beginTick(data, tick, this, (x, z) -> false, cell -> kind));
+            if (tick == 30) {
+                assertTrue(siege.installWeapon(player, other, kind, GearRarity.LEGENDARY, tick, () -> true));
+                assertEquals(1, siege.loadWeapon(player, other, kind, 1));
+            }
+        }
+        int interval = siege.weaponAt(gun).orElseThrow().interval();
+        long due = 41 + interval;
+        for (long tick = 42; tick <= due; tick++) {
+            assertTrue(WeaponFire.beginTick(data, tick, this, (x, z) -> true, cell -> kind));
+            assertEquals(tick == due, siege.fireWeapon(gun, tick, this));
+            assertEquals(tick == due, siege.fireWeapon(other, tick, this));
         }
     }
 

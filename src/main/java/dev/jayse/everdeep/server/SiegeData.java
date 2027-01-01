@@ -46,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 17;
+    static final int FORMAT = 18;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -269,6 +269,7 @@ public final class SiegeData extends SavedData {
                     entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, entry.getLong("lastTick")),
                     entry.contains("leaving") ? entry.getBoolean("leaving") : entry.getInt("age") == 0));
         }
+        data.siege.restoreWeaponTick(tag.contains("weaponTick") ? tag.getLong("weaponTick") : -1, worldTime);
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }
@@ -724,6 +725,7 @@ public final class SiegeData extends SavedData {
             weapons.add(entry);
         }
         tag.put("weapons", weapons);
+        tag.putLong("weaponTick", siege.weaponTick());
         var projectiles = new ListTag();
         for (var projectile : siege.projectiles()) {
             var entry = new CompoundTag();

@@ -72,8 +72,11 @@ class TurretSaveTest implements Weapon.Field {
         assertEquals(1, hits.size());
         assertEquals(1, hits.getFirst().remaining());
         assertFalse(loaded.fireWeapon(tower, 300 + interval - 1, this));
-        assertTrue(loaded.fireWeapon(tower, 300 + interval, this));
-        ProjectileTest.land(loaded, 300 + interval, this);
+        // The last step was 301 and the next was 304. Neither skipped tick advances the reload.
+        assertFalse(loaded.fireWeapon(tower, 300 + interval, this));
+        assertFalse(loaded.fireWeapon(tower, 301 + interval, this));
+        assertTrue(loaded.fireWeapon(tower, 302 + interval, this));
+        ProjectileTest.land(loaded, 302 + interval, this);
         assertEquals(2, hits.size());
         assertEquals(0, hits.getLast().remaining());
 

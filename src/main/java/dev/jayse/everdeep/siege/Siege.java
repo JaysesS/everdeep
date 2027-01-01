@@ -238,6 +238,7 @@ public final class Siege {
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
     private final Map<Cell, Weapon> weapons = new LinkedHashMap<>();
     private final List<Projectile> projectiles = new ArrayList<>();
+    private long weaponTick = -1;
     private final Set<Cell> dismantlingWeapons = new HashSet<>();
     private final Set<Cell> dismantling = new HashSet<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
@@ -715,7 +716,10 @@ public final class Siege {
         var empty = new Weapon(kind, rarity, 0, NO_BATTLE, 0);
         var weapon = current.stage == Stage.BATTLE ? empty.waitUntilReady(battleId, tick) : empty;
         weapons.put(pos, weapon);
-        if (place.getAsBoolean()) return true;
+        if (place.getAsBoolean()) {
+            if (current.stage == Stage.BATTLE && weaponTick < 0) weaponTick = tick;
+            return true;
+        }
         weapons.remove(pos, weapon);
         return false;
     }
@@ -787,6 +791,7 @@ public final class Siege {
         if (target == null) return false;
         var fired = weapon.fired(battleId, tick);
         weapons.put(pos, fired);
+        weaponTick = tick;
         double damage = damageToEnemy(target.id(), fired.kind().damage);
         projectiles.add(Projectile.launch(battleId, pos, fired, target, damage, tick));
         return true;
@@ -794,16 +799,30 @@ public final class Siege {
 
     public List<Projectile> projectiles() { return List.copyOf(projectiles); }
 
-    // At the first active tick after loading, a shot of age N has spent N ticks reloading.
-    public void resumeWeaponArea(long tick) {
-        if (!canDeploy(battleId)) return;
-        for (var flight : projectiles) {
-            if (flight.lastTick() >= tick - 1) continue;
-            var weapon = weapons.get(flight.origin());
-            if (weapon == null || weapon.kind() != flight.kind() || weapon.battle() != battleId) continue;
-            var resumed = weapon.waitUntilReady(battleId, tick - 1 - flight.age());
-            if (resumed.readyAt() > weapon.readyAt()) weapons.put(flight.origin(), resumed);
+    public long weaponTick() { return weaponTick; }
+
+    public void restoreWeaponTick(long saved, long worldTime) {
+        if (current == null || current.stage != Stage.BATTLE) return;
+        if (saved < 0) {
+            saved = projectiles.stream().mapToLong(Projectile::lastTick).max()
+                    .orElse(worldTime == Long.MAX_VALUE ? -1 : worldTime);
         }
+        weaponTick = Math.min(worldTime, saved);
+    }
+
+    private boolean advanceReloads(long tick) {
+        if (tick <= weaponTick) return false;
+        long previous = weaponTick;
+        weaponTick = tick;
+        if (previous < 0) return false;
+        boolean counting = false;
+        for (var entry : weapons.entrySet()) {
+            var weapon = entry.getValue();
+            if (weapon.battle() != battleId || weapon.readyAt() <= previous) continue;
+            counting = true;
+            if (tick > previous + 1) entry.setValue(weapon.resumeReload(previous, tick));
+        }
+        return counting;
     }
 
     public void restoreProjectile(Projectile flight) {
@@ -816,8 +835,8 @@ public final class Siege {
     }
 
     public boolean advanceProjectiles(long tick, Weapon.Field field) {
-        if (!canDeploy(battleId) || projectiles.isEmpty()) return false;
-        boolean moved = false;
+        if (!canDeploy(battleId)) return false;
+        boolean moved = advanceReloads(tick);
         var flights = projectiles.listIterator();
         while (flights.hasNext() && current.remaining() > 0) {
             var flight = flights.next();
@@ -1505,6 +1524,7 @@ public final class Siege {
             machines.clear();
             weapons.clear();
             projectiles.clear();
+            weaponTick = -1;
             completedRevivals.clear();
             current = null;
             expeditions.closeAfter(battleId++);
@@ -1520,6 +1540,7 @@ public final class Siege {
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
         projectiles.clear();
+        weaponTick = -1;
         var revivals = new HashMap<>(current.revivals);
         current.fallen.forEach(id -> revivals.put(id, nextRevival(id)));
         expeditions.closeAfter(battleId++);

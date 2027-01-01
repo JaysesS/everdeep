@@ -88,6 +88,13 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
         return new Weapon(kind, rarity, ammo, battleId, now + interval());
     }
 
+    Weapon resumeReload(long lastTick, long now) {
+        // An installation during the wait cannot carry more than one full interval.
+        long remaining = Math.min(interval(), readyAt - lastTick);
+        long due = now - 1 + remaining;
+        return due > readyAt ? new Weapon(kind, rarity, ammo, battle, due) : this;
+    }
+
     Target aim(Cell pos, Set<UUID> enemies, Field field) {
         var start = Point.center(pos);
         Target chosen = null;

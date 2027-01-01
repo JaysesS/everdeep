@@ -65,7 +65,6 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         for (var cell : siege.installedWeapons()) {
             if (siege.discardUnmatchedWeapon(cell, installed.apply(cell))) data.setDirty();
         }
-        siege.resumeWeaponArea(tick);
         if (siege.advanceProjectiles(tick, field)) data.setDirty();
         return true;
     }
