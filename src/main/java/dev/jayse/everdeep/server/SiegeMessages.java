@@ -49,7 +49,7 @@ final class SiegeMessages {
     }
 
     private static Component stage(Siege.View view) {
-        if (view.awaitingPortal()) return Component.translatable("everdeep.siege.loading");
+        if (view.awaitingPortal()) return Component.translatable("everdeep.siege.loading", view.assets().coins());
         int seconds = (view.ticksLeft() + 19) / 20;
         var time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
         return Component.translatable("everdeep.siege." + view.stage().name().toLowerCase(Locale.ROOT),

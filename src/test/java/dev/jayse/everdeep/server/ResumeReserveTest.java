@@ -456,7 +456,10 @@ class ResumeReserveTest {
         var data = battle(1);
         var siege = data.siege();
         var last = arrivals.getLast();
-        for (var enemy : arrivals) if (!last.equals(enemy)) assertTrue(siege.enemyDied(enemy, solo));
+        assertTrue(siege.enemyDied(arrivals.getFirst(), solo));
+        long payment = siege.view().orElseThrow().assets().coins();
+        assertTrue(payment > 0);
+        for (var enemy : arrivals.subList(1, arrivals.size() - 1)) assertTrue(siege.enemyDied(enemy, solo));
         var before = siege.view().orElseThrow();
         var state = wounded(last);
         assertTrue(data.missing.removed(siege, siege.battleId(), last, RemovalReason.DISCARDED, () -> state));
@@ -481,7 +484,7 @@ class ResumeReserveTest {
             return true;
         }));
         assertEquals(before, restored.view().orElseThrow());
-        assertEquals(0, before.assets().coins());
+        assertEquals(payment * (arrivals.size() - 1), before.assets().coins());
         assertFalse(restored.deploy(group -> fail()));
         var after = reload(retry);
         present.add(last);
@@ -489,6 +492,7 @@ class ResumeReserveTest {
         assertTrue(after.siege().enemyDied(last, solo));
         assertFalse(after.siege().enemyDied(last, solo));
         assertEquals(Siege.Outcome.VICTORY, after.siege().finishBattle(solo));
+        assertEquals(payment * arrivals.size(), notices.getLast().view().assets().coins());
         assertEquals(Siege.Stage.REWARD, notices.getLast().view().stage());
     }
 

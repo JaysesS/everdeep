@@ -29,34 +29,38 @@ class ReinforcementsTest {
         return new Participant(id, world, true, false, notice -> display.send(siege, member, notice));
     }
 
-    private Component status(String admission, String phase, int left, String time) {
+    private Component status(String admission, String phase, int left, String time, long coins) {
         return Component.translatable("everdeep.siege.personal",
                 Component.translatable("everdeep.admission." + admission),
-                Component.translatable("everdeep.siege." + phase, 48, left, time, 0L));
+                Component.translatable("everdeep.siege." + phase, 48, left, time, coins));
     }
 
     @Test
     void theDefenderAndLatecomerSeeAllRemainingEnemiesIncludingReserves() {
         var first = player(1, Siege.Dimension.OVERWORLD, defender);
         siege.onJoin(first);
-        assertTrue(chat.contains(status("preparing", "preparation", 102, "15:00")));
+        assertTrue(chat.contains(status("preparing", "preparation", 102, "15:00", 0)));
         assertTrue(siege.advance(wave.preparationTicks(), List.of(first)));
-        assertTrue(chat.contains(status("defender", "battle", 102, "0:00")));
+        assertTrue(chat.contains(status("defender", "battle", 102, "0:00", 0)));
         var sequence = new AtomicInteger();
         assertTrue(siege.deploy(group -> new UUID(2, sequence.incrementAndGet())));
         assertEquals(100, sequence.get());
         var second = player(2, Siege.Dimension.END, waiting);
         siege.onJoin(second);
-        assertTrue(chat.contains(status("waiting", "battle", 102, "0:00")));
+        assertTrue(chat.contains(status("waiting", "battle", 102, "0:00", 0)));
         var online = List.of(first, second);
+        long balance = 0;
         for (int deaths = 1; deaths <= 2; deaths++) {
             assertTrue(siege.enemyDied(new UUID(2, deaths), online));
             assertTrue(siege.deploy(group -> new UUID(2, sequence.incrementAndGet())));
             assertEquals(100 + deaths, sequence.get());
             assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(online));
             int left = 102 - deaths;
-            assertTrue(defender.getLast().getSiblings().contains(status("defender", "battle", left, "0:00")));
-            assertTrue(waiting.getLast().getSiblings().contains(status("waiting", "battle", left, "0:00")));
+            long next = siege.view().orElseThrow().assets().coins();
+            assertTrue(next > balance);
+            assertTrue(defender.getLast().getSiblings().contains(status("defender", "battle", left, "0:00", next)));
+            assertTrue(waiting.getLast().getSiblings().contains(status("waiting", "battle", left, "0:00", next)));
+            balance = next;
         }
     }
 }

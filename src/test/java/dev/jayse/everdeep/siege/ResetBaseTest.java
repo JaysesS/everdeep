@@ -87,6 +87,7 @@ class ResetBaseTest {
         assertEquals(1, next.wave().number());
         assertEquals(Siege.Stage.PREPARATION, next.stage());
         assertEquals(BaseAssets.EMPTY, next.assets());
+        assertEquals(200, siege.history().lastEarned());
         assertEquals(WaveRewards.NONE, next.rewards());
         assertEquals(1, siege.history().defeats());
         assertEquals(next, left.getLast().view());

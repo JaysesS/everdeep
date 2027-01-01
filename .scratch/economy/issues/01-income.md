@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: [Волны 01](../../waves/issues/01-roster.md)
 
@@ -16,7 +16,22 @@ Blocked by: [Волны 01](../../waves/issues/01-roster.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Начисляет 30 ровно один раз. Ловушка и падение равноценны. В модели платит 2 за очко стоимости. Гибель при поражении входит в заработок до сброса, удаление выживших не оплачивается.
-- [ ] **Данные для игроков** — У обоих один остаток, после поражения ноль. Сумма заработанного до трат доступна для итогов.
-- [ ] При полном расходе бюджета проверить доход на волнах 1/5/10 и за 1–10 для одного 16/32/52 и 340, двоих 24/48/78 и 510, четверых 40/80/130 и 850. На 48-й одиночке за 102 рядовых причитается 204.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Начисляет 30 ровно один раз. Ловушка и падение равноценны. В модели платит 2 за очко стоимости. Гибель при поражении входит в заработок до сброса, удаление выживших не оплачивается.
+- [x] **Данные для игроков** — У обоих один остаток, после поражения ноль. Сумма заработанного до трат доступна для итогов.
+- [x] При полном расходе бюджета проверить доход на волнах 1/5/10 и за 1–10 для одного 16/32/52 и 340, двоих 24/48/78 и 510, четверых 40/80/130 и 850. На 48-й одиночке за 102 рядовых причитается 204.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+В сценарии 14 при ставке из примера после гибели рядовых от игрока, орудия и лавы у обеих сторон 30 монет. Повтор и посторонний моб ничего не добавляют. После ловушки и падения у обоих 50. Пять причин представлены на входе Siege подтверждёнными смертями разных противников. Сервер принимает LivingDropsEvent у моба волны, сверяет бой и UUID. Ни источник урона, ни выпадение предмета, ни личность убийцы не нужны. Восстановление пропавшего противника и удаление при поражении выплат не дают.
+
+[Правила и предварительные решения](../spec.md#выплата-за-противника-волны) по №96 и 167. В первой модели на волнах 1 / 5 / 10 и суммарно за 1–10 получены 16 / 32 / 52 и 340 у одного, 24 / 48 / 78 и 510 у двух, 40 / 80 / 130 и 850 у четырёх. На волне 48 у одного 100 вышедших и 2 из резерва принесли 204. Остаток виден в бою, при ожидании возвращения, на голосовании и при подготовке. Для последних двух защитников проверены обе локали в сообщениях возвращения и голосования.
+
+Проверены сохранение оплаченного ранга, перенос старых данных, пауза, запоздалое событие, предел суммы, ремонт монетами и одновременная с материалом выплата, сохранение выбранного усиления отдельно от заработка. При тратах 10 из 10 и гибели мини-босса вместе с последним защитником перед сбросом остаётся 8, после сброса у обоих 0, в истории 18. При гибели последнего врага с ядром осада проиграна. Последний заработок доступен для [книги итогов](../../interface/spec.md) и после установки нового ядра.
+
+Проверки
+
+- `./gradlew -q test --tests '*Income*Test'` (17).
+- `./gradlew -q test --tests '*Income*Test' --tests '*Wave*Test' --tests '*Siege*Test' --tests '*Core*Test' --tests '*Golem*Test' --tests '*Defeat*Test' --tests '*ClearanceTest' --tests '*Observer*Test' --tests '*OrdinaryDeathTest' --tests '*ResumeReserveTest' --tests '*Weapon*Test' --tests '*ReinforcementsTest' --tests '*ResetBaseTest'` (504).
+- `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test' --tests '*Bag*Test' --tests '*CoreRecipeTest' --tests '*StoragePacketsTest' --tests '*CreativePickupTest' --tests '*HandDrill*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*CoreInputTest' --tests '*LavaCool*Test' --tests '*Jetpack*Test' --tests '*Artifact*Test' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*Launcher*Test' --tests '*Projectile*Test' --tests '*Pusher*Test' --tests '*Income*Test'` (1347).
+- `./gradlew -q build` (1354 без ошибок и пропусков), проверка JAR 0.1.0, точки входа, метаданных, классов, mixin, ресурсов, 69 JSON, 162 ключей переводов, `git diff --check`. Сверены регистрация с получением отменённых событий, LivingEntity.die и dropAllDeathLoot в исходниках NeoForge 21.1.269 и `javap -p -c -cp build/classes/java/main dev.jayse.everdeep.server.WaveAttack`. Minecraft не запускался. Создание событий в игре, реальный обмен и отображение остаются для 00.27–00.28.

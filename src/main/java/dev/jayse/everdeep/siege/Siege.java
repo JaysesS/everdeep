@@ -34,6 +34,7 @@ public final class Siege {
     public static final float OBSERVER_HEALTH = 1;
     private static final int CORE_HEALTH = 1000;
     private static final int LIVE_ENEMY_LIMIT = 100;
+    private static final int COINS_PER_POINT = 2;
 
     public record DefenceArea(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ) {
         static DefenceArea around(Cell center, int radius) {
@@ -53,7 +54,11 @@ public final class Siege {
 
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
     public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
-    public record History(int defeats, int bestClearedWave) {}
+    public record History(int defeats, int bestClearedWave, long lastEarned) {
+        public History(int defeats, int bestClearedWave) {
+            this(defeats, bestClearedWave, 0);
+        }
+    }
     public record Revival(long battle, boolean rollback, long sequence) {
         public static final Revival NONE = new Revival(NO_BATTLE, false, 0);
 
@@ -109,7 +114,14 @@ public final class Siege {
 
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
                        Set<UUID> defenders, Set<UUID> fallen, int deployed,
-                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets, Map<UUID, Revival> revivals) {
+                       Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets, Map<UUID, Revival> revivals,
+                       Map<UUID, Wave.Rank> enemyRanks) {
+        public View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders,
+                    Set<UUID> fallen, int deployed, Map<UUID, Long> hits, WaveRewards rewards, BaseAssets assets,
+                    Map<UUID, Revival> revivals) {
+            this(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, hits, rewards, assets, revivals, Map.of());
+        }
+
         public View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders,
                     Set<UUID> fallen, int deployed, Map<UUID, Long> hits, WaveRewards rewards, BaseAssets assets) {
             this(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, hits, rewards, assets, Map.of());
@@ -119,6 +131,7 @@ public final class Siege {
             defenders = Set.copyOf(defenders);
             fallen = Set.copyOf(fallen);
             lastCoreHits = Map.copyOf(lastCoreHits);
+            enemyRanks = Map.copyOf(enemyRanks);
             if (!java.util.Collections.disjoint(fallen, revivals.keySet())) {
                 revivals = new HashMap<>(revivals);
                 revivals.keySet().removeAll(fallen);
@@ -156,12 +169,13 @@ public final class Siege {
         }
 
         private View combat(double health, Set<UUID> fallen, int deployed, Map<UUID, Long> hits) {
-            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits, rewards, assets, revivals);
+            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits,
+                    rewards, assets, revivals, enemyRanks);
         }
 
         private View withRevivals(Map<UUID, Revival> pending) {
             return new View(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
-                    rewards, assets, pending);
+                    rewards, assets, pending, enemyRanks);
         }
 
         public Set<UUID> enemies() {
@@ -194,10 +208,24 @@ public final class Siege {
             return reserve() + enemies().size();
         }
 
-        private View admitEnemy(UUID enemy) {
+        private View admitEnemy(UUID enemy, Wave.Rank rank) {
             var hits = new HashMap<>(lastCoreHits);
             hits.put(enemy, CoreAttack.NEVER_HIT);
-            return combat(health, fallen, deployed + 1, hits);
+            var ranks = new HashMap<>(enemyRanks);
+            ranks.put(enemy, rank);
+            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed + 1, hits,
+                    rewards, assets, revivals, ranks);
+        }
+
+        private View payForDeath(UUID enemy, Wave.Rank legacyRank, int coinsPerPoint) {
+            var hits = new HashMap<>(lastCoreHits);
+            hits.remove(enemy);
+            var ranks = new HashMap<>(enemyRanks);
+            var rank = ranks.remove(enemy);
+            int cost = (rank == null ? legacyRank : rank).cost();
+            var paid = assets.earn((long) cost * coinsPerPoint);
+            return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits,
+                    rewards, paid, revivals, ranks);
         }
 
         public DefenceArea defenceArea() {
@@ -911,11 +939,12 @@ public final class Siege {
             return Result.CLOSED;
         }
         if (current.health >= current.maxHealth()) return Result.FULL;
+        if (payment != Payment.COINS && !spend.test(payment)) return Result.INSUFFICIENT;
         var assets = current.assets;
         if (payment == Payment.COINS) {
             if (assets.coins() < CoreRepair.PRICE) return Result.INSUFFICIENT;
             assets = assets.withCoins(assets.coins() - CoreRepair.PRICE);
-        } else if (!spend.test(payment)) return Result.INSUFFICIENT;
+        }
         double health = Math.min(current.maxHealth(), current.health + offer.restores(payment));
         updateCore(health, assets, online);
         return Result.REPAIRED;
@@ -923,7 +952,7 @@ public final class Siege {
 
     private void updateCore(double health, BaseAssets assets, List<Participant> online) {
         current = new View(current.center, health, current.wave, current.ticksLeft, current.stage, current.defenders,
-                current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets, current.revivals);
+                current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets, current.revivals, current.enemyRanks);
         online.forEach(member -> member.send(current, false));
     }
 
@@ -1288,7 +1317,7 @@ public final class Siege {
                 UUID enemy = spawnOne.apply(group, feet);
                 if (enemy == null || battle != battleId || current.enemies().contains(enemy)) return changed;
                 // Spawning can trigger another enemy's death. Keep the latest combat state.
-                current = current.admitEnemy(enemy);
+                current = current.admitEnemy(enemy, group.rank());
                 changed = true;
                 if (group.enemy() == Wave.Enemy.BREACH_GOLEM) golem = new GolemCombat(enemy);
                 if (group.builder()) builder = new Builder(enemy);
@@ -1479,13 +1508,23 @@ public final class Siege {
     }
 
     public boolean enemyDied(UUID id, List<Participant> online) {
-        if (paused || current == null || current.stage != Stage.BATTLE || !current.enemies().contains(id)) return false;
-        var enemies = new HashMap<>(current.lastCoreHits);
-        enemies.remove(id);
+        return enemyDied(id, online, COINS_PER_POINT);
+    }
+
+    boolean enemyDied(UUID id, List<Participant> online, int coinsPerPoint) {
+        return enemyDied(battleId, id, Wave.Rank.REGULAR, online, coinsPerPoint);
+    }
+
+    public boolean enemyDied(long battle, UUID id, Wave.Rank legacyRank, List<Participant> online) {
+        return enemyDied(battle, id, legacyRank, online, COINS_PER_POINT);
+    }
+
+    private boolean enemyDied(long battle, UUID id, Wave.Rank legacyRank, List<Participant> online, int coinsPerPoint) {
+        if (paused || !tracksEnemy(battle, id)) return false;
         pushers.forget(id);
         if (golem != null && golem.boss().equals(id)) golem = null;
         if (builder != null && builder.enemy().equals(id)) builder = null;
-        current = current.combat(current.health, current.fallen, current.deployed, enemies);
+        current = current.payForDeath(id, legacyRank, coinsPerPoint);
         if (current.remaining() > 0) online.forEach(member -> member.send(current, false));
         return true;
     }
@@ -1536,7 +1575,8 @@ public final class Siege {
             pendingReturns.addAll(current.defenders);
             rememberObservers(current, history.defeats + 1, battleId);
             current.defenders.forEach(id -> returnDefeats.put(id, observerOutcomes.get(id).sequence));
-            history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1));
+            history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1),
+                    current.assets.earned());
             siegeMembers.forEach(id -> inventoryLosses.merge(id, 1L, Long::sum));
             siegeMembers.clear();
             receiptsOnPause.clear();
@@ -1560,7 +1600,7 @@ public final class Siege {
         breach.clear();
         offlineDefenders.clear();
         storage.clear();
-        history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
+        history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()), history.lastEarned);
         pushers.clear();
         projectiles.clear();
         weaponTick = -1;

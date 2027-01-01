@@ -41,6 +41,8 @@ class ObserverTest {
         assertTrue(siege.enemyDied(enemy, team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         var clearing = left.getLast().view();
+        long coins = clearing.assets().coins();
+        assertTrue(coins > treasury.coins());
         assertTrue(clearing.watchOnly(first));
         assertNotEquals(VOTER, right.getLast().view().admission(second));
         assertFalse(siege.vote(3, second, WaveRewards.Bonus.CORE, team, n -> fail()));
@@ -59,7 +61,7 @@ class ObserverTest {
         var restored = left.getLast().view();
         assertEquals(restored, right.getLast().view());
         assertEquals(860, restored.health());
-        assertEquals(treasury, restored.assets());
+        assertEquals(new BaseAssets(coins, Set.of(), Map.of()), restored.assets());
         assertEquals(4, restored.rewards().extraHealth());
         assertEquals(VOTER, restored.admission(first));
         assertEquals(VOTER, restored.admission(second));

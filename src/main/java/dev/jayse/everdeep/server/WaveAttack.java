@@ -220,13 +220,11 @@ final class WaveAttack {
     }
 
     static void onDeath(LivingDropsEvent event) {
-        var entity = event.getEntity();
-        if (!entity.getTags().contains(WAVE) || !(entity.level() instanceof ServerLevel level)) return;
-        var data = SiegeData.get(level.getServer());
-        if (data.readable() && data.siege().enemyDied(entity.getUUID(), SiegePlayers.online(level.getServer()))) {
-            data.missing.forget(entity.getUUID());
-            data.setDirty();
-        }
+        if (!(event.getEntity() instanceof Mob mob) || !(mob.level() instanceof ServerLevel level)) return;
+        long battle = battleOf(mob);
+        if (battle == Siege.NO_BATTLE) return;
+        var server = level.getServer();
+        SiegeData.get(server).enemyDied(battle, mob.getUUID(), rank(mob), SiegePlayers.online(server));
     }
 
     static void onDamage(LivingIncomingDamageEvent event) {

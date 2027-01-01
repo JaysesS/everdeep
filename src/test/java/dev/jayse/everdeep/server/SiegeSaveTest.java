@@ -265,9 +265,10 @@ class SiegeSaveTest {
         var saved = active.save(new CompoundTag(), null);
         var after = SiegeData.load(saved, ZOMBIES).siege();
         assertTrue(after.view().isEmpty());
-        assertEquals(new Siege.History(5, 15), after.history());
+        assertEquals(new Siege.History(5, 15, 200), after.history());
         assertTrue(after.pendingReturns().contains(DEFENDER));
         assertFalse(saved.contains("coins"));
+        assertFalse(saved.contains("earnedCoins"));
         assertFalse(saved.contains("shop"));
         assertFalse(saved.contains("works"));
     }

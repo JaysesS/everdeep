@@ -96,7 +96,9 @@ class OrdinaryDeathTest {
         assertEquals(Siege.Admission.VOTER, updates.getFirst().view().admission(id));
         assertFalse(updates.getFirst().announcement(), "respawn must not reopen a dismissed vote");
         assertEquals(reward.ticksLeft() - 12, updates.getFirst().view().ticksLeft());
-        assertEquals(treasury, updates.getFirst().view().assets());
+        assertTrue(reward.assets().coins() > treasury.coins());
+        var afterKill = new BaseAssets(reward.assets().coins(), Set.of(), Map.of());
+        assertEquals(afterKill, updates.getFirst().view().assets());
         assertFalse(siege.defenderDied(waiting));
         siege.advanceVote(reward.ticksLeft(), List.of(waiting), n -> 1);
         var preparation = siege.view().orElseThrow();
@@ -106,7 +108,7 @@ class OrdinaryDeathTest {
         assertEquals(1, updates.size());
         assertEquals(preparation, updates.getLast().view());
         assertEquals(860, preparation.health());
-        assertEquals(treasury, preparation.assets());
+        assertEquals(afterKill, preparation.assets());
         assertTrue(preparation.fallen().isEmpty());
         assertEquals(0, siege.history().defeats());
         assertTrue(siege.pendingReturns().isEmpty());

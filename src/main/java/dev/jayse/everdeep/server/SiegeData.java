@@ -46,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 19;
+    static final int FORMAT = 20;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -112,6 +112,13 @@ public final class SiegeData extends SavedData {
         return walls;
     }
 
+    boolean enemyDied(long battle, UUID id, Wave.Rank legacyRank, List<Participant> online) {
+        if (!readable() || !siege.enemyDied(battle, id, legacyRank, online)) return false;
+        missing.forget(id);
+        setDirty();
+        return true;
+    }
+
     Siege.Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore,
                                BiConsumer<Cell, BaseAssets> loseBase) {
         // A builder may have placed the last span on the very tick the core fell.
@@ -161,7 +168,7 @@ public final class SiegeData extends SavedData {
             return data;
         }
         var awaitingReturn = readIds(tag, "returns");
-        var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"));
+        var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"), tag.getLong("lastEarned"));
         var returns = new HashMap<UUID, Integer>();
         boolean legacy = !tag.contains("returnDefeats");
         var records = tag.getList(legacy ? "completedReturns" : "returnDefeats", Tag.TAG_COMPOUND);
@@ -179,10 +186,16 @@ public final class SiegeData extends SavedData {
             var defenders = readIds(tag, "defenders");
             var stage = format == 1 ? Siege.Stage.PREPARATION : Siege.Stage.valueOf(tag.getString("stage"));
             Wave wave = format == 1 ? formatOneWave(tag.getInt("wave"), center) : readWave(tag);
+            var enemies = readIds(tag, "enemies");
+            var savedRanks = tag.getCompound("enemyRanks");
+            var ranks = new HashMap<UUID, Wave.Rank>();
+            for (var id : enemies) {
+                if (savedRanks.contains(id.toString())) ranks.put(id, Wave.Rank.valueOf(savedRanks.getString(id.toString())));
+            }
             var current = new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
-                    lastHits(readIds(tag, "enemies"), tag.getCompound("hits"), worldTime), readRewards(tag), readAssets(tag),
-                    readRevivals(tag, "revivals"));
+                    lastHits(enemies, tag.getCompound("hits"), worldTime), readRewards(tag), readAssets(tag),
+                    readRevivals(tag, "revivals"), ranks);
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
             data.missing.load(data.siege, tag);
             for (var item : tag.getList("breaches", Tag.TAG_COMPOUND)) {
@@ -568,11 +581,13 @@ public final class SiegeData extends SavedData {
             var count = new BigInteger(bytes);
             if (count.signum() > 0) stock.put(item, count);
         }
-        return new BaseAssets(tag.getLong("coins"), shop, works, stock);
+        long coins = tag.getLong("coins");
+        return new BaseAssets(coins, shop, works, stock, Math.max(coins, tag.getLong("earnedCoins")));
     }
 
     private static void writeAssets(CompoundTag tag, BaseAssets assets) {
         tag.putLong("coins", assets.coins());
+        tag.putLong("earnedCoins", assets.earned());
         var shop = new ListTag();
         assets.shop().forEach(item -> shop.add(StringTag.valueOf(item)));
         tag.put("shop", shop);
@@ -792,6 +807,7 @@ public final class SiegeData extends SavedData {
         tag.put("returnDefeats", records);
         tag.putInt("defeats", siege.history().defeats());
         tag.putInt("bestClearedWave", siege.history().bestClearedWave());
+        tag.putLong("lastEarned", siege.history().lastEarned());
         siege.lastDefeat().ifPresent(view -> {
             var defeat = new CompoundTag();
             writeBattle(defeat, view);
@@ -804,6 +820,9 @@ public final class SiegeData extends SavedData {
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());
             tag.put("enemies", writeIds(view.enemies()));
+            var ranks = new CompoundTag();
+            view.enemyRanks().forEach((id, rank) -> ranks.putString(id.toString(), rank.name()));
+            tag.put("enemyRanks", ranks);
             if (!view.enemies().isEmpty()) WaveRecovery.checkpoint(this, liveEnemies.apply(battleEntities.loaded()));
             missing.save(siege, tag);
             var breaches = new ListTag();
