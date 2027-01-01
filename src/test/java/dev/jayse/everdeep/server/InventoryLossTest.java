@@ -548,11 +548,11 @@ class InventoryLossTest {
         data.recordReturn(ally.id(), miner.saved);
         if (cancelFirstRestore) {
             DefeatReturn.arrived(data, () -> data.waitingMode.apply(ally.id(), miner.persisted,
-                    miner.modes.getLast(), mode -> false), miner::member);
+                    miner.modes.getLast(), mode -> false), miner::member, () -> List.of(builder, miner.member()));
             assertFalse(siege.canReady(miner.member()));
             miner.changeMode(GameType.SURVIVAL);
         } else {
-            DefeatReturn.arrived(data, miner::syncMode, miner::member);
+            DefeatReturn.arrived(data, miner::syncMode, miner::member, () -> List.of(builder, miner.member()));
         }
         assertTrue(siege.canReady(miner.member()));
         var ready = ReadyCommands.controls(siege.battleId());

@@ -101,7 +101,7 @@ public final class SiegePlayers {
         ShopDelivery.recover(player, data);
         data.waitingMode.login(player);
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
-        data.onJoin(member(player));
+        data.onJoin(member(player), online(player.server));
     }
 
     private static void restoreCondition(ServerPlayer player, SiegeData data) {

@@ -14,6 +14,8 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
@@ -112,7 +114,7 @@ class RewardElectorateTest {
         var siege = data.siege();
         siege.advanceVote(40, remaining, n -> fail());
         assertFalse(siege.vote(3, observer.member.id(), DAMAGE, remaining, n -> fail()));
-        data.onJoin(observer.member);
+        data.onJoin(observer.member, everyone);
         assertEquals(49, observer.choice().seconds());
         assertEquals(ally.choice().seconds(), observer.choice().seconds());
         assertEquals(1, observer.choice().selected());
@@ -239,7 +241,7 @@ class RewardElectorateTest {
         assertTrue(observer.choices.isEmpty());
         assertTrue(siege.revive(observer.member.id(), core, p -> new ReturnPoint.Landing(true, 0, true, false),
                 origin -> fail(), p -> true));
-        data.afterReturn(observer.member);
+        data.afterReturn(observer.member, everyone);
         assertEquals(ally.choice(), observer.choice());
     }
 
@@ -250,7 +252,7 @@ class RewardElectorateTest {
         observer.vote(CORE, everyone);
         observer.vote(HEART, everyone);
         data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
-        data.onJoin(observer.member);
+        data.onJoin(observer.member, everyone);
         assertEquals(1, observer.choice().selected());
         var siege = data.siege();
         assertFalse(siege.vote(first.ballot(), first.wave(), observer.member.id(), first.option(), first.number(),
@@ -275,12 +277,53 @@ class RewardElectorateTest {
                 everyone, n -> fail()));
         assertFalse(siege.vote(second.ballot(), second.wave(), observer.member.id(), second.option(), second.number(),
                 everyone, n -> fail()));
-        data.onJoin(observer.member);
+        data.onJoin(observer.member, everyone);
         assertEquals(1, observer.choice().selected());
         assertEquals(3, observer.choice().vote(2).number());
         assertEquals(1, ally.choice().vote(2).number());
         observer.vote(DAMAGE, everyone);
         ally.vote(DAMAGE, everyone);
         assertEquals(Map.of(DAMAGE, 1), siege.view().orElseThrow().rewards().earned());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theOnlyReturningVoterClosesTheVoteBeforeTheNextLoginInTheSameTick(boolean delayedReturn) {
+        var siege = data.siege();
+        assertTrue(siege.advance(wave.preparationTicks(), everyone));
+        var enemy = new UUID(88, 1);
+        assertTrue(siege.deploy(group -> enemy));
+        assertTrue(siege.defenderDied(guest.member));
+        assertFalse(siege.disconnected(guest.member, team));
+        assertTrue(siege.enemyDied(enemy, team));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        observer.vote(HEART, team);
+        assertFalse(siege.disconnected(observer.member, List.of(ally.member)));
+        var pending = new Participant(guest.member.id(), END, true, true, guest.member.receive());
+        data.onJoin(pending, List.of(ally.member, pending));
+        assertFalse(siege.disconnected(ally.member, List.of(pending)));
+        siege.advanceVote(20, List.of(pending), n -> fail());
+        assertEquals(1180, siege.view().orElseThrow().ticksLeft());
+        observer.choices.clear();
+        var returned = List.of(observer.member, pending);
+        if (delayedReturn) {
+            var death = new Siege.Observation(new Siege.Revival(siege.battleId() - 1, false, 1), 0, true);
+            assertTrue(siege.reconcileRevival(observer.member.id(), death));
+            data.onJoin(observer.member, returned);
+            assertTrue(observer.choices.isEmpty());
+            assertTrue(siege.revive(observer.member.id(), core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                    origin -> fail(), p -> true));
+            data.afterReturn(observer.member, returned);
+        } else data.onJoin(observer.member, returned);
+        var result = siege.view().orElseThrow();
+        assertEquals(Map.of(HEART, 1), result.rewards().earned());
+        assertEquals(Siege.Stage.PREPARATION, result.stage());
+        assertEquals(1, result.wave().participants());
+        assertEquals(List.of(Choice.closed(siege.battleId(), 3)), observer.choices);
+        assertTrue(guest.chat.contains(SiegeMessages.result(result)));
+        assertFalse(siege.vote(3, observer.member.id(), DAMAGE, returned, n -> fail()));
+        data.onJoin(ally.member, List.of(observer.member, pending, ally.member));
+        siege.advanceVote(1, List.of(observer.member, pending, ally.member), n -> fail());
+        assertEquals(result, siege.view().orElseThrow());
     }
 }

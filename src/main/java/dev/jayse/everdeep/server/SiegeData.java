@@ -539,7 +539,11 @@ public final class SiegeData extends SavedData {
     }
 
     void onJoin(Participant member) {
-        if (siege.onJoin(member)) setDirty();
+        onJoin(member, List.of(member));
+    }
+
+    void onJoin(Participant member, List<Participant> online) {
+        if (siege.onJoin(member, online)) setDirty();
     }
 
     void preparationAccessChanged(Participant member) {
@@ -554,10 +558,10 @@ public final class SiegeData extends SavedData {
         });
     }
 
-    void afterReturn(Participant member) {
+    void afterReturn(Participant member, List<Participant> online) {
         siege.view().ifPresent(view -> {
             if (view.stage() == Siege.Stage.PREPARATION) preparationAccessChanged(member);
-            else onJoin(member);
+            else onJoin(member, online);
         });
     }
 
@@ -591,7 +595,7 @@ public final class SiegeData extends SavedData {
         awaitingEnemies = false;
         deathsDuringRecount.clear();
         setDirty();
-        online.forEach(siege::onJoin);
+        online.forEach(member -> siege.onJoin(member, online));
     }
 
     private static Map<UUID, Long> lastHits(Set<UUID> enemies, CompoundTag saved, long worldTime) {

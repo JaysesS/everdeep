@@ -1279,14 +1279,19 @@ public final class Siege {
         return preparationOpen() && !expeditions.changing() && canPrepare(member);
     }
 
-    /** Returns true on first admission to the current siege. */
     public boolean onJoin(Participant member) {
+        return onJoin(member, List.of(member));
+    }
+
+    /** Returns true on first admission to the current siege. Online includes the arriving player. */
+    public boolean onJoin(Participant member, List<Participant> online) {
         offlineDefenders.remove(member.id());
         if (pauseAfterFall) return false;
         boolean admitted = admit(member);
         if (paused) member.paused(current);
-        else if (current != null) notifyPlayers(List.of(member), true);
-        else if (lastDefeat != null) member.send(lastDefeat, true);
+        else if (current != null) {
+            if (!finishIfAllVoted(online)) notifyPlayers(List.of(member), true);
+        } else if (lastDefeat != null) member.send(lastDefeat, true);
         return admitted;
     }
 
@@ -1296,7 +1301,7 @@ public final class Siege {
             return true;
         }
         if (!paused && current != null && current.stage == Stage.REWARD) member.send(current, false);
-        else onJoin(member);
+        else onJoin(member, online);
         return false;
     }
 
