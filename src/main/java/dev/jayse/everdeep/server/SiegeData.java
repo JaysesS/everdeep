@@ -562,6 +562,10 @@ public final class SiegeData extends SavedData {
     void restoreEnemies(Map<Siege.Dimension, Set<UUID>> loaded, List<Participant> online) {
         var enemies = new HashSet<UUID>();
         loaded.values().forEach(enemies::addAll);
+        // The defence area can load before a known enemy's own chunk in another dimension.
+        for (var id : siege.view().orElseThrow().enemies()) {
+            if (missing.hasSnapshot(siege.battleId(), id)) enemies.add(id);
+        }
         enemies.removeAll(deathsDuringRecount);
         siege.restoreEnemies(enemies);
         awaitingEnemies = false;

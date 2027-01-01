@@ -35,6 +35,11 @@ final class MissingEnemies {
     private final Set<UUID> pending = new HashSet<>();
     private boolean recovering;
 
+    boolean hasSnapshot(long battle, UUID enemy) {
+        var saved = snapshots.get(enemy);
+        return saved != null && saved.battle() == battle;
+    }
+
     boolean accepts(long battle, UUID enemy, String dimension, CompoundTag persistent) {
         var saved = snapshots.get(enemy);
         return saved == null || saved.battle() != battle || saved.matches(dimension, persistent);
