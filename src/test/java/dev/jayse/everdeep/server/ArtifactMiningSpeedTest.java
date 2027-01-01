@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,15 +24,18 @@ class ArtifactMiningSpeedTest {
     private final UUID second = new UUID(35, 2);
 
     @SuppressWarnings("unchecked")
-    private Artifacts rings(GearRarity rarity) {
+    private Artifacts rings(GearRarity rarity, Artifacts.Kind... kinds) {
         Artifacts.Inventory<Artifacts.Kind> items = mock(Artifacts.Inventory.class);
-        when(items.slots()).thenReturn(2);
-        when(items.item(0)).thenReturn(Artifacts.Kind.MINER_RING);
-        when(items.item(1)).thenReturn(Artifacts.Kind.PROSPECTOR_RING);
+        when(items.slots()).thenReturn(kinds.length);
+        for (int i = 0; i < kinds.length; i++) when(items.item(i)).thenReturn(kinds[i]);
         when(items.artifact(any())).thenAnswer(call -> call.getArgument(0));
         when(items.rarity(any())).thenReturn(rarity);
         when(items.count(any())).thenReturn(1);
         return Siege.artifacts(items);
+    }
+
+    private Artifacts rings(GearRarity rarity) {
+        return rings(rarity, Artifacts.Kind.MINER_RING, Artifacts.Kind.PROSPECTOR_RING);
     }
 
     @Test
@@ -124,6 +128,47 @@ class ArtifactMiningSpeedTest {
         assertEquals(10, efficiency[0]);
         MiningSpeed.refreshTool(empty, true, after, null, () -> fail("unrelated swing"));
         MiningSpeed.refreshTool(rings(GearRarity.RARE), false, null, null, () -> fail("ordinary shovel use"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 8})
+    void equippingAndRemovingARingBetweenSamplesUpdatesOnlyExistingHitsOfThatPlayer(int tick) {
+        var empty = new Artifacts();
+        var owner = new ArrayList<MiningSignal>();
+        var delayed = speed.start(first, 34f / 90, () -> true);
+        var current = speed.start(first, 34f / 90, () -> true);
+        var ally = speed.start(second, 34f / 90, () -> true);
+        speed.update(siege, first, rings(GearRarity.LEGENDARY), 0, owner::add);
+        speed.update(siege, first, empty, 0, owner::add);
+        assertTrue(owner.getFirst().percent() > 0);
+        assertEquals(0, owner.getLast().percent());
+        var next = speed.start(first, 34f / 90, () -> true);
+        int[] efficiency = {26};
+        PickaxeProgress.beforeTick(false, true,
+                () -> MiningSpeed.refreshTool(empty, true, null, delayed, () -> efficiency[0] = 0),
+                () -> fail("only one target"));
+        float rate = (8f + efficiency[0]) / 3 / 30;
+        assertEquals(8f / 90 * (tick + 1), delayed.rate(tick, rate, 0) * (tick + 1), 1e-6);
+        MiningSpeed.refreshTool(empty, false, current, null, () -> efficiency[0] = 5);
+        assertEquals(5, efficiency[0]);
+        MiningSpeed.refreshTool(empty, true, ally, null, () -> fail("other player"));
+        MiningSpeed.refreshTool(empty, true, next, null, () -> fail("later hit"));
+    }
+
+    @Test
+    void carryingOnlyTheProspectorBetweenSamplesCountsEvenWithoutALabelChange() {
+        var empty = new Artifacts();
+        var owner = new ArrayList<MiningSignal>();
+        var delayed = speed.start(first, 34f / 90, () -> true);
+        speed.update(siege, first, rings(GearRarity.COMMON, Artifacts.Kind.PROSPECTOR_RING), 0, owner::add);
+        speed.update(siege, first, empty, 0, owner::add);
+        assertTrue(owner.isEmpty());
+        int[] efficiency = {26};
+        MiningSpeed.refreshTool(empty, true, null, delayed, () -> efficiency[0] = 0);
+        assertEquals(0, efficiency[0]);
+        speed.logout(first);
+        var rejoined = speed.start(first, 34f / 90, () -> true);
+        MiningSpeed.refreshTool(empty, true, null, rejoined, () -> fail("previous session"));
     }
 
     @ParameterizedTest

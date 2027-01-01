@@ -10,6 +10,7 @@ import dev.jayse.everdeep.siege.Siege;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,20 +21,37 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MiningSpeed {
-    private final Map<UUID, Integer> shown = new HashMap<>();
+    private static final class PlayerState {
+        int shown;
+        long ringSamples;
+    }
+
+    private final Map<UUID, PlayerState> players = new HashMap<>();
+
+    private PlayerState state(UUID id) {
+        return players.computeIfAbsent(id, ignored -> new PlayerState());
+    }
 
     MiningRings.Bonus update(Siege siege, UUID id, Artifacts worn, int blocks, Consumer<MiningSignal> send) {
         if (blocks > 0) siege.mined(id, worn, blocks);
         var bonus = siege.mining(id, worn);
         int percent = bonus.percent();
-        if (shown.getOrDefault(id, 0) == percent) return bonus;
-        if (percent == 0) shown.remove(id);
-        else shown.put(id, percent);
+        var state = state(id);
+        // Two inventory actions can equip and remove a ring between consecutive game mode ticks.
+        if (worn.hasMiningRing()) state.ringSamples++;
+        if (state.shown == percent) return bonus;
+        state.shown = percent;
         send.accept(new MiningSignal(percent));
         return bonus;
     }
 
-    void logout(UUID player) { shown.remove(player); }
+    void logout(UUID player) { players.remove(player); }
+
+    PickaxeProgress start(UUID player, float rate, BooleanSupplier reset) {
+        var state = state(player);
+        long start = state.ringSamples;
+        return new PickaxeProgress(rate, state.shown, reset, () -> state.ringSamples != start);
+    }
 
     private static Artifacts worn(ServerPlayer player) {
         return Siege.artifacts(new CarriedArtifacts(player.getInventory()));
@@ -56,7 +74,7 @@ public final class MiningSpeed {
     }
 
     static int percent(ServerPlayer player) {
-        return SiegeData.get(player.server).mining.shown.getOrDefault(player.getUUID(), 0);
+        return SiegeData.get(player.server).mining.state(player.getUUID()).shown;
     }
 
     private static MiningRings.Bonus sync(SiegeData data, ServerPlayer player, int blocks) {

@@ -22,7 +22,7 @@ public final class PickaxeProgress {
         public static Swing start(ServerPlayer player, BlockPos pos, BlockState state, float first, boolean wearing) {
             var tool = player.getMainHandItem();
             if (!tool.is(ItemTags.PICKAXES)) return null;
-            var progress = new PickaxeProgress(first, MiningSpeed.percent(player),
+            var progress = SiegeData.get(player.server).mining.start(player.getUUID(), first,
                     () -> tool.shouldCauseBlockBreakReset(player.getMainHandItem()));
             progress.trackRing(wearing);
             return new Swing(player.level().dimension(), pos.immutable(), state.getBlock(), progress);
@@ -45,6 +45,7 @@ public final class PickaxeProgress {
 
     private final int initial;
     private final BooleanSupplier reset;
+    private final BooleanSupplier woreRing;
     private int ticks = 1;
     private double work;
     private boolean changed;
@@ -56,15 +57,20 @@ public final class PickaxeProgress {
     }
 
     PickaxeProgress(float first, int percent, BooleanSupplier reset) {
+        this(first, percent, reset, () -> false);
+    }
+
+    PickaxeProgress(float first, int percent, BooleanSupplier reset, BooleanSupplier woreRing) {
         initial = percent;
         usedRing = percent > 0;
         work = first;
         this.reset = reset;
+        this.woreRing = woreRing;
     }
 
     // Keep tool attributes current until the hit ends even if the last ring has just been removed.
     boolean trackRing(boolean wearing) {
-        usedRing |= wearing;
+        usedRing = usedRing || wearing || woreRing.getAsBoolean();
         return usedRing;
     }
 
