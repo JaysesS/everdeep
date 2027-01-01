@@ -291,4 +291,30 @@ class MiningRenewalTest {
         assertTrue(siege.advance(ticks, online));
         assertEquals(Set.of(two), siege.view().orElseThrow().defenders());
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void immediateRewardOnResumeOrLoginStillReturnsTheMinerBeforeTheNextTick(boolean resume) {
+        win();
+        assertTrue(siege.vote(1, one, WaveRewards.Bonus.HEART, players, n -> fail()));
+        assertFalse(siege.disconnected(players.getFirst(), List.of(players.getLast())));
+        if (resume) assertTrue(siege.disconnected(players.getLast(), List.of()));
+        assertEquals(Siege.MineLogin.RETURN_TO_ENTRY, siege.resumeMine(one, 0, entrance));
+        var landings = new ArrayList<ReturnPoint>();
+        var returned = Participant.online(one, Siege.Dimension.OVERWORLD, true, false, false, true,
+                () -> siege.leaveMine(one, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                        gate -> fail(), landings::add), left::add);
+        var present = List.of(returned);
+        left.clear();
+        siege.onJoin(returned, present);
+        if (resume) {
+            assertTrue(landings.isEmpty());
+            assertTrue(siege.resume(one, siege.battleId(), present));
+        }
+        assertEquals(Siege.Stage.PREPARATION, siege.view().orElseThrow().stage());
+        assertEquals(1, left.stream().filter(Participant.Notice::rewardResult).count());
+        assertEquals(1, siege.view().orElseThrow().rewards().count(WaveRewards.Bonus.HEART));
+        assertEquals(List.of(new ReturnPoint(Siege.Dimension.OVERWORLD, entrance)), landings);
+        assertFalse(siege.expeditions().entrances().containsKey(one));
+    }
 }

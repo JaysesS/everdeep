@@ -1245,12 +1245,18 @@ public final class Siege {
         } else if (current.stage == Stage.PREPARATION) {
             online.forEach(this::admit);
         }
-        if (!finishIfAllVoted(online)) notifyPlayers(online, true);
+        announceAfterReturn(online, online);
         return !paused;
     }
 
     private boolean active(long battle, Stage stage) {
         return !paused && current != null && battle == battleId && current.stage == stage;
+    }
+
+    private void announceAfterReturn(List<Participant> returning, List<Participant> online) {
+        if (!finishIfAllVoted(online)) notifyPlayers(returning, true);
+        // The result already announced the next stage. The returning miners still need their exits.
+        else if (current != null) returnMiners(returning, battleId, current.stage);
     }
 
     private void notifyPlayers(List<Participant> online, boolean announcement) {
@@ -1260,7 +1266,10 @@ public final class Siege {
             if (!active(battle, stage)) return;
             member.send(current, announcement);
         }
-        if (!announcement) return;
+        if (announcement) returnMiners(online, battle, stage);
+    }
+
+    private void returnMiners(List<Participant> online, long battle, Stage stage) {
         for (var member : online) {
             if (!active(battle, stage)) return;
             member.returnIfNeeded().run();
@@ -1289,9 +1298,8 @@ public final class Siege {
         if (pauseAfterFall) return false;
         boolean admitted = admit(member);
         if (paused) member.paused(current);
-        else if (current != null) {
-            if (!finishIfAllVoted(online)) notifyPlayers(List.of(member), true);
-        } else if (lastDefeat != null) member.send(lastDefeat, true);
+        else if (current != null) announceAfterReturn(List.of(member), online);
+        else if (lastDefeat != null) member.send(lastDefeat, true);
         return admitted;
     }
 
