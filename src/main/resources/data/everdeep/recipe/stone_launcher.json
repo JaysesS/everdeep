@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {"item": "minecraft:dispenser"},
+    {"tag": "minecraft:planks"},
+    {"tag": "minecraft:planks"},
+    {"tag": "minecraft:planks"},
+    {"tag": "minecraft:planks"},
+    {"item": "minecraft:iron_ingot"},
+    {"item": "minecraft:iron_ingot"}
+  ],
+  "result": {"id": "everdeep:stone_launcher", "count": 1}
+}

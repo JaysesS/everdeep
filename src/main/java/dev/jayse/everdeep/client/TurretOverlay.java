@@ -21,7 +21,7 @@ public final class TurretOverlay {
     @SubscribeEvent
     public static void receive(ClientChatReceivedEvent.System event) {
         if (!event.isOverlay() || !(event.getMessage().getContents() instanceof TranslatableContents text)
-                || !text.getKey().equals("everdeep.turret.shot")) return;
+                || !(text.getKey().equals("everdeep.turret.shot") || text.getKey().equals("everdeep.launcher.shot"))) return;
         event.setCanceled(true);
         shot = event.getMessage();
         ticks = 40;

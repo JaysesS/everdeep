@@ -143,7 +143,7 @@
 ### 09 · [Оборонительные орудия](../weapons/spec.md)
 
 - [x] [09.01 · Защитить подход арбалетной турелью](../weapons/issues/01-turret.md) · [№39](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
-- [ ] [09.02 · Разбить группу камнемётом](../weapons/issues/02-launcher.md) · [№23](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
+- [x] [09.02 · Разбить группу камнемётом](../weapons/issues/02-launcher.md) · [№23](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [ ] [09.03 · Довести выпущенный снаряд до первого столкновения](../weapons/issues/03-projectiles.md) · [№23, 39](../weapons/spec.md#testing-decisions) · после [09.01](../weapons/issues/01-turret.md), [09.02](../weapons/issues/02-launcher.md)
 - [ ] [09.04 · Задержать противника поршневым отбойником](../weapons/issues/04-pusher.md) · [№23](../weapons/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [ ] [09.05 · Сравнить оборону ворот с игроком и орудиями](../weapons/issues/05-benchmark.md) · [№32](../weapons/spec.md#testing-decisions) · после [09.03](../weapons/issues/03-projectiles.md), [09.04](../weapons/issues/04-pusher.md), [06.03](../assault/issues/03-route.md), [05.07](../waves/issues/07-reinforcements.md)
@@ -339,6 +339,8 @@
 - [08.05](../artifacts/issues/05-talisman.md) · Талисман мастера сохраняет отдельные единицы прочности инструмента после чар. При трёх срабатываниях на девяти блоках расход бура равен шести. В открытой сумке даже во второй руке подсказка прочности обновляется по текущим ячейкам.
 
 - [09.01](../weapons/issues/01-turret.md) · Турель стреляет по ближайшему видимому противнику волны. Пять редкостей, одна стопка стрел, сохранение остатка и срока выстрела. Предварительный урон сверить в 09.05. После проверки 45cfcfc учтены выступающие формы у линии огня и исключена повторная выдача при демонтаже.
+
+- [09.02](../weapons/issues/02-launcher.md) · Камнемёт тратит один булыжник и поражает открытые цели волны в двух блоках от попадания. Тип и боеприпасы каждого орудия сохраняются, урон проверить в 09.05.
 
 ### История обсуждений
 

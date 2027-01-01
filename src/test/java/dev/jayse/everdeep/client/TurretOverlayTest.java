@@ -12,7 +12,7 @@ class TurretOverlayTest {
     @Test
     void shotsAreSeparateFromChatAndTheSiegeTimerAndDoNotSurviveLogout() {
         var shot = Component.translatable("everdeep.turret.shot", "A", 14.5, "1/64", 12);
-        var empty = Component.translatable("everdeep.turret.shot", "B", 0, "0/64", 12);
+        var empty = Component.translatable("everdeep.launcher.shot", "B", "0/64", 10);
         assertFalse(receive(shot, false));
         assertNull(TurretOverlay.line());
         assertTrue(receive(shot, true));

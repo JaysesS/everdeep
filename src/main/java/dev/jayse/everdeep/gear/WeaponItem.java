@@ -3,18 +3,23 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.server.SiegeData;
 import dev.jayse.everdeep.server.SiegePause;
 import dev.jayse.everdeep.server.SiegePlayers;
-import dev.jayse.everdeep.siege.Turret;
+import dev.jayse.everdeep.server.WeaponBlock;
+import dev.jayse.everdeep.siege.Weapon;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class TurretItem extends GearBlockItem {
-    public TurretItem(Block block, Properties properties) { super(block, properties); }
+public final class WeaponItem extends GearBlockItem {
+    private final Weapon.Kind kind;
+
+    public WeaponItem(WeaponBlock block, Properties properties) {
+        super(block, properties);
+        this.kind = block.kind();
+    }
 
     @Override
     protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
@@ -27,27 +32,33 @@ public final class TurretItem extends GearBlockItem {
         }
         var pos = SiegeData.cell(context.getClickedPos());
         var rarity = GearItem.rarity(context.getItemInHand());
-        boolean placed = data.siege().installTurret(SiegePlayers.member(player), pos, rarity,
+        boolean placed = data.siege().installWeapon(SiegePlayers.member(player), pos, kind, rarity,
                 player.level().getGameTime(), () -> super.placeBlock(context, state));
         if (placed) data.setDirty();
-        else player.sendSystemMessage(Component.translatable("everdeep.turret.base_only"));
+        else player.sendSystemMessage(Component.translatable(kind == Weapon.Kind.TURRET
+                ? "everdeep.turret.base_only" : "everdeep.launcher.base_only"));
         return placed;
     }
 
-    public static Component stats(Turret turret) {
-        return Component.translatable("everdeep.turret.stats", turret.range(), turret.interval() / 20.0);
+    public static Component stats(Weapon weapon) {
+        return Component.translatable("everdeep.turret.stats", weapon.range(), weapon.interval() / 20.0);
     }
 
-    public static Component ammo(Turret turret) {
-        return Component.translatable("everdeep.turret.ammo", turret.arrows(), Turret.CAPACITY);
+    public static Component ammo(Weapon weapon) {
+        return ammo(weapon.kind(), weapon.ammo());
+    }
+
+    public static Component ammo(Weapon.Kind kind, int count) {
+        return Component.translatable(kind == Weapon.Kind.TURRET ? "everdeep.turret.ammo" : "everdeep.launcher.ammo",
+                count, Weapon.CAPACITY);
     }
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var rarity = GearItem.rarity(stack);
         lines.add(GearItem.rarityName(rarity));
-        lines.add(stats(new Turret(rarity, 0, 0, 0)));
-        lines.add(Component.translatable("everdeep.turret.use"));
+        lines.add(stats(new Weapon(kind, rarity, 0, 0, 0)));
+        lines.add(Component.translatable(kind == Weapon.Kind.TURRET ? "everdeep.turret.use" : "everdeep.launcher.use"));
         GearItem.upgradeHint(rarity, lines);
     }
 }

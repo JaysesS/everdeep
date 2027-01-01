@@ -236,8 +236,8 @@ public final class Siege {
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
-    private final Map<Cell, Turret> turrets = new LinkedHashMap<>();
-    private final Set<Cell> dismantlingTurrets = new HashSet<>();
+    private final Map<Cell, Weapon> weapons = new LinkedHashMap<>();
+    private final Set<Cell> dismantlingWeapons = new HashSet<>();
     private final Set<Cell> dismantling = new HashSet<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
@@ -701,71 +701,75 @@ public final class Siege {
         return current == null || !pos.isPartOfCore(current.center);
     }
 
-    private boolean canUseTurret(Participant player, Cell pos) {
+    private boolean canUseWeapon(Participant player, Cell pos) {
         return current != null && !paused && !current.defeatPending() && !watchOnly(player.id())
                 && player.alive() && !player.spectator() && player.dimension() == Dimension.OVERWORLD
                 && !player.awaitingMineReturn()
                 && Construction.inside(current.center, pos) && canRemoveOrMove(pos);
     }
 
-    public boolean installTurret(Participant player, Cell pos, GearRarity rarity, long tick, BooleanSupplier place) {
-        if (!canUseTurret(player, pos) || turrets.containsKey(pos)) return false;
-        var empty = new Turret(rarity, 0, NO_BATTLE, 0);
-        var turret = current.stage == Stage.BATTLE ? empty.waitUntilReady(battleId, tick) : empty;
-        turrets.put(pos, turret);
+    public boolean installWeapon(Participant player, Cell pos, Weapon.Kind kind, GearRarity rarity,
+                                 long tick, BooleanSupplier place) {
+        if (!canUseWeapon(player, pos) || weapons.containsKey(pos)) return false;
+        var empty = new Weapon(kind, rarity, 0, NO_BATTLE, 0);
+        var weapon = current.stage == Stage.BATTLE ? empty.waitUntilReady(battleId, tick) : empty;
+        weapons.put(pos, weapon);
         if (place.getAsBoolean()) return true;
-        turrets.remove(pos, turret);
+        weapons.remove(pos, weapon);
         return false;
     }
 
-    public Optional<Turret> turretAt(Cell pos) { return Optional.ofNullable(turrets.get(pos)); }
+    public Optional<Weapon> weaponAt(Cell pos) { return Optional.ofNullable(weapons.get(pos)); }
 
-    public List<Cell> installedTurrets() { return List.copyOf(turrets.keySet()); }
+    public List<Cell> installedWeapons() { return List.copyOf(weapons.keySet()); }
 
-    public void restoreTurret(Cell pos, Turret turret, long worldTime) {
+    public void restoreWeapon(Cell pos, Weapon weapon, long worldTime) {
         if (current == null || !Construction.inside(current.center, pos) || !canRemoveOrMove(pos)
-                || turret.arrows() < 0 || turret.arrows() > Turret.CAPACITY) return;
+                || weapon.ammo() < 0 || weapon.ammo() > Weapon.CAPACITY) return;
         // A siege checkpoint can be newer than the overworld clock.
-        if (turret.readyAt() > worldTime && turret.readyAt() - worldTime > turret.interval()) {
-            turret = turret.waitUntilReady(turret.battle(), worldTime);
+        if (weapon.readyAt() > worldTime && weapon.readyAt() - worldTime > weapon.interval()) {
+            weapon = weapon.waitUntilReady(weapon.battle(), worldTime);
         }
-        turrets.putIfAbsent(pos, turret);
+        weapons.putIfAbsent(pos, weapon);
     }
 
-    public Optional<Turret.Salvage> removeTurret(Cell pos) {
-        if (dismantlingTurrets.contains(pos)) return Optional.empty();
-        return Optional.ofNullable(turrets.remove(pos)).map(turret -> turret.salvage(false));
+    public Optional<Weapon.Salvage> removeWeapon(Cell pos) {
+        if (dismantlingWeapons.contains(pos)) return Optional.empty();
+        return Optional.ofNullable(weapons.remove(pos)).map(weapon -> weapon.salvage(false));
     }
 
-    public Optional<Turret.Salvage> dismantleTurret(Participant player, Cell pos, boolean creative, BooleanSupplier remove) {
-        var turret = turrets.get(pos);
-        if (turret == null || !canUseTurret(player, pos) || !dismantlingTurrets.add(pos)) return Optional.empty();
+    public Optional<Weapon.Salvage> dismantleWeapon(Participant player, Cell pos, boolean creative, BooleanSupplier remove) {
+        var weapon = weapons.get(pos);
+        if (weapon == null || !canUseWeapon(player, pos) || !dismantlingWeapons.add(pos)) return Optional.empty();
         try {
             // The block removal callback runs before the player's break is confirmed.
-            if (!remove.getAsBoolean() || !turrets.remove(pos, turret)) return Optional.empty();
-            return Optional.of(turret.salvage(!creative));
+            if (!remove.getAsBoolean() || !weapons.remove(pos, weapon)) return Optional.empty();
+            return Optional.of(weapon.salvage(!creative));
         } finally {
-            dismantlingTurrets.remove(pos);
+            dismantlingWeapons.remove(pos);
         }
     }
 
-    public int loadTurret(Participant player, Cell pos, int offered) {
-        var turret = turrets.get(pos);
-        if (turret == null || offered <= 0 || dismantlingTurrets.contains(pos) || !canUseTurret(player, pos)) return 0;
-        int accepted = Math.min(offered, Turret.CAPACITY - turret.arrows());
-        if (accepted > 0) turrets.put(pos, turret.reload(accepted));
+    public int loadWeapon(Participant player, Cell pos, Weapon.Kind kind, int offered) {
+        var weapon = weapons.get(pos);
+        if (weapon == null || weapon.kind() != kind || offered <= 0
+                || dismantlingWeapons.contains(pos) || !canUseWeapon(player, pos)) return 0;
+        int accepted = Math.min(offered, Weapon.CAPACITY - weapon.ammo());
+        if (accepted > 0) weapons.put(pos, weapon.reload(accepted));
         return accepted;
     }
 
-    public boolean fireTurret(Cell pos, long tick, Turret.Field field) {
-        if (!canDeploy(battleId) || dismantlingTurrets.contains(pos) || !Construction.inside(current.center, pos)) return false;
-        var turret = turrets.get(pos);
-        if (turret == null || turret.arrows() == 0 || turret.battle() == battleId && tick < turret.readyAt()) return false;
-        var target = turret.aim(pos, current.enemies(), field);
+    public boolean fireWeapon(Cell pos, long tick, Weapon.Field field) {
+        if (!canDeploy(battleId) || dismantlingWeapons.contains(pos) || !Construction.inside(current.center, pos)) return false;
+        var weapon = weapons.get(pos);
+        if (weapon == null || weapon.ammo() == 0 || weapon.battle() == battleId && tick < weapon.readyAt()) return false;
+        var target = weapon.aim(pos, current.enemies(), field);
         if (target == null) return false;
-        var fired = turret.reload(-1).waitUntilReady(battleId, tick);
-        turrets.put(pos, fired);
-        field.hit(new Turret.Shot(pos, target, damageToEnemy(target.id(), Turret.DAMAGE), fired.arrows(), fired.range()));
+        var fired = weapon.fired(battleId, tick);
+        weapons.put(pos, fired);
+        var hits = fired.hits(target, current.enemies(), field);
+        double damage = damageToEnemy(target.id(), fired.kind().damage);
+        field.hit(new Weapon.Shot(fired.kind(), pos, hits, damage, fired.ammo(), fired.range()));
         return true;
     }
 
@@ -1442,7 +1446,7 @@ public final class Siege {
             storage.clear();
             lastDefeat = defeat;
             machines.clear();
-            turrets.clear();
+            weapons.clear();
             completedRevivals.clear();
             current = null;
             expeditions.closeAfter(battleId++);

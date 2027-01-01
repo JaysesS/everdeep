@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: [Волны 01](../../waves/issues/01-roster.md)
 
@@ -16,7 +16,17 @@ Blocked by: [Волны 01](../../waves/issues/01-roster.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Внутри базы стреляет по ближайшему видимому противнику волны. Одно списание, урон по противникам волны в радиусе двух блоков без пробития стен.
-- [ ] **Данные для игроков** — Две ближние цели ранены, остальные целы, стена сохранена, заряд пуст.
-- [ ] Проверить все улучшения одного рецепта от 10/3 до 14/1,5 по таблице. Без цели и боеприпаса выстрела нет, загрузка до одной стопки.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Внутри базы стреляет по ближайшему видимому противнику волны. Одно списание, урон по противникам волны в радиусе двух блоков без пробития стен.
+- [x] **Данные для игроков** — Две ближние цели ранены, остальные целы, стена сохранена, заряд пуст.
+- [x] Проверить все улучшения одного рецепта от 10/3 до 14/1,5 по таблице. Без цели и боеприпаса выстрела нет, загрузка до одной стопки.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+Камнемёт `everdeep:stone_launcher` использует раздатчик, четыре доски и два железных слитка. Повышения редкости выполняются на самом предмете. Правила общих действий орудий перенесены в Weapon и общий вход Siege. Стрелы и булыжник разделены. Формат 15 хранит тип орудия и читает старый список турелей. При попадании применяется один бонус команды, сплошная преграда останавливает урон по области, блоки не меняются. Решения по [№6, 65–66, 126, 152–156, 158–159, 179, 210–211 и 214](../spec.md#камнемёт) предварительные.
+
+Сценарий 23 для камнемёта проверен от установки и зарядки вторым игроком до сообщений обоим. Один булыжник ранил двоих. Противник за преградой, третий в трёх блоках, обычный моб и союзник целы. Проверены сфера включая границу, перепад высоты, выход области за дальность, пять пар расстояния и интервала, пустой заряд, отсутствие цели, стопка, обе руки, совместная установка, сохранение двух типов, восстановление старых миров и сценарий 39.
+
+Прошли `./gradlew -q test --tests '*Turret*Test' --tests '*Launcher*Test' --tests '*Weapon*Test'` (37), `./gradlew -q test --tests '*Turret*Test' --tests '*Core*Test' --tests '*AutoDrill*Test' --tests '*Siege*Test' --tests '*Wave*Test' --tests '*Breach*Test' --tests '*Base*Test' --tests '*Golem*Test' --tests '*Gear*Test' --tests '*HandDrill*Test' --tests '*Weapon*Test' --tests '*Launcher*Test'` (462), `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test' --tests '*Bag*Test' --tests '*CoreRecipeTest' --tests '*StoragePacketsTest' --tests '*CreativePickupTest' --tests '*HandDrill*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*CoreInputTest' --tests '*LavaCool*Test' --tests '*Jetpack*Test' --tests '*Artifact*Test' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*Launcher*Test'` (1101) и `./gradlew -q build` (1108, без пропусков). Сверены `build/libs/everdeep-0.1.0.jar`, версии, метаданные, точка входа, классы, ресурсы, 65 JSON и по 156 переводов. Через `javap -p -s -c` проверены регистрации, серверный тик, загрузка, урон и отображение. Через `javac -proc:none` и `java -ea` десериализованы 55 элементов модели с проверкой граней и UV.
+
+Minecraft не запускался. Отдельно проверить в игре звук, след, видимость ударов по группе и размер списка на экране. Полёт снарядов и завершение волны — 09.03, отбойник — 09.04, сравнение предварительного урона 5 с игроком — 09.05. Открытие рецепта ограничит 12.05.

@@ -120,7 +120,7 @@ public final class SiegeServer {
                 var activeGolem = siege.golem();
                 if (data.missing.recover(siege, new WaveRecovery(server, siege))) data.setDirty();
                 deploy(level, data, view);
-                TurretFire.tick(level, data);
+                WeaponFire.tick(level, data);
                 attacks.run();
                 activeGolem.ifPresent(golem -> GolemPulse.tick(level, data, golem));
             }

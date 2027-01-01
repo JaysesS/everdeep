@@ -1,4 +1,12 @@
 {
+  "block.everdeep.stone_launcher": "Stone Launcher",
+  "everdeep.launcher.use": "Right-click at the base to load cobblestone or inspect",
+  "everdeep.launcher.hit": "%s · %s HP",
+  "everdeep.launcher.ammo": "Cobblestone %s/%s",
+  "everdeep.launcher.shot": "%s · %s · range %s",
+  "everdeep.launcher.base_only": "Place the stone launcher inside the base",
+  "death.attack.everdeep.stone_launcher": "%s was hit by a stone launcher",
+  "death.attack.everdeep.stone_launcher.player": "%s was hit by a stone launcher while fighting %s",
   "death.attack.everdeep.turret": "%s was shot by a crossbow turret",
   "death.attack.everdeep.turret.player": "%s was shot by a crossbow turret while fighting %s",
   "block.everdeep.crossbow_turret": "Crossbow Turret",

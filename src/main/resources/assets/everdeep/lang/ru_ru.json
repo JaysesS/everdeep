@@ -1,4 +1,12 @@
 {
+  "block.everdeep.stone_launcher": "Камнемёт",
+  "everdeep.launcher.use": "ПКМ на базе · зарядить булыжником или осмотреть",
+  "everdeep.launcher.hit": "%s · здоровье %s",
+  "everdeep.launcher.ammo": "Булыжник %s/%s",
+  "everdeep.launcher.shot": "%s · %s · дальность %s",
+  "everdeep.launcher.base_only": "Камнемёт можно поставить только внутри базы",
+  "death.attack.everdeep.stone_launcher": "%s сражён камнемётом",
+  "death.attack.everdeep.stone_launcher.player": "%s сражён камнемётом в бою с %s",
   "death.attack.everdeep.turret": "%s сражён арбалетной турелью",
   "death.attack.everdeep.turret.player": "%s сражён арбалетной турелью в бою с %s",
   "block.everdeep.crossbow_turret": "Арбалетная турель",
