@@ -261,10 +261,15 @@ public final class SiegeData extends SavedData {
         }
         for (var item : tag.getList("projectiles", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
-            var direction = new Projectile.Point(entry.getDouble("dx"), entry.getDouble("dy"), entry.getDouble("dz"));
-            data.siege.restoreProjectile(new Projectile(entry.getLong("battle"), cell(BlockPos.of(entry.getLong("pos"))),
-                    Weapon.Kind.valueOf(entry.getString("kind")), direction, entry.getInt("range"), entry.getInt("remaining"),
-                    entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, entry.getLong("lastTick"))));
+            var origin = cell(BlockPos.of(entry.getLong("pos")));
+            var aim = entry.contains("aimX")
+                    ? new Projectile.Point(entry.getDouble("aimX"), entry.getDouble("aimY"), entry.getDouble("aimZ"))
+                    : new Projectile.Point(origin.x() + .5 + entry.getDouble("dx"), origin.y() + .5 + entry.getDouble("dy"),
+                            origin.z() + .5 + entry.getDouble("dz"));
+            data.siege.restoreProjectile(new Projectile(entry.getLong("battle"), origin,
+                    Weapon.Kind.valueOf(entry.getString("kind")), aim, entry.getInt("range"), entry.getInt("remaining"),
+                    entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, entry.getLong("lastTick")),
+                    entry.contains("leaving") ? entry.getBoolean("leaving") : entry.getInt("age") == 0));
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
@@ -713,14 +718,15 @@ public final class SiegeData extends SavedData {
             entry.putLong("battle", projectile.battle());
             entry.putLong("pos", pos(projectile.origin()).asLong());
             entry.putString("kind", projectile.kind().name());
-            entry.putDouble("dx", projectile.direction().x());
-            entry.putDouble("dy", projectile.direction().y());
-            entry.putDouble("dz", projectile.direction().z());
+            entry.putDouble("aimX", projectile.aim().x());
+            entry.putDouble("aimY", projectile.aim().y());
+            entry.putDouble("aimZ", projectile.aim().z());
             entry.putInt("range", projectile.range());
             entry.putInt("remaining", projectile.remaining());
             entry.putDouble("damage", projectile.damage());
             entry.putInt("age", projectile.age());
             entry.putLong("lastTick", projectile.lastTick());
+            entry.putBoolean("leaving", projectile.leaving());
             projectiles.add(entry);
         }
         tag.put("projectiles", projectiles);

@@ -37,13 +37,13 @@ class TurretTest implements Weapon.Field {
     }
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
-    @Override public double obstruction(Cell origin, Projectile.Path path) {
-        return !hidden.isEmpty() && path.to().x() < gun.x() + .5 ? 0 : Double.POSITIVE_INFINITY;
+    @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
+        return !hidden.isEmpty() && path.to().x() < gun.x() + .5 ? Projectile.Contact.START : null;
     }
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
     @Override public void hit(Weapon.Shot shot) {
         shots.add(shot);
-        health.compute(shot.target().id(), (id, value) -> value - shot.damage());
+        health.compute(shot.hits().getFirst().id(), (id, value) -> value - shot.damage());
     }
 
     @Test
@@ -58,7 +58,7 @@ class TurretTest implements Weapon.Field {
         assertTrue(siege.fireWeapon(gun, 1, this));
         ProjectileTest.land(siege, 1, this);
         var shot = shots.getFirst();
-        assertEquals(zombie, shot.target().id());
+        assertEquals(zombie, shot.hits().getFirst().id());
         assertEquals(0, shot.remaining());
         assertEquals(siege.weaponAt(gun).orElseThrow().range(), shot.range());
         assertEquals(0, siege.weaponAt(gun).orElseThrow().ammo());
@@ -99,11 +99,11 @@ class TurretTest implements Weapon.Field {
         at(nearest, -4);
         assertTrue(siege.fireWeapon(gun, 1, this));
         ProjectileTest.land(siege, 1, this);
-        assertEquals(nearest, shots.getLast().target().id());
+        assertEquals(nearest, shots.getLast().hits().getFirst().id());
         at(zombie, 3);
         assertTrue(siege.fireWeapon(gun, 101, this));
         ProjectileTest.land(siege, 101, this);
-        assertEquals(zombie, shots.getLast().target().id());
+        assertEquals(zombie, shots.getLast().hits().getFirst().id());
     }
 
     @Test
@@ -121,16 +121,16 @@ class TurretTest implements Weapon.Field {
         at(spider, 6);
         assertTrue(siege.fireWeapon(gun, 1, this));
         ProjectileTest.land(siege, 1, this);
-        assertEquals(spider, shots.getLast().target().id());
+        assertEquals(spider, shots.getLast().hits().getFirst().id());
         hidden.clear();
         at(zombie, -6);
         assertTrue(siege.fireWeapon(gun, 101, this));
         ProjectileTest.land(siege, 101, this);
-        assertEquals(zombie, shots.getLast().target().id());
+        assertEquals(zombie, shots.getLast().hits().getFirst().id());
         assertTrue(siege.enemyDied(zombie, team));
         assertTrue(siege.fireWeapon(gun, 201, this));
         ProjectileTest.land(siege, 201, this);
-        assertEquals(spider, shots.getLast().target().id());
+        assertEquals(spider, shots.getLast().hits().getFirst().id());
         assertEquals(0, shots.getLast().remaining());
     }
 
@@ -264,7 +264,7 @@ class TurretTest implements Weapon.Field {
         at(next, 5);
         assertTrue(game.fireWeapon(gun, 516, this));
         ProjectileTest.land(game, 516, this);
-        assertEquals(next, shots.getLast().target().id());
+        assertEquals(next, shots.getLast().hits().getFirst().id());
         assertEquals(0, shots.getLast().remaining());
         assertTrue(shots.getLast().damage() > shots.getFirst().damage());
     }

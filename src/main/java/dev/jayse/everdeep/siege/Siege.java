@@ -737,13 +737,23 @@ public final class Siege {
     public boolean discardUnmatchedWeapon(Cell pos, Weapon.Kind actual) {
         var saved = weapons.get(pos);
         return saved != null && saved.kind() != actual && !dismantlingWeapons.contains(pos)
-                && weapons.remove(pos, saved);
+                && uninstallWeapon(pos, saved);
+    }
+
+    private boolean uninstallWeapon(Cell pos, Weapon weapon) {
+        if (!weapons.remove(pos, weapon)) return false;
+        for (int i = 0; i < projectiles.size(); i++) {
+            var flight = projectiles.get(i);
+            if (flight.origin().equals(pos)) projectiles.set(i, flight.detached());
+        }
+        return true;
     }
 
     public Optional<Weapon.Salvage> removeWeapon(Cell pos, Weapon.Kind actual) {
-        if (dismantlingWeapons.contains(pos)) return Optional.empty();
-        return Optional.ofNullable(weapons.remove(pos)).filter(weapon -> weapon.kind() == actual)
-                .map(weapon -> weapon.salvage(false));
+        var saved = weapons.get(pos);
+        if (saved == null || dismantlingWeapons.contains(pos) || !uninstallWeapon(pos, saved)
+                || saved.kind() != actual) return Optional.empty();
+        return Optional.of(saved.salvage(false));
     }
 
     public Optional<Weapon.Salvage> dismantleWeapon(Participant player, Cell pos, Weapon.Kind actual,
@@ -753,7 +763,7 @@ public final class Siege {
                 || !dismantlingWeapons.add(pos)) return Optional.empty();
         try {
             // The block removal callback runs before the player's break is confirmed.
-            if (!remove.getAsBoolean() || !weapons.remove(pos, weapon)) return Optional.empty();
+            if (!remove.getAsBoolean() || !uninstallWeapon(pos, weapon)) return Optional.empty();
             return Optional.of(weapon.salvage(!creative));
         } finally {
             dismantlingWeapons.remove(pos);
@@ -787,8 +797,10 @@ public final class Siege {
     public void restoreProjectile(Projectile flight) {
         if (current == null || current.stage != Stage.BATTLE || current.defeatPending() || current.remaining() <= 0
                 || battleId != flight.battle() || !Construction.inside(current.center, flight.origin())
-                || !flight.inFlight() || projectiles.contains(flight)) return;
-        projectiles.add(flight);
+                || !flight.inFlight()) return;
+        var weapon = weapons.get(flight.origin());
+        if (weapon == null || weapon.kind() != flight.kind() || flight.age() != 0) flight = flight.detached();
+        if (!projectiles.contains(flight)) projectiles.add(flight);
     }
 
     public boolean advanceProjectiles(long tick, Weapon.Field field) {

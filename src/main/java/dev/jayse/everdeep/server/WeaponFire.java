@@ -4,9 +4,11 @@ import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.gear.WeaponItem;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Projectile;
+import dev.jayse.everdeep.siege.Projectile.Contact;
 import dev.jayse.everdeep.siege.Weapon;
 import java.util.ArrayList;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -38,9 +40,10 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
 
     static void tick(ServerLevel level, SiegeData data) {
         var siege = data.siege();
+        if (siege.installedWeapons().isEmpty() && siege.projectiles().isEmpty()) return;
         var field = new WeaponFire(level, siege.battleId());
         long tick = level.getGameTime();
-        if (siege.advanceProjectiles(tick, field)) data.setDirty();
+        if (!beginTick(data, tick, field, (x, z) -> WaveAttack.loaded(level, x, z))) return;
         for (var cell : siege.installedWeapons()) {
             var pos = SiegeData.pos(cell);
             if (!level.isLoaded(pos)) continue;
@@ -53,6 +56,14 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
                 data.setDirty();
             }
         }
+    }
+
+    static boolean beginTick(SiegeData data, long tick, Weapon.Field field, BiPredicate<Integer, Integer> loaded) {
+        var siege = data.siege();
+        // After a pause the tickets return before the saved entities in those chunks.
+        if (!siege.view().orElseThrow().defenceArea().fullyLoaded(loaded)) return false;
+        if (siege.advanceProjectiles(tick, field)) data.setDirty();
+        return true;
     }
 
     private Mob enemy(UUID id) {
@@ -70,7 +81,8 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
                 new Projectile.Point(box.minX, box.minY, box.minZ), new Projectile.Point(box.maxX, box.maxY, box.maxZ));
     }
 
-    @Override public double obstruction(Cell origin, Projectile.Path path) {
+    @Override public Contact obstruction(Cell origin, Projectile.Path path) {
+        if (origin != null && !(level.getBlockState(SiegeData.pos(origin)).getBlock() instanceof WeaponBlock)) origin = null;
         return obstruction(pos -> level.getBlockState(pos).getCollisionShape(level, pos), origin, path);
     }
 
@@ -78,33 +90,33 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         return new Vec3(point.x(), point.y(), point.z());
     }
 
-    static double obstruction(Function<BlockPos, VoxelShape> collision, Cell source, Projectile.Path path) {
+    static Contact obstruction(Function<BlockPos, VoxelShape> collision, Cell source, Projectile.Path path) {
         var origin = source == null ? null : SiegeData.pos(source);
         var neighbor = new BlockPos.MutableBlockPos();
-        double[] first = {Double.POSITIVE_INFINITY};
+        Contact[] first = new Contact[1];
         return BlockGetter.traverseBlocks(vector(path.from()), vector(path.to()), collision, (shapes, block) -> {
-            if (!block.equals(origin)) first[0] = Math.min(first[0], entry(path, block, shapes.apply(block)));
-            // Fences, walls and moving blocks can protrude through the face of an adjacent cell.
+            if (!block.equals(origin)) first[0] = Contact.first(first[0], entry(path, block, shapes.apply(block)));
+            // Include grazing contacts on both sides of a grid edge as well as protruding shapes.
             for (var side : SIDES) {
                 neighbor.setWithOffset(block, side);
                 if (neighbor.equals(origin)) continue;
                 var shape = shapes.apply(neighbor);
                 var axis = side.getAxis();
-                boolean protrudes = side.getAxisDirection() == Direction.AxisDirection.POSITIVE
-                        ? shape.min(axis) < 0 : shape.max(axis) > 1;
-                if (protrudes) first[0] = Math.min(first[0], entry(path, neighbor, shape));
+                boolean reachesFace = side.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                        ? shape.min(axis) <= 0 : shape.max(axis) >= 1;
+                if (reachesFace) first[0] = Contact.first(first[0], entry(path, neighbor, shape));
             }
             return null;
         }, shapes -> first[0]);
     }
 
-    private static double entry(Projectile.Path path, BlockPos pos, VoxelShape shape) {
-        double first = Double.POSITIVE_INFINITY;
+    private static Contact entry(Projectile.Path path, BlockPos pos, VoxelShape shape) {
+        Contact first = null;
         if (shape.isEmpty()) return first;
         for (var box : shape.toAabbs()) {
-            double contact = path.entry(pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,
+            var contact = path.entry(pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,
                     pos.getX() + box.maxX, pos.getY() + box.maxY, pos.getZ() + box.maxZ);
-            first = Math.min(first, contact);
+            first = Contact.first(first, contact);
         }
         return first;
     }

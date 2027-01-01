@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.TagParser;
 import org.junit.jupiter.api.Test;
@@ -37,7 +39,7 @@ class TurretSaveTest implements Weapon.Field {
     private final List<Weapon.Shot> hits = new ArrayList<>();
 
     @Override public Weapon.Target target(UUID id) { return new Weapon.Target(id, -26, 73, -4); }
-    @Override public double obstruction(Cell origin, Projectile.Path path) { return Double.POSITIVE_INFINITY; }
+    @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) { return null; }
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
     @Override public void hit(Weapon.Shot shot) { hits.add(shot); }
 
@@ -87,6 +89,56 @@ class TurretSaveTest implements Weapon.Field {
     }
 
     @Test
+    void theFirstSegmentAfterResumingWaitsForTheChunkContainingTheEnemy() {
+        var gun = new Cell(0, 70, 0);
+        var enemy = new UUID(2, 1);
+        var data = new SiegeData(siege);
+        var kind = Weapon.Kind.TURRET;
+        var field = new Weapon.Field() {
+            boolean present = true;
+            public Weapon.Target target(UUID id) { return present ? new Weapon.Target(id, 3.5, 70.5, .5) : null; }
+            public Projectile.Contact obstruction(Cell origin, Projectile.Path path) { return null; }
+            public void fly(Weapon.Kind type, Projectile.Path path) {}
+            public void hit(Weapon.Shot shot) { hits.add(shot); }
+        };
+        assertTrue(siege.installWeapon(owner, gun, kind, GearRarity.COMMON, 0, () -> true));
+        assertEquals(1, siege.loadWeapon(owner, gun, kind, 1));
+        assertTrue(siege.advance(wave.preparationTicks(), team));
+        assertTrue(siege.deploy(group -> enemy));
+        assertTrue(siege.fireWeapon(gun, 1, field));
+        assertTrue(siege.advanceProjectiles(2, field));
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var saved = new CompoundTag();
+        saved.putUUID("UUID", enemy);
+        saved.putString("Dimension", "minecraft:overworld");
+        var pos = new ListTag();
+        for (double coordinate : new double[]{3.5, 69.6, .5}) pos.add(DoubleTag.valueOf(coordinate));
+        saved.put("Pos", pos);
+        assertTrue(data.missing.remember(siege, siege.battleId(), enemy, new CompoundTag(), () -> saved));
+        var loaded = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES, 2);
+        var game = loaded.siege();
+        assertTrue(game.resume(owner.id(), game.battleId(), team));
+        field.present = false;
+        var world = new MissingEnemies.World() {
+            boolean ready;
+            public boolean present(UUID id) { return field.present; }
+            public boolean ready(String dimension, int x, int z) { return ready || x != 0 || z != 0; }
+            public boolean restore(UUID id, CompoundTag state) {
+                assertEquals(enemy, id);
+                field.present = true;
+                return true;
+            }
+        };
+        assertFalse(loaded.missing.recover(game, world));
+        assertFalse(WeaponFire.beginTick(loaded, 3, field, (x, z) -> world.ready("minecraft:overworld", x, z)));
+        assertEquals(siege.projectiles(), game.projectiles());
+        world.ready = true;
+        assertTrue(loaded.missing.recover(game, world));
+        assertTrue(WeaponFire.beginTick(loaded, 4, field, (x, z) -> world.ready("minecraft:overworld", x, z)));
+        assertEquals(List.of(field.target(enemy)), hits.getFirst().hits());
+    }
+
+    @Test
     void aStoneInFlightSurvivesItsLaunchersRemovalAndCannotHitAgainAfterASecondSave() throws IOException {
         var kind = Weapon.Kind.LAUNCHER;
         assertTrue(siege.installWeapon(owner, tower, kind, GearRarity.RARE, 0, () -> true));
@@ -101,7 +153,7 @@ class TurretSaveTest implements Weapon.Field {
         assertTrue(restored.removeWeapon(tower, kind).isEmpty());
         ProjectileTest.land(restored, 300, this);
         assertEquals(1, hits.size());
-        assertEquals(new UUID(2, 1), hits.getFirst().target().id());
+        assertEquals(new UUID(2, 1), hits.getFirst().hits().getFirst().id());
         var after = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES, 314).siege();
         assertTrue(after.projectiles().isEmpty());
         assertFalse(after.advanceProjectiles(315, this));

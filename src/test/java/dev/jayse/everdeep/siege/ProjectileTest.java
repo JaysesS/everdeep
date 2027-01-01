@@ -34,9 +34,9 @@ public class ProjectileTest implements Weapon.Field {
     private boolean westWall;
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
-    @Override public double obstruction(Cell origin, Projectile.Path path) {
+    @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
         if (westWall) return path.entry(-1, 70, 3, 0, 72, 4);
-        return wall ? path.entry(6, 70, 0, 7, 72, 1) : Double.POSITIVE_INFINITY;
+        return wall ? path.entry(6, 70, 0, 7, 72, 1) : null;
     }
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) { paths.add(path); }
     @Override public void hit(Weapon.Shot shot) { impacts.add(shot); }
@@ -56,7 +56,6 @@ public class ProjectileTest implements Weapon.Field {
         assertTrue(siege.advanceProjectiles(2, this));
         assertFalse(siege.advanceProjectiles(2, this));
         assertEquals(1, paths.size());
-        assertEquals(kind == Weapon.Kind.TURRET ? 2.5 : 1.5, paths.getFirst().to().x());
         assertTrue(impacts.isEmpty());
     }
 
@@ -79,9 +78,15 @@ public class ProjectileTest implements Weapon.Field {
         assertEquals(List.of(mobs.get(second)), shot.hits());
     }
 
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void firstModelChecksTheDistancePerActiveTick(Weapon.Kind kind) {
+        fire(kind);
+        assertEquals(kind == Weapon.Kind.TURRET ? 2.5 : 1.5, paths.getFirst().to().x());
+    }
+
     private void finish() {
-        for (long tick = 3; tick <= 40; tick++) siege.advanceProjectiles(tick, this);
-        assertTrue(siege.projectiles().isEmpty());
+        land(siege, 2, this);
     }
 
     @ParameterizedTest

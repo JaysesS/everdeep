@@ -38,8 +38,8 @@ class LauncherTest implements Weapon.Field {
     }
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
-    @Override public double obstruction(Cell origin, Projectile.Path path) {
-        return path.to().z() < 0 ? 0 : Double.POSITIVE_INFINITY;
+    @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
+        return path.to().z() < 0 ? Projectile.Contact.START : null;
     }
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
     @Override public void hit(Weapon.Shot shot) {
@@ -133,7 +133,7 @@ class LauncherTest implements Weapon.Field {
         else battle(first, other);
         assertTrue(siege.fireWeapon(pos, 1, this));
         ProjectileTest.land(siege, 1, this);
-        assertEquals(new UUID(1, expected), shots.getFirst().target().id());
+        assertEquals(new UUID(1, expected), shots.getFirst().hits().getFirst().id());
     }
 
     @ParameterizedTest

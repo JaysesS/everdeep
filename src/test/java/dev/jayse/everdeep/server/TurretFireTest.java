@@ -30,11 +30,11 @@ class TurretFireTest {
 
     private boolean visible(Function<BlockPos, VoxelShape> shapes, Cell origin, Weapon.Target mob) {
         return WeaponFire.obstruction(shapes, origin,
-                new Projectile.Path(Projectile.Point.center(origin), mob.center())) > 1;
+                new Projectile.Path(Projectile.Point.center(origin), mob.center())) == null;
     }
 
     private boolean exposed(Function<BlockPos, VoxelShape> shapes, Weapon.Target from, Weapon.Target to) {
-        return WeaponFire.obstruction(shapes, null, new Projectile.Path(from.center(), to.center())) > 1;
+        return WeaponFire.obstruction(shapes, null, new Projectile.Path(from.center(), to.center())) == null;
     }
 
     @Test
@@ -78,9 +78,10 @@ class TurretFireTest {
                 : moving.equals(p) ? face : Shapes.empty();
         var start = Projectile.Point.center(gun);
         var contact = new Projectile.Point(-.25, 70.5, .5);
-        assertEquals(.25, WeaponFire.obstruction(shapes, gun, new Projectile.Path(start, target.center())));
-        assertEquals(0, WeaponFire.obstruction(shapes, null, new Projectile.Path(contact, target.center())));
-        assertTrue(WeaponFire.obstruction(shapes, null, new Projectile.Path(contact, start)) > 1);
+        var path = new Projectile.Path(start, target.center());
+        assertEquals(contact, path.at(WeaponFire.obstruction(shapes, gun, path)));
+        assertEquals(Projectile.Contact.START, WeaponFire.obstruction(shapes, null, new Projectile.Path(contact, target.center())));
+        assertNull(WeaponFire.obstruction(shapes, null, new Projectile.Path(contact, start)));
     }
 
     @ParameterizedTest
@@ -105,7 +106,7 @@ class TurretFireTest {
                 public Weapon.Target target(UUID id) {
                     return launched ? new Weapon.Target(id, 3.5, 70.5, 5) : target;
                 }
-                public double obstruction(Cell origin, Projectile.Path path) {
+                public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
                     return WeaponFire.obstruction(p -> launched && wall && p.equals(new BlockPos(0, 70, 0))
                             ? Shapes.block() : Shapes.empty(), origin, path);
                 }
@@ -156,7 +157,7 @@ class TurretFireTest {
             public Weapon.Target target(UUID id) {
                 return mobs.stream().filter(mob -> mob.id().equals(id)).findFirst().orElseThrow();
             }
-            public double obstruction(Cell origin, Projectile.Path path) {
+            public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
                 return WeaponFire.obstruction(p -> wall.equals(p) ? Shapes.block() : Shapes.empty(), origin, path);
             }
             public void fly(Weapon.Kind kind, Projectile.Path path) {}
@@ -204,7 +205,7 @@ class TurretFireTest {
         var health = new float[] {20};
         var field = new Weapon.Field() {
             public Weapon.Target target(UUID id) { return id.equals(target.id()) ? target : null; }
-            public double obstruction(Cell origin, Projectile.Path path) { return Double.POSITIVE_INFINITY; }
+            public Projectile.Contact obstruction(Cell origin, Projectile.Path path) { return null; }
             public void fly(Weapon.Kind kind, Projectile.Path path) {}
             public void hit(Weapon.Shot shot) {
                 WeaponFire.apply(shot, (id, amount) -> {

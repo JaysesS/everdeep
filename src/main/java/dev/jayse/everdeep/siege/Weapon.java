@@ -28,7 +28,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
 
     public interface Field {
         Target target(UUID id);
-        double obstruction(Cell origin, Projectile.Path path);
+        Projectile.Contact obstruction(Cell origin, Projectile.Path path);
         void fly(Kind kind, Projectile.Path path);
         void hit(Shot shot);
     }
@@ -43,15 +43,13 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
             this(id, x, y, z, .3, .9, .3);
         }
 
-        double entry(Projectile.Path path) {
+        Projectile.Contact entry(Projectile.Path path) {
             return path.entry(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
         }
     }
 
     public record Shot(Kind kind, Cell origin, Point point, boolean blocked, List<Target> hits,
                        double damage, int remaining, int range) {
-        public Target target() { return hits.getFirst(); }
-
         public boolean visibleTo(double x, double y, double z) {
             return Point.center(origin).within(new Point(x, y, z), 32);
         }
@@ -101,7 +99,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
                 int order = start.compareDistance(target.center(), chosen.center(), range());
                 if (order > 0 || order == 0 && id.compareTo(chosen.id()) >= 0) continue;
             }
-            if (field.obstruction(pos, new Projectile.Path(start, target.center())) <= 1) continue;
+            if (field.obstruction(pos, new Projectile.Path(start, target.center())) != null) continue;
             chosen = target;
         }
         return chosen;
