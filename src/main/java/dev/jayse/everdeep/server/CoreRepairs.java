@@ -52,7 +52,8 @@ public final class CoreRepairs {
     void open(SiegeData data, UUID id, Runnable show) {
         var offer = data.siege().repairOffer(id);
         if (offer.isEmpty()) show.run();
-        else if (requests.contains(new Request(id, new Pay(offer.get().token(), Pay.CANCEL)))) {
+        else if (requests.stream().anyMatch(request -> request.player.equals(id)
+                && request.action instanceof Pay pay && pay.token().equals(offer.get().token()))) {
             afterClose.putIfAbsent(id, show);
         }
     }

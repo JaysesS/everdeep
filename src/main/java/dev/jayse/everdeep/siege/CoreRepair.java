@@ -12,7 +12,7 @@ public final class CoreRepair {
         default long received(Shop.Order order) { return order.paid(); }
     }
 
-    public record Expense(UUID player, int siege, Payment payment, long spent, long received, long fromShop) {}
+    public record Expense(UUID player, int siege, Payment payment, long spent, long received) {}
 
     public enum Payment {
         IRON(100, "minecraft:iron_ingot"), GOLD(200, "minecraft:gold_ingot"),

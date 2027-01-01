@@ -59,10 +59,6 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
         return count(expense.siege(), expense.payment().item());
     }
 
-    @Override public long fromShop(Expense expense) {
-        return count(expense.siege(), expense.payment().item() + "/spentFromShop");
-    }
-
     @Override public boolean consume(Payment payment) {
         return slots.consume(payment);
     }
@@ -84,7 +80,6 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
 
     @Override public void confirm(Expense expense) {
         record(expense.siege(), expense.payment().item(), expense.spent());
-        record(expense.siege(), expense.payment().item() + "/spentFromShop", expense.fromShop());
     }
 
     private void record(int siege, String key, long count) {
@@ -119,7 +114,6 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
             tag.putString("payment", expense.payment().name());
             tag.putLong("spent", expense.spent());
             tag.putLong("received", expense.received());
-            tag.putLong("fromShop", expense.fromShop());
             expenses.add(tag);
         }
         world.put("repairExpenses", expenses);
@@ -130,7 +124,7 @@ record ShopDelivery(CompoundTag player, Slots slots, Runnable checkpoint) implem
             var tag = (CompoundTag) item;
             siege.restoreRepairExpense(new Expense(tag.getUUID("player"), tag.getInt("siege"),
                     Payment.valueOf(tag.getString("payment")), tag.getLong("spent"),
-                    tag.getLong("received"), tag.getLong("fromShop")));
+                    tag.getLong("received")));
         }
         for (var item : world.getList("purchases", Tag.TAG_COMPOUND)) {
             var tag = (CompoundTag) item;

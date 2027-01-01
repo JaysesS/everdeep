@@ -98,10 +98,10 @@ public final class SiegePlayers {
             }
         }
         restoreCondition(player, data);
+        ShopDelivery.recover(player, data);
         data.waitingMode.login(player);
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player));
-        ShopDelivery.recover(player, data);
     }
 
     private static void restoreCondition(ServerPlayer player, SiegeData data) {
@@ -119,6 +119,7 @@ public final class SiegePlayers {
         if (!data.readable()) return;
         data.waitingMode.apply(player);
         data.siege().respawn(member(player), online(player.server));
+        ShopDelivery.recover(player, data);
         if (data.siege().view().isPresent()) data.setDirty();
     }
 

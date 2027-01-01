@@ -999,9 +999,10 @@ public final class Siege {
     }
 
     public int deliverPurchases(Participant member, Shop.Receipts inventory) {
-        if (paused || current == null || current.defeatPending() || !participant(member) || !canPrepare(member)) {
-            return 0;
-        }
+        if (current == null || current.defeatPending()) return 0;
+        // Restore the old inventory before unpausing can let the player pick up fresh material.
+        purchases.settle(member.id(), inventory);
+        if (paused || !participant(member) || !canPrepare(member)) return 0;
         return purchases.recover(member.id(), inventory);
     }
 

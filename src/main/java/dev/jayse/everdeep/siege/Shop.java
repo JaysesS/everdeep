@@ -25,7 +25,6 @@ public final class Shop {
         void confirm(Order order);
         long spent(CoreRepair.Expense expense);
         void confirm(CoreRepair.Expense expense);
-        long fromShop(CoreRepair.Expense expense);
     }
 
     public enum Result {

@@ -197,4 +197,13 @@ class ShopContentionTest {
         assertEquals(buying ? List.of(one.id()) : List.of(), received);
         assertEquals(buying ? 0 : 10, data.siege().view().orElseThrow().assets().coins());
     }
+
+    @Test
+    void anotherUseAfterSubmittingRepairAlsoOpensANewMenu() {
+        data.repairs.queue(two.id(), repair);
+        data.repairs.open(data, two.id(), () -> data.siege().offerRepair(two, core, two.id(), false).orElseThrow());
+        process();
+        checkShared(500);
+        assertEquals(two.id(), data.siege().repairOffer(two.id()).orElseThrow().token());
+    }
 }
