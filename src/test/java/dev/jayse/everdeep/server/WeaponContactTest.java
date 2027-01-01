@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -39,6 +40,7 @@ class WeaponContactTest implements Weapon.Field {
     private final Map<UUID, Weapon.Target> mobs = new HashMap<>();
     private final List<Weapon.Shot> shots = new ArrayList<>();
     private BlockPos wall;
+    private Set<BlockPos> neighbours = Set.of();
     private Projectile.Point tip = Projectile.Point.center(gun);
     private double minX;
     private double maxX = 1;
@@ -48,7 +50,7 @@ class WeaponContactTest implements Weapon.Field {
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
     @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
         var shape = moving != null ? moving : Shapes.box(minX, 0, 0, maxX, height, 1);
-        return WeaponFire.obstruction(p -> p.equals(wall) ? shape : Shapes.empty(), origin, path);
+        return WeaponFire.obstruction(p -> p.equals(wall) || neighbours.contains(p) ? shape : Shapes.empty(), origin, path);
     }
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) { tip = path.to(); }
     @Override public void hit(Weapon.Shot shot) { shots.add(shot); }
@@ -219,6 +221,56 @@ class WeaponContactTest implements Weapon.Field {
         assertEquals(new Projectile.Point(1.3, 70.5, 23.0 / 30), shot.point());
         assertEquals(first, shot.hits().getFirst().id());
         assertEquals(count, shot.hits().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {.999, 1, 1.001})
+    void splashCannotPassBetweenTwoTouchingBlocks(double z) {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 2.5);
+        wall = new BlockPos(2, 70, 0);
+        neighbours = Set.of(wall.south());
+        mobs.put(second, new Weapon.Target(second, 3.5, 70.5, z));
+        var shot = result();
+        assertTrue(shot.blocked());
+        assertEquals(new Projectile.Point(2, 70.5, 1), shot.point());
+        assertTrue(shot.hits().isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,3.5,1,0", "false,3.5,1,1", "true,1.5,1.5,1"})
+    void splashDistinguishesTheSeamOfFourBlocksFromTheirOutsideEdge(boolean closed, double x, double z, int count) {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 72.5, 2.5);
+        wall = new BlockPos(2, 70, 0);
+        neighbours = closed ? Set.of(wall.south(), wall.above(), wall.south().above()) : Set.of(wall.above(), wall.south());
+        mobs.put(second, new Weapon.Target(second, x, 71, z));
+        var shot = result();
+        assertTrue(shot.blocked());
+        assertEquals(new Projectile.Point(2, 71, 1), shot.point());
+        assertEquals(count, shot.hits().size());
+    }
+
+    @Test
+    void splashCannotPassBetweenTwoBlocksAcrossTheZAxis() {
+        fire(Weapon.Kind.LAUNCHER, 2.5, 6.5);
+        wall = new BlockPos(0, 70, 2);
+        neighbours = Set.of(wall.east());
+        mobs.put(second, new Weapon.Target(second, 1, 70.5, 3.5));
+        var shot = result();
+        assertTrue(shot.blocked());
+        assertEquals(new Projectile.Point(1, 70.5, 2), shot.point());
+        assertTrue(shot.hits().isEmpty());
+    }
+
+    @Test
+    void splashCannotPassAlongAHorizontalJoint() {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 72.5, .5);
+        wall = new BlockPos(2, 70, 0);
+        neighbours = Set.of(wall.above());
+        mobs.put(second, new Weapon.Target(second, 3.5, 71, .5));
+        var shot = result();
+        assertTrue(shot.blocked());
+        assertEquals(new Projectile.Point(2, 71, .5), shot.point());
+        assertTrue(shot.hits().isEmpty());
     }
 
     @ParameterizedTest

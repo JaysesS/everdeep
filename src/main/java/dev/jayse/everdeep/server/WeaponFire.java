@@ -94,9 +94,9 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
 
     static Contact obstruction(Function<BlockPos, VoxelShape> collision, Cell source, Projectile.Path path) {
         var origin = source == null ? null : SiegeData.pos(source);
+        var obstacles = path.obstacles();
         class Trace {
             private BlockPos previous;
-            private Contact first;
 
             boolean alreadyChecked(BlockPos pos) {
                 return previous != null && inReach(pos.getX() - previous.getX())
@@ -110,7 +110,7 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
                 int x = block.getX(), y = block.getY(), z = block.getZ();
                 for (var pos : BlockPos.betweenClosed(x - 2, y - 2, z - 2, x + 1, y + 1, z + 1)) {
                     if (pos.equals(origin) || alreadyChecked(pos)) continue;
-                    first = Contact.first(first, entry(path, pos, collision.apply(pos)));
+                    addShape(obstacles, pos, collision.apply(pos));
                 }
                 previous = block.immutable();
             }
@@ -118,18 +118,15 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         return BlockGetter.traverseBlocks(vector(path.from()), vector(path.to()), new Trace(), (trace, block) -> {
             trace.visit(block);
             return null;
-        }, trace -> trace.first);
+        }, trace -> obstacles.first());
     }
 
-    private static Contact entry(Projectile.Path path, BlockPos pos, VoxelShape shape) {
-        Contact first = null;
-        if (shape.isEmpty()) return first;
+    private static void addShape(Projectile.Path.Obstacles obstacles, BlockPos pos, VoxelShape shape) {
+        if (shape.isEmpty()) return;
         for (var box : shape.toAabbs()) {
-            var contact = path.entry(pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,
+            obstacles.add(pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,
                     pos.getX() + box.maxX, pos.getY() + box.maxY, pos.getZ() + box.maxZ);
-            first = Contact.first(first, contact);
         }
-        return first;
     }
 
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) {

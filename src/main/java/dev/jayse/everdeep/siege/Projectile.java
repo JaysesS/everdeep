@@ -153,17 +153,48 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
             return left.signum() * left.pow(2).multiply(pathSquared).compareTo(right.pow(2)) <= 0;
         }
 
-        // Test the whole line against the box, then clip to this tick's distance.
+        // Each bit represents a sign combination of (Z,Y,X) around the ray just beyond the impact.
+        private static final int POSITIVE_X = 0b10101010;
+        private static final int POSITIVE_Y = 0b11001100;
+        private static final int POSITIVE_Z = 0b11110000;
+        private static final int ALL_OCTANTS = 0xff;
+
+        public final class Obstacles {
+            private int covered;
+            private Contact first;
+
+            public void add(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+                var contact = entry(minX, minY, minZ, maxX, maxY, maxZ, this);
+                first = Contact.first(first, contact);
+            }
+
+            public Contact first() { return first; }
+        }
+
+        public Obstacles obstacles() { return new Obstacles(); }
+
         public Contact entry(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            return entry(minX, minY, minZ, maxX, maxY, maxZ, null);
+        }
+
+        // Test the whole line against the box, then clip to this tick's distance.
+        private Contact entry(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                              Obstacles obstacles) {
             if (outside(from.x, to.x, minX, maxX) || outside(from.y, to.y, minY, maxY)
                     || outside(from.z, to.z, minZ, maxZ)) return null;
             var interval = new Interval(scale);
-            if (!interval.clip(origin.x, vector.x, minX, maxX) || !interval.clip(origin.y, vector.y, minY, maxY)
-                    || !interval.clip(origin.z, vector.z, minZ, maxZ)) return null;
+            if (!interval.clip(origin.x, vector.x, minX, maxX, POSITIVE_X)
+                    || !interval.clip(origin.y, vector.y, minY, maxY, POSITIVE_Y)
+                    || !interval.clip(origin.z, vector.z, minZ, maxZ, POSITIVE_Z)) return null;
             if (sightLine()) {
                 // Allow departure from the starting face, including along it. A later grazing contact blocks.
                 if (interval.exit != null && interval.exit.numerator.signum() == 0) return null;
-                if (interval.enter == Contact.START && interval.onFace) return null;
+                if (interval.enter == Contact.START && interval.octants != ALL_OCTANTS) {
+                    if (obstacles == null) return null;
+                    // A shared face is inside a wall only if the boxes together surround the ray.
+                    obstacles.covered |= interval.octants;
+                    if (obstacles.covered != ALL_OCTANTS) return null;
+                }
                 return interval.enter.compareTo(Contact.END) <= 0 ? interval.enter : null;
             }
             if (interval.exit != null && compareTravel(interval.exit, travelled) < 0) return null;
@@ -187,15 +218,16 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
             private final BigDecimal scale;
             private Contact enter = Contact.START;
             private Contact exit;
-            private boolean onFace;
+            private int octants = ALL_OCTANTS;
 
             Interval(BigDecimal scale) { this.scale = scale; }
 
-            boolean clip(BigDecimal start, BigDecimal delta, double min, double max) {
+            boolean clip(BigDecimal start, BigDecimal delta, double min, double max, int positive) {
                 var low = BigDecimal.valueOf(min).multiply(scale).subtract(start);
                 var high = BigDecimal.valueOf(max).multiply(scale).subtract(start);
                 if (delta.signum() == 0) {
-                    onFace |= low.signum() == 0 || high.signum() == 0;
+                    if (low.signum() == 0) octants &= positive;
+                    if (high.signum() == 0) octants &= ~positive;
                     return low.signum() <= 0 && high.signum() >= 0;
                 }
                 var near = Contact.plane(delta.signum() > 0 ? low : high, delta);
