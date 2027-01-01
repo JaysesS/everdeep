@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +34,12 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     }
 
     public record Target(UUID id, double x, double y, double z) {
+        private BigDecimal preciseDistanceSquared(Cell pos) {
+            return BigDecimal.valueOf(x).subtract(BigDecimal.valueOf(pos.x() + .5)).pow(2)
+                    .add(BigDecimal.valueOf(y).subtract(BigDecimal.valueOf(pos.y() + .5)).pow(2))
+                    .add(BigDecimal.valueOf(z).subtract(BigDecimal.valueOf(pos.z() + .5)).pow(2));
+        }
+
         double distanceSquared(double fromX, double fromY, double fromZ) {
             double dx = x - fromX;
             double dy = y - fromY;
@@ -86,14 +93,21 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     }
 
     Target aim(Cell pos, Set<UUID> enemies, Field field) {
-        double closest = squaredLimit(range(), pos.x() + .5, pos.y() + .5, pos.z() + .5);
+        double limit = squaredLimit(range(), pos.x() + .5, pos.y() + .5, pos.z() + .5);
+        double closest = limit;
         Target chosen = null;
         for (var id : enemies) {
             var target = field.target(id);
             if (target == null || !id.equals(target.id())) continue;
             double distance = target.distanceSquared(pos.x() + .5, pos.y() + .5, pos.z() + .5);
-            if (!(distance <= closest)) continue;
-            if (distance == closest && chosen != null && id.compareTo(chosen.id()) >= 0) continue;
+            if (!(distance <= limit)) continue;
+            if (chosen != null) {
+                // Only near ties need an order-independent sum. Even swapping X and Z can round differently.
+                int order = Math.abs(distance - closest) <= 4 * (limit - range() * range())
+                        ? target.preciseDistanceSquared(pos).compareTo(chosen.preciseDistanceSquared(pos))
+                        : Double.compare(distance, closest);
+                if (order > 0 || order == 0 && id.compareTo(chosen.id()) >= 0) continue;
+            }
             if (!field.visible(pos, target)) continue;
             closest = distance;
             chosen = target;

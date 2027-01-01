@@ -93,6 +93,23 @@ class LauncherTest implements Weapon.Field {
     }
 
     @ParameterizedTest
+    @CsvSource({"false,7.4,1", "true,7.4,1", "false,7.399999999999999,3", "true,7.400000000000001,1"})
+    void swappingAxesAtEqualRangeKeepsUuidPriority(boolean reverse, double otherX, int expected) {
+        var pos = new Cell(3, 70, 3);
+        var other = new UUID(1, 3);
+        assertTrue(siege.installWeapon(player, pos, LAUNCHER, GearRarity.COMMON, 0, () -> true));
+        assertEquals(1, siege.loadWeapon(player, pos, LAUNCHER, 1));
+        mobs.put(first, new Weapon.Target(first, 4.1, 71.5, 7.4));
+        mobs.put(other, new Weapon.Target(other, otherX, 71.5, 4.1));
+        health.put(first, 20d);
+        health.put(other, 20d);
+        if (reverse) battle(other, first);
+        else battle(first, other);
+        assertTrue(siege.fireWeapon(pos, 1, this));
+        assertEquals(new UUID(1, expected), shots.getFirst().target().id());
+    }
+
+    @ParameterizedTest
     @CsvSource({"COMMON,10,60", "UNCOMMON,11,50", "RARE,12,40", "EPIC,13,34", "LEGENDARY,14,30"})
     void firstModelChecksEachRangeAndIntervalAndOneStack(GearRarity rarity, int range, int interval) {
         assertTrue(siege.installWeapon(player, gun, LAUNCHER, rarity, 0, () -> true));
