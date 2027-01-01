@@ -85,6 +85,7 @@ public final class MiningSpeed {
     public static boolean refreshTool(ServerPlayer player, PickaxeProgress.Swing current, PickaxeProgress.Swing delayed) {
         boolean pickaxe = player.getMainHandItem().is(ItemTags.PICKAXES);
         if (!pickaxe && current == null && delayed == null) return false;
+        if (!SiegeData.get(player.server).readable()) return false;
         return refreshTool(worn(player), pickaxe, current == null ? null : current.progress(),
                 delayed == null ? null : delayed.progress(), (EquipmentAccess) player);
     }

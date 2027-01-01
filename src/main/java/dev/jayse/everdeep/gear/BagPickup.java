@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.network.CreativePickup;
+import dev.jayse.everdeep.server.MiningSpeed;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
@@ -34,9 +35,17 @@ public final class BagPickup implements Bag.Pickup<ItemStack> {
         var pickup = new BagPickup(inventory, entity, stack, insert);
         var cargo = BagItem.cargo(stack);
         if (inventory.player instanceof ServerPlayer player) {
-            return giveAndSync(player, () -> Siege.pickUp(cargo, pickup.bags, pickup));
+            return collectGear(cargo, () -> giveAndSync(player, () -> Siege.pickUp(cargo, pickup.bags, pickup)),
+                    () -> MiningSpeed.inventoryChanged(player));
         }
         return Siege.pickUp(cargo, pickup.bags, pickup);
+    }
+
+    static boolean collectGear(Bag.Cargo cargo, BooleanSupplier pickup, Runnable gearChanged) {
+        if (!pickup.getAsBoolean()) return false;
+        // A carried bag can contain a ring. The next packet may immediately drop either one.
+        if (cargo == Bag.Cargo.ARTIFACT || cargo == Bag.Cargo.STORAGE) gearChanged.run();
+        return true;
     }
 
     public static boolean giveAndSync(ServerPlayer player, BooleanSupplier give) {

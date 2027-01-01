@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -12,6 +13,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class PickaxeProgress {
+    static PickaxeProgress start(SiegeData data, UUID player, float rate, BooleanSupplier reset) {
+        return data.readable() ? data.mining.start(player, rate, reset) : null;
+    }
+
     // The game mode takes only the delayed sample while two hits overlap.
     public static void beforeTick(boolean current, boolean delayed, Runnable refresh, Runnable sampleCurrent) {
         if (current || delayed) refresh.run();
@@ -22,8 +27,9 @@ public final class PickaxeProgress {
         public static Swing start(ServerPlayer player, BlockPos pos, BlockState state, float first, boolean wearing) {
             var tool = player.getMainHandItem();
             if (!tool.is(ItemTags.PICKAXES)) return null;
-            var progress = SiegeData.get(player.server).mining.start(player.getUUID(), first,
+            var progress = PickaxeProgress.start(SiegeData.get(player.server), player.getUUID(), first,
                     () -> tool.shouldCauseBlockBreakReset(player.getMainHandItem()));
+            if (progress == null) return null;
             progress.trackRing(wearing);
             return new Swing(player.level().dimension(), pos.immutable(), state.getBlock(), progress);
         }

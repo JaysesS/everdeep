@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.network.CreativePickup;
+import dev.jayse.everdeep.siege.Bag;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -55,6 +56,26 @@ class CreativePickupTest {
                 server.set(i, client.get(i).copy());
             }
         }
+    }
+
+    @Test
+    void aSuccessfulGroundPickupMakesTheArtifactOrBagVisibleBeforeItCanBeDropped() {
+        for (var cargo : List.of(Bag.Cargo.ARTIFACT, Bag.Cargo.STORAGE)) {
+            var seen = new ArrayList<CompoundTag>();
+            var ring = stack("everdeep:miner_ring", 1);
+            var drop = cargo == Bag.Cargo.ARTIFACT ? ring : stack("everdeep:backpack", 1);
+            if (cargo == Bag.Cargo.STORAGE) drop.put("minecraft:container", ring.copy());
+            assertTrue(BagPickup.collectGear(cargo, () -> collect(() -> {
+                server.set(HOTBAR, drop);
+                return true;
+            }), () -> seen.add(server.get(HOTBAR).copy())));
+            assertEquals(drop, client.get(HOTBAR));
+            click(HOTBAR, new CompoundTag());
+            assertEquals(List.of(drop), seen);
+            assertTrue(server.get(HOTBAR).isEmpty());
+            assertFalse(BagPickup.collectGear(cargo, () -> false, () -> fail("refused pickup")));
+        }
+        assertTrue(BagPickup.collectGear(Bag.Cargo.MINERAL, () -> true, () -> fail("ordinary mineral")));
     }
 
     @Test

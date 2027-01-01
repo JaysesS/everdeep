@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -36,6 +37,16 @@ class ArtifactMiningSpeedTest {
 
     private Artifacts rings(GearRarity rarity) {
         return rings(rarity, Artifacts.Kind.MINER_RING, Artifacts.Kind.PROSPECTOR_RING);
+    }
+
+    @Test
+    void anUnsupportedWorldNeverStartsAnEverdeepHit() {
+        var saved = new CompoundTag();
+        saved.putInt("format", Integer.MAX_VALUE);
+        var data = SiegeData.load(saved, ZOMBIES);
+        assertFalse(data.readable());
+        assertNull(PickaxeProgress.start(data, first, .1f, () -> false));
+        assertEquals(saved, data.save(new CompoundTag(), null));
     }
 
     @Test
