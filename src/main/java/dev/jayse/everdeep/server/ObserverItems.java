@@ -62,6 +62,17 @@ final class ObserverItems {
     }
 
     static CompoundTag insert(ServerPlayer player, CompoundTag tag) {
+        return insert(() -> give(player, tag), () -> MiningSpeed.inventoryChanged(player));
+    }
+
+    static CompoundTag insert(Supplier<CompoundTag> give, Runnable changed) {
+        var remainder = give.get();
+        // Rings and bags are unstackable. A pending return only counts once it fits.
+        if (remainder == null) changed.run();
+        return remainder;
+    }
+
+    private static CompoundTag give(ServerPlayer player, CompoundTag tag) {
         if (!player.isAlive() || player.isRemoved() || SiegePause.restricted(player)) return tag;
         var inventory = new PlayerMainInvWrapper(player.getInventory());
         var stack = ItemStack.parseOptional(player.registryAccess(), tag);

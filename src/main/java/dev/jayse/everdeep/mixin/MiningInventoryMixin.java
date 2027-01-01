@@ -13,11 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MiningInventoryMixin {
     @Shadow public ServerPlayer player;
 
-    // Check whole actions, not intermediate slots. Two actions can remove and return a ring in one tick.
+    // Include server grants before a drop, without sampling intermediate slots during a move.
     @Inject(method = {"handleContainerClick", "handleContainerClose", "handleSetCreativeModeSlot",
-            "handleInteract", "handleUseItemOn", "handlePlayerAction", "handlePlaceRecipe", "handleSelectTrade"},
-            at = @At("RETURN"))
-    private void everdeep$afterTransfer(CallbackInfo callback) {
+            "handleInteract", "handleUseItemOn", "handleUseItem", "handlePlayerAction", "handlePlaceRecipe", "handleSelectTrade"},
+            at = {@At("HEAD"), @At("RETURN")})
+    private void everdeep$transferBoundary(CallbackInfo callback) {
         MiningSpeed.inventoryChanged(player);
     }
 }

@@ -40,6 +40,7 @@ public final class CreativeInventory {
         IntUnaryOperator slot = i -> menu.findSlot(items.inventory(), i).orElseThrow();
         boolean locked = SiegePause.restricted(player);
         var move = locked ? request : request.resolve(stack -> resolve(player, stack));
+        MiningSpeed.inventoryChanged(player);
         var result = connection.everdeep$transfers().apply(items, move.number(), move.action(), move.changes(),
                 locked || !valid(player, move), ItemStack::matches, (i, stack) -> {
                     if (i == items.slots() - 1) {

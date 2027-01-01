@@ -167,6 +167,40 @@ class ArtifactMiningSpeedTest {
     }
 
     @Test
+    void aDeferredObserverReturnCountsBeforeTheNextDropOnlyAfterTheRingFits() {
+        var saved = new CompoundTag();
+        var ring = new CompoundTag();
+        ring.putString("id", "everdeep:miner_ring");
+        ring.putInt("count", 1);
+        ObserverItems.hold(saved, ring);
+        var owner = new ArrayList<MiningSignal>();
+        var empty = new Artifacts();
+        var before = speed.start(first, 34f / 90, () -> true);
+        ObserverItems.deliver(saved, item -> ObserverItems.insert(() -> item, () -> fail("full inventory")));
+        MiningSpeed.refreshTool(empty, true, null, before, () -> fail("not returned yet"));
+
+        var delayed = speed.start(first, 34f / 90, () -> true);
+        var inventory = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(saved, item -> ObserverItems.insert(() -> {
+            inventory.add(item);
+            return null;
+        }, () -> {
+            assertEquals(List.of(ring), inventory);
+            speed.update(siege, first, rings(GearRarity.RARE, Artifacts.Kind.MINER_RING), 0, owner::add);
+        }));
+        ObserverItems.deliver(saved.copy(), item -> fail("already returned"));
+        assertEquals(ring, inventory.removeFirst());
+        speed.update(siege, first, empty, 0, owner::add);
+        assertEquals(2, owner.size());
+        assertTrue(owner.getFirst().percent() > 0);
+        assertEquals(0, owner.getLast().percent());
+        int[] efficiency = {26};
+        MiningSpeed.refreshTool(empty, true, null, delayed, () -> efficiency[0] = 0);
+        float progress = delayed.rate(8, (8f + efficiency[0]) / 90, 0) * 9;
+        assertEquals(.8f, progress, 1e-6);
+    }
+
+    @Test
     void carryingOnlyTheProspectorBetweenSamplesCountsEvenWithoutALabelChange() {
         var empty = new Artifacts();
         var owner = new ArrayList<MiningSignal>();
