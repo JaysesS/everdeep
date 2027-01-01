@@ -72,7 +72,7 @@ class ShopServerTest {
     void losingReachOrChangingDimensionVoidsTheMenuWithoutSpending() {
         var data = open();
         var buy = new Buy(token, 0, "minecraft:arrow");
-        assertEquals(new Receipt(token, 0, CLOSED, 12),
+        assertEquals(new Receipt(token, 0, NO_ACCESS, 12),
                 CoreRepairs.buy(data, one.id(), buy, part -> false, inventory, team));
         assertTrue(data.siege().repairOffer(one.id()).isEmpty());
         assertTrue(given.isEmpty());

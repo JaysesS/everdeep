@@ -82,7 +82,7 @@ public final class RepairPackets {
     }
 
     public static void register(RegisterPayloadHandlersEvent event, Consumer<Menu> open, Consumer<Receipt> received) {
-        var registrar = event.registrar("2");
+        var registrar = event.registrar("3");
         registrar.playToClient(Menu.TYPE, Menu.CODEC, (menu, context) -> open.accept(menu));
         registrar.playToClient(Receipt.TYPE, Receipt.CODEC, (receipt, context) -> received.accept(receipt));
         registrar.playToServer(Buy.TYPE, Buy.CODEC,

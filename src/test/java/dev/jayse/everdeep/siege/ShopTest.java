@@ -150,7 +150,7 @@ class ShopTest {
     @Test
     void anOfferDoesNotSurvivePauseOrRestartAndOnlyAnEligiblePlayerCanSpend() {
         var siege = preparing(24);
-        assertEquals(REPEATED, siege.buy(one.id(), token, 9, LOG, pack, team));
+        assertEquals(OUT_OF_ORDER, siege.buy(one.id(), token, 9, LOG, pack, team));
         for (var absent : List.of(
                 new Participant(one.id(), Siege.Dimension.END, true, false, n -> fail()),
                 new Participant(one.id(), Siege.Dimension.OVERWORLD, false, false, n -> fail()),
@@ -173,6 +173,7 @@ class ShopTest {
         assertEquals(BOUGHT, siege.buy(one.id(), token, 0, STONE, pack, team));
         assertEquals(14, left.getLast().view().assets().coins());
         assertEquals(BOUGHT, siege.buy(one.id(), token, 1, ARROW, pack, team));
+        assertEquals(new Shop.Lot(LOG, 8, 12), lot(LOG));
         assertEquals(INSUFFICIENT, siege.buy(one.id(), token, 2, LOG, pack, team));
         assertEquals(6, right.getLast().view().assets().coins());
         assertEquals(6, siege.view().orElseThrow().assets().coins());

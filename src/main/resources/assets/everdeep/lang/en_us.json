@@ -147,6 +147,8 @@
   "everdeep.shop.hint": "Select a batch to buy",
   "everdeep.shop.bought": "Batch received",
   "everdeep.shop.closed": "Shop closed · Use the core during preparation",
+  "everdeep.shop.no_access": "Core out of reach · Move closer and try again",
+  "everdeep.shop.out_of_order": "Invalid purchase number",
   "everdeep.shop.unavailable": "Item unavailable",
   "everdeep.shop.insufficient": "Not enough coins",
   "everdeep.shop.no_space": "No room for the entire batch",

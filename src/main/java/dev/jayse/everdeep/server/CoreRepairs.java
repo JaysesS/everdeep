@@ -107,8 +107,8 @@ public final class CoreRepairs {
         if (offer.isPresent() && !data.repairs.requests.containsKey(player)) {
             if (inReach.test(offer.get().part())) {
                 result = siege.buy(player, request.token(), request.number(), request.item(), inventory, online);
-            }
-            if (result == Shop.Result.CLOSED) data.repairs.cancel(data, player);
+            } else result = Shop.Result.NO_ACCESS;
+            if (result.closesMenu()) data.repairs.cancel(data, player);
             if (result == Shop.Result.BOUGHT) data.setDirty();
         }
         long balance = siege.view().map(view -> view.assets().coins()).orElse(0L);

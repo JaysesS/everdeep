@@ -942,7 +942,8 @@ public final class Siege {
                 || online.stream().noneMatch(p -> p.id().equals(player) && canUseCore(p, offer.part()))) {
             return Shop.Result.CLOSED;
         }
-        if (offer.nextPurchase() != number) return Shop.Result.REPEATED;
+        if (number < 0 || number > offer.nextPurchase()) return Shop.Result.OUT_OF_ORDER;
+        if (number < offer.nextPurchase()) return Shop.Result.REPEATED;
         repairs.put(player, offer.afterPurchaseRequest());
         var lot = Shop.catalog(current).stream().filter(goods -> goods.item().equals(item)).findFirst().orElse(null);
         if (lot == null) return Shop.Result.UNAVAILABLE;

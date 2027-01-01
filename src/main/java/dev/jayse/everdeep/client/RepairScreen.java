@@ -54,7 +54,7 @@ public final class RepairScreen extends Screen {
         var client = Minecraft.getInstance();
         if (client.screen instanceof RepairScreen screen && screen.orders.menu().token().equals(receipt.token())) {
             screen.orders.receive(receipt, RepairScreen::message);
-            if (receipt.result() == Shop.Result.CLOSED) client.setScreen(null);
+            if (receipt.result().closesMenu()) client.setScreen(null);
         } else message(receipt);
     }
 

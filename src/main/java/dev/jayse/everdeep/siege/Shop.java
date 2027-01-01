@@ -11,7 +11,13 @@ public final class Shop {
         void give(Lot lot);
     }
 
-    public enum Result { BOUGHT, CLOSED, UNAVAILABLE, INSUFFICIENT, NO_SPACE, REPEATED }
+    public enum Result {
+        BOUGHT, CLOSED, NO_ACCESS, UNAVAILABLE, INSUFFICIENT, NO_SPACE, REPEATED, OUT_OF_ORDER;
+
+        public boolean closesMenu() {
+            return this == CLOSED || this == NO_ACCESS;
+        }
+    }
 
     private static final List<Lot> SUPPLIES = List.of(
             new Lot("minecraft:cobblestone", 64, 10),
