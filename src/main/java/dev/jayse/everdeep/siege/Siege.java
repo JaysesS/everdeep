@@ -794,6 +794,18 @@ public final class Siege {
 
     public List<Projectile> projectiles() { return List.copyOf(projectiles); }
 
+    // At the first active tick after loading, a shot of age N has spent N ticks reloading.
+    public void resumeWeaponArea(long tick) {
+        if (!canDeploy(battleId)) return;
+        for (var flight : projectiles) {
+            if (flight.lastTick() >= tick - 1) continue;
+            var weapon = weapons.get(flight.origin());
+            if (weapon == null || weapon.kind() != flight.kind() || weapon.battle() != battleId) continue;
+            var resumed = weapon.waitUntilReady(battleId, tick - 1 - flight.age());
+            if (resumed.readyAt() > weapon.readyAt()) weapons.put(flight.origin(), resumed);
+        }
+    }
+
     public void restoreProjectile(Projectile flight) {
         if (current == null || current.stage != Stage.BATTLE || current.defeatPending() || current.remaining() <= 0
                 || battleId != flight.battle() || !Construction.inside(current.center, flight.origin())

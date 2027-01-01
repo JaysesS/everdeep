@@ -65,6 +65,7 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         for (var cell : siege.installedWeapons()) {
             if (siege.discardUnmatchedWeapon(cell, installed.apply(cell))) data.setDirty();
         }
+        siege.resumeWeaponArea(tick);
         if (siege.advanceProjectiles(tick, field)) data.setDirty();
         return true;
     }
@@ -114,6 +115,10 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
                 }
                 previous = block.immutable();
             }
+        }
+        if (path.from().equals(path.to())) {
+            new Trace().visit(BlockPos.containing(vector(path.from())));
+            return obstacles.first();
         }
         return BlockGetter.traverseBlocks(vector(path.from()), vector(path.to()), new Trace(), (trace, block) -> {
             trace.visit(block);

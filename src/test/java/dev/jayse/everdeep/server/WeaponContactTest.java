@@ -60,13 +60,17 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     private void fire(Weapon.Kind kind, double x, double y, double z) {
-        assertTrue(siege.installWeapon(player, gun, kind, GearRarity.COMMON, 0, () -> true));
-        assertEquals(1, siege.loadWeapon(player, gun, kind, 1));
+        prepare(kind, GearRarity.COMMON, 1);
+        mobs.put(first, new Weapon.Target(first, x, y, z));
+        assertTrue(siege.fireWeapon(gun, 1, this));
+    }
+
+    private void prepare(Weapon.Kind kind, GearRarity rarity, int ammo) {
+        assertTrue(siege.installWeapon(player, gun, kind, rarity, 0, () -> true));
+        assertEquals(ammo, siege.loadWeapon(player, gun, kind, ammo));
         assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
         var ids = List.of(first, second).iterator();
         assertTrue(siege.deploy(group -> ids.next()));
-        mobs.put(first, new Weapon.Target(first, x, y, z));
-        assertTrue(siege.fireWeapon(gun, 1, this));
     }
 
     private long flyTo(double x, double z) {
@@ -80,6 +84,91 @@ class WeaponContactTest implements Weapon.Field {
         ProjectileTest.land(siege, 1, this);
         assertEquals(1, shots.size());
         return shots.getFirst();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TURRET,70.5", "TURRET,70.975", "TURRET,69.975",
+            "LAUNCHER,70.5", "LAUNCHER,70.975", "LAUNCHER,69.975"})
+    void aFenceTouchingTheBarrelStopsAimingBeforeSpendingACharge(Weapon.Kind kind, double y) {
+        prepare(kind, GearRarity.COMMON, 1);
+        mobs.put(first, new Weapon.Target(first, 6.5, y, .5));
+        wall = SiegeData.pos(gun).below();
+        moving = Shapes.box(.375, 0, .375, .625, 1.5, .625);
+        assertFalse(siege.fireWeapon(gun, 1, this));
+        assertEquals(1, siege.weaponAt(gun).orElseThrow().ammo());
+        assertTrue(siege.projectiles().isEmpty());
+        wall = null;
+        assertTrue(siege.fireWeapon(gun, 2, this));
+        ProjectileTest.land(siege, 2, this);
+        assertEquals(List.of(mobs.get(first)), shots.getFirst().hits());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void anOverlappingTargetDoesNotHideTheFenceAtTheBarrel(Weapon.Kind kind) {
+        prepare(kind, GearRarity.COMMON, 1);
+        mobs.put(first, new Weapon.Target(first, .5, 70.5, .5));
+        wall = SiegeData.pos(gun).below();
+        moving = Shapes.box(.375, 0, .375, .625, 1.5, .625);
+        assertFalse(siege.fireWeapon(gun, 1, this));
+        assertEquals(1, siege.weaponAt(gun).orElseThrow().ammo());
+        wall = null;
+        assertTrue(siege.fireWeapon(gun, 2, this));
+        ProjectileTest.land(siege, 2, this);
+        assertEquals(List.of(mobs.get(first)), shots.getFirst().hits());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TURRET,0", "TURRET,1", "TURRET,7", "TURRET,40",
+            "LAUNCHER,0", "LAUNCHER,1", "LAUNCHER,18", "LAUNCHER,40"})
+    void loadingTheDefenceAreaDelaysFlightAndReloadTogether(Weapon.Kind kind, int delay) {
+        prepare(kind, GearRarity.LEGENDARY, 2);
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        mobs.put(first, new Weapon.Target(first, .5 + weapon.range(), 70.5, .5));
+        assertTrue(siege.fireWeapon(gun, 1, this));
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var data = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), ZOMBIES, 1);
+        assertTrue(data.siege().resume(player.id(), siege.battleId(), List.of(player)));
+        for (long tick = 2; tick < delay + 2; tick++) {
+            for (int repeat = 0; repeat < 2; repeat++) {
+                assertFalse(WeaponFire.beginTick(data, tick, this, (x, z) -> x != 0 || z != 0, cell -> kind));
+            }
+            if (tick == 5) data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES, tick);
+        }
+        var game = data.siege();
+        var impacts = new ArrayList<Long>();
+        long secondLaunch = 1L + weapon.interval() + delay;
+        for (long tick = delay + 2; tick <= secondLaunch + weapon.interval(); tick++) {
+            assertTrue(WeaponFire.beginTick(data, tick, this, (x, z) -> true, cell -> kind));
+            assertEquals(tick == secondLaunch, game.fireWeapon(gun, tick, this));
+            assertTrue(game.projectiles().size() <= 1);
+            if (shots.size() > impacts.size()) impacts.add(tick);
+        }
+        assertEquals(2, impacts.size());
+        assertEquals(weapon.interval(), impacts.getLast() - impacts.getFirst());
+        for (var hit : shots) assertEquals(List.of(mobs.get(first)), hit.hits());
+        assertEquals(0, game.weaponAt(gun).orElseThrow().ammo());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void aNewerWorldClockDoesNotReleaseAnotherShotBeforeTheFirstHasLanded(Weapon.Kind kind) {
+        prepare(kind, GearRarity.LEGENDARY, 2);
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        mobs.put(first, new Weapon.Target(first, .5 + weapon.range(), 70.5, .5));
+        assertTrue(siege.fireWeapon(gun, 1, this));
+        assertTrue(siege.advanceProjectiles(2, this));
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        var data = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), ZOMBIES, 100);
+        var game = data.siege();
+        assertTrue(game.resume(player.id(), game.battleId(), List.of(player)));
+        long due = 100 + weapon.interval() - 1;
+        for (long tick = 101; tick <= due; tick++) {
+            assertTrue(WeaponFire.beginTick(data, tick, this, (x, z) -> true, cell -> kind));
+            assertEquals(tick == due, game.fireWeapon(gun, tick, this));
+        }
+        assertEquals(1, shots.size());
+        assertEquals(1, game.projectiles().size());
     }
 
     @ParameterizedTest
@@ -342,8 +431,9 @@ class WeaponContactTest implements Weapon.Field {
             mobs.put(first, new Weapon.Target(first, 5.3, 70.5, offset + 6.9));
             assertTrue(game.fireWeapon(source, 1, this));
             mobs.clear();
-            double x = kind == Weapon.Kind.TURRET ? 7.7 : 6.5;
-            double z = offset + (kind == Weapon.Kind.TURRET ? 10.1 : 8.5);
+            int range = game.weaponAt(source).orElseThrow().range();
+            double x = .5 + range * 3 / 5d;
+            double z = offset + (.5 + range * 4 / 5d);
             if (block) {
                 wall = BlockPos.containing(x, 70, z);
                 minX = x - wall.getX();

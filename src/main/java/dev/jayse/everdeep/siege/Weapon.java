@@ -99,7 +99,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
                 int order = start.compareDistance(target.center(), chosen.center(), range());
                 if (order > 0 || order == 0 && id.compareTo(chosen.id()) >= 0) continue;
             }
-            if (field.obstruction(pos, new Projectile.Path(start, target.center())) != null) continue;
+            if (field.obstruction(pos, Projectile.Path.aim(start, target.center())) != null) continue;
             chosen = target;
         }
         return chosen;

@@ -30,7 +30,7 @@ class TurretFireTest {
 
     private boolean visible(Function<BlockPos, VoxelShape> shapes, Cell origin, Weapon.Target mob) {
         return WeaponFire.obstruction(shapes, origin,
-                new Projectile.Path(Projectile.Point.center(origin), mob.center())) == null;
+                Projectile.Path.aim(Projectile.Point.center(origin), mob.center())) == null;
     }
 
     private boolean exposed(Function<BlockPos, VoxelShape> shapes, Weapon.Target from, Weapon.Target to) {
@@ -78,7 +78,7 @@ class TurretFireTest {
                 : moving.equals(p) ? face : Shapes.empty();
         var start = Projectile.Point.center(gun);
         var contact = new Projectile.Point(-.25, 70.5, .5);
-        var path = new Projectile.Path(start, target.center());
+        var path = Projectile.Path.aim(start, target.center());
         assertEquals(contact, path.at(WeaponFire.obstruction(shapes, gun, path)));
         assertEquals(Projectile.Contact.START, WeaponFire.obstruction(shapes, null, new Projectile.Path(contact, target.center())));
         assertNull(WeaponFire.obstruction(shapes, null, new Projectile.Path(contact, start)));

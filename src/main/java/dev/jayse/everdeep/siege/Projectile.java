@@ -103,12 +103,20 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
     }
 
     // from and to are for rendering and finding nearby blocks. Clip in coordinates with a common denominator.
-    public record Path(Point from, Point to, Vector origin, Vector vector, BigDecimal scale, double travelled, double limit) {
+    public record Path(Point from, Point to, Vector origin, Vector vector, BigDecimal scale, double travelled,
+                       double limit, Purpose purpose) {
+        public enum Purpose { AIM, FLIGHT, SPLASH }
+
         public Path(Point from, Point to) {
-            this(from, to, Vector.scaled(from, BigDecimal.ONE), from.to(to), BigDecimal.ONE, 0, Double.POSITIVE_INFINITY);
+            this(from, to, Purpose.SPLASH);
         }
 
-        private boolean sightLine() { return limit == Double.POSITIVE_INFINITY; }
+        private Path(Point from, Point to, Purpose purpose) {
+            this(from, to, Vector.scaled(from, BigDecimal.ONE), from.to(to), BigDecimal.ONE,
+                    0, Double.POSITIVE_INFINITY, purpose);
+        }
+
+        public static Path aim(Point from, Point to) { return new Path(from, to, Purpose.AIM); }
 
         private Contact location(Contact contact) {
             if (contact != Contact.START || travelled == 0) return contact;
@@ -128,7 +136,7 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
             var actual = location(hit);
             var start = actual.position(origin, vector);
             var direction = Vector.scaled(target, actual.denominator).subtract(start);
-            return new Path(impact, target, start, direction, actual.denominator, 0, Double.POSITIVE_INFINITY);
+            return new Path(impact, target, start, direction, actual.denominator, 0, Double.POSITIVE_INFINITY, Purpose.SPLASH);
         }
 
         boolean withinBlast(Contact hit, Point point, Point target) {
@@ -186,7 +194,8 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
             if (!interval.clip(origin.x, vector.x, minX, maxX, POSITIVE_X)
                     || !interval.clip(origin.y, vector.y, minY, maxY, POSITIVE_Y)
                     || !interval.clip(origin.z, vector.z, minZ, maxZ, POSITIVE_Z)) return null;
-            if (sightLine()) {
+            if (purpose == Purpose.AIM) return interval.enter.compareTo(Contact.END) <= 0 ? interval.enter : null;
+            if (purpose == Purpose.SPLASH) {
                 // Allow departure from the starting face, including along it. A later grazing contact blocks.
                 if (interval.exit != null && interval.exit.numerator.signum() == 0) return null;
                 if (interval.enter == Contact.START && interval.octants != ALL_OCTANTS) {
@@ -262,7 +271,7 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         var direction = vector.unit();
         int travelled = age * kind.speed;
         var path = new Path(start.add(direction, travelled), start.add(direction, next),
-                Vector.scaled(start, BigDecimal.ONE), vector, BigDecimal.ONE, travelled, next);
+                Vector.scaled(start, BigDecimal.ONE), vector, BigDecimal.ONE, travelled, next, Path.Purpose.FLIGHT);
         var earliest = field.obstruction(leaving ? origin : null, path);
         Weapon.Target directHit = null;
         for (var id : enemies) {
