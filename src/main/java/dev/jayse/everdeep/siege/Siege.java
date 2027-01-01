@@ -178,6 +178,11 @@ public final class Siege {
                     rewards, assets, pending, enemyRanks);
         }
 
+        private View withCore(double health, BaseAssets assets) {
+            return new View(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
+                    rewards, assets, revivals, enemyRanks);
+        }
+
         public Set<UUID> enemies() {
             return lastCoreHits.keySet();
         }
@@ -916,7 +921,7 @@ public final class Siege {
             return Optional.of(pending);
         }
         int efficiency = current.stage == Stage.PREPARATION ? 100 : fieldRepair ? 75 : 50;
-        var offer = new Offer(token, part, battleId, current.stage, efficiency);
+        var offer = new Offer(token, part, battleId, current.stage, efficiency, 0);
         repairs.put(player.id(), offer);
         return Optional.of(offer);
     }
@@ -927,6 +932,28 @@ public final class Siege {
 
     public void closeRepair(UUID player) {
         repairs.remove(player);
+    }
+
+    public Shop.Result buy(UUID player, UUID token, long number, String item, Shop.Inventory inventory,
+                           List<Participant> online) {
+        var offer = repairs.get(player);
+        if (offer == null || !offer.token().equals(token) || offer.battle() != battleId
+                || offer.stage() != Stage.PREPARATION || !preparationOpen()
+                || online.stream().noneMatch(p -> p.id().equals(player) && canUseCore(p, offer.part()))) {
+            return Shop.Result.CLOSED;
+        }
+        if (offer.nextPurchase() != number) return Shop.Result.REPEATED;
+        repairs.put(player, offer.afterPurchaseRequest());
+        var lot = Shop.catalog(current).stream().filter(goods -> goods.item().equals(item)).findFirst().orElse(null);
+        if (lot == null) return Shop.Result.UNAVAILABLE;
+        var assets = current.assets;
+        if (assets.coins() < lot.price()) return Shop.Result.INSUFFICIENT;
+        if (!inventory.fits(lot)) return Shop.Result.NO_SPACE;
+        // A transfer can trigger other inventory listeners before this call returns.
+        current = current.withCore(current.health, assets.withCoins(assets.coins() - lot.price()));
+        inventory.give(lot);
+        online.forEach(member -> member.send(current, false));
+        return Shop.Result.BOUGHT;
     }
 
     public Result repair(UUID player, UUID token, Payment payment, Predicate<Payment> spend,
@@ -951,8 +978,7 @@ public final class Siege {
     }
 
     private void updateCore(double health, BaseAssets assets, List<Participant> online) {
-        current = new View(current.center, health, current.wave, current.ticksLeft, current.stage, current.defenders,
-                current.fallen, current.deployed, current.lastCoreHits, current.rewards, assets, current.revivals, current.enemyRanks);
+        current = current.withCore(health, assets);
         online.forEach(member -> member.send(current, false));
     }
 

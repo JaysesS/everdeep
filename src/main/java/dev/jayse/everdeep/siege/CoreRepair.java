@@ -21,7 +21,11 @@ public final class CoreRepair {
         }
     }
 
-    public record Offer(UUID token, Cell part, long battle, Siege.Stage stage, int efficiency) {
+    public record Offer(UUID token, Cell part, long battle, Siege.Stage stage, int efficiency, long nextPurchase) {
+        Offer afterPurchaseRequest() {
+            return new Offer(token, part, battle, stage, efficiency, nextPurchase + 1);
+        }
+
         public int restores(Payment payment) {
             return payment.restores(efficiency);
         }

@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: [Ядро 01](../../core/issues/01-place.md)
 
@@ -16,7 +16,22 @@ Blocked by: [Ядро 01](../../core/issues/01-place.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Списывает 10 и 8, отклоняет брёвна за 12, за 6 доступны 4 хлеба. Если вся партия не помещается, отказывает без списания. Продажи и покупки в бою недоступны.
-- [ ] **Данные для игроков** — У обоих остаток 6 до хлеба, вещи только у покупателя. Отказы сообщают причину.
-- [ ] Из 30 разрешены три разные покупки по 10, четвёртая отклонена. Повтор одного номера запроса того же игрока не выдаёт вторую партию.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Списывает 10 и 8, отклоняет брёвна за 12, за 6 доступны 4 хлеба. Если вся партия не помещается, отказывает без списания. Продажи и покупки в бою недоступны.
+- [x] **Данные для игроков** — У обоих остаток 6 до хлеба, вещи только у покупателя. Отказы сообщают причину.
+- [x] Из 30 разрешены три разные покупки по 10, четвёртая отклонена. Повтор одного номера запроса того же игрока не выдаёт вторую партию.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+Во время подготовки ПКМ по ядру открывает окно с вкладками ремонта и магазина. Клиент отправляет только идентификаторы окна, запроса и товара. Сервер проверяет игрока, этап, доступ к выбранной части ядра, цену и вместимость инвентаря. После оплаты партия попадает покупателю, общий остаток получают оба игрока. Причина отказа приходит покупателю. Продажи нет. [Предварительные решения](../spec.md#покупка-у-ядра) касаются расположения вкладки, дубовых брёвен и порядка запросов.
+
+Сценарии 15 и 16 первой модели. Из 24 монет после покупки 64 булыжников и 16 стрел оба видят 6. Восьми брёвен за 12 игрок не получает. Четыре хлеба за 6 оставляют ноль. Из 30 разрешены ровно три партии булыжника. Проверены повтор номера после успеха и отказа, попытка потратить те же деньги другим игроком во время выдачи, неполное место, полный инвентарь, чужое и устаревшее окно, потеря доступа к угловой части, пауза, бой и сохранение остатка после загрузки. Проверены кодеки окна, покупки и ответа с причинами на двух языках.
+
+- `./gradlew -q test --tests '*Shop*Test'` — 11 тестов.
+- `./gradlew -q test --tests '*Shop*Test' --tests '*Income*Test' --tests '*Core*Test' --tests '*Storage*Test' --tests '*Siege*Test' --tests '*Admission*Test' --tests '*Observer*Test' --tests '*CountdownTest' --tests '*ReadinessTest' --tests '*PauseTest' --tests '*ResetBaseTest' --tests '*OrdinaryDeathTest' --tests '*InventoryLossTest'` — 297 тестов.
+- `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test' --tests '*Bag*Test' --tests '*CoreRecipeTest' --tests '*StoragePacketsTest' --tests '*CreativePickupTest' --tests '*HandDrill*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*CoreInputTest' --tests '*LavaCool*Test' --tests '*Jetpack*Test' --tests '*Artifact*Test' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*Launcher*Test' --tests '*Projectile*Test' --tests '*Pusher*Test' --tests '*Income*Test' --tests '*Shop*Test'` — 1363 теста.
+- `./gradlew -q build` — 1370 тестов без ошибок и пропусков. Через Python zipfile сверены точка входа, метаданные 0.1.0, классы, ресурсы, 69 JSON и по 171 ключу в локалях.
+- `javap -c -p -cp build/libs/everdeep-0.1.0.jar dev.jayse.everdeep.server.ShopInventory dev.jayse.everdeep.network.RepairPackets dev.jayse.everdeep.server.CoreRepairs dev.jayse.everdeep.client.RepairScreen` — проверены диапазон обычных слотов, предварительная и фактическая вставка, направления пакетов, проверка дистанции и блока, отправка покупки и синхронизация инвентаря.
+- `git diff --check`, `git diff --cached --check` и сверка карты задач.
+
+В тестах вместимость задана через границу инвентаря. Реальные слоты, сеть, нажатия и отрисовка требуют игровой приёмки 00.27–00.28. Minecraft не запускался. Дополнительные товары проверяются в 10.03–10.04, конкуренция с ремонтом и восстановление незавершённой операции в 10.05.

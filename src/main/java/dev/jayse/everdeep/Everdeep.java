@@ -127,6 +127,8 @@ public final class Everdeep {
                 }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> RepairPackets.register(event, menu -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.RepairScreen.update(menu);
+        }, receipt -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.RepairScreen.received(receipt);
         }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> StoragePackets.register(event, stock -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.StorageScreen.update(stock);

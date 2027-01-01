@@ -2,12 +2,19 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.network.RepairPackets;
+import dev.jayse.everdeep.network.RepairPackets.Buy;
+import dev.jayse.everdeep.network.RepairPackets.Receipt;
+import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.CoreRepair.Result;
+import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Shop;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -73,6 +80,41 @@ public final class CoreRepairs {
         data.siege().closeRepair(id);
     }
 
+    private static boolean inReach(ServerPlayer player, Cell part) {
+        var pos = SiegeData.pos(part);
+        return !player.isRemoved() && !MiningWorlds.awaitingReturn(player)
+                && player.level().dimension() == Level.OVERWORLD && player.canInteractWithBlock(pos, 1)
+                && player.level().getBlockState(pos).getBlock() instanceof CoreBlock;
+    }
+
+    public static void buy(ServerPlayer player, Buy request) {
+        var data = SiegeData.get(player.server);
+        if (!data.readable()) {
+            SiegePlayers.unsupported(player);
+            return;
+        }
+        var result = buy(data, player.getUUID(), request, part -> inReach(player, part),
+                new ShopInventory(player.getInventory()), SiegePlayers.online(player.server));
+        if (result.result() == Shop.Result.BOUGHT) player.inventoryMenu.broadcastChanges();
+        PacketDistributor.sendToPlayer(player, result);
+    }
+
+    static Receipt buy(SiegeData data, UUID player, Buy request, Predicate<Cell> inReach,
+                       Shop.Inventory inventory, List<Participant> online) {
+        var siege = data.siege();
+        var offer = siege.repairOffer(player).filter(open -> open.token().equals(request.token()));
+        var result = Shop.Result.CLOSED;
+        if (offer.isPresent() && !data.repairs.requests.containsKey(player)) {
+            if (inReach.test(offer.get().part())) {
+                result = siege.buy(player, request.token(), request.number(), request.item(), inventory, online);
+            }
+            if (result == Shop.Result.CLOSED) data.repairs.cancel(data, player);
+            if (result == Shop.Result.BOUGHT) data.setDirty();
+        }
+        long balance = siege.view().map(view -> view.assets().coins()).orElse(0L);
+        return new Receipt(request.token(), request.number(), result, balance);
+    }
+
     // Damage and changes of phase for this tick take precedence over spending.
     void process(MinecraftServer server, SiegeData data) {
         if (requests.isEmpty()) return;
@@ -84,10 +126,7 @@ public final class CoreRepairs {
             var player = server.getPlayerList().getPlayer(id);
             var offer = siege.repairOffer(id);
             if (player == null || offer.isEmpty()) continue;
-            var pos = SiegeData.pos(offer.get().part());
-            if (player.isRemoved() || MiningWorlds.awaitingReturn(player)
-                    || player.level().dimension() != Level.OVERWORLD || !player.canInteractWithBlock(pos, 1)
-                    || !(player.level().getBlockState(pos).getBlock() instanceof CoreBlock)) {
+            if (!inReach(player, offer.get().part())) {
                 siege.closeRepair(id);
                 message(player, Result.CLOSED);
                 continue;
