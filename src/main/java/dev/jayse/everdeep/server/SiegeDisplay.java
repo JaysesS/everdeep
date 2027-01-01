@@ -59,7 +59,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         }
         if (result || view.stage() == Siege.Stage.REWARD && notice.event() != Participant.Event.ACCESS
                 && !siege.awaitingSafeReturn(member.id())) {
-            RewardPackets.update(member.id(), view, notice.announcement(), reward);
+            RewardPackets.update(member.id(), siege.battleId(), view, notice.announcement(), reward);
         }
     }
 

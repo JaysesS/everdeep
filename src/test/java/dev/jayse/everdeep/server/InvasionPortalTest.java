@@ -210,7 +210,7 @@ class InvasionPortalTest {
         assertEquals(1, closed.rewards().count(WaveRewards.Bonus.CORE));
         assertEquals(Siege.Admission.VICTOR, closed.admission(voter));
         var packets = new ArrayList<RewardPackets.Choice>();
-        RewardPackets.update(voter, closed, false, packets::add);
+        RewardPackets.update(voter, siege.battleId(), closed, false, packets::add);
         assertEquals(1, packets.size());
         assertTrue(packets.getFirst().options().isEmpty());
         assertTrue(notices.isEmpty());

@@ -134,9 +134,11 @@ public final class SiegeServer {
         } else if (view.stage() == Siege.Stage.REWARD) {
             siege.advanceVote(1, online, server.overworld().random::nextInt);
             var latest = siege.view().orElseThrow();
-            if (latest.stage() != Siege.Stage.REWARD || !view.awaitingPortal() && latest.awaitingPortal()) {
-                data.checkpoint(server);
-            } else if (!latest.awaitingPortal()) data.setDirty();
+            if (view.awaitingPortal()) {
+                if (!latest.awaitingPortal()) data.checkpoint(server);
+            } else if (latest.stage() != Siege.Stage.REWARD || latest.awaitingPortal()) {
+                data.checkpointRewards(server);
+            } else data.setDirty();
         }
     }
 

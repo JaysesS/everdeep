@@ -284,6 +284,7 @@ public final class Siege {
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private final Map<UUID, ObserverOutcome> observerOutcomes = new HashMap<>();
     private final Map<UUID, Integer> lossesBeforeDeath = new HashMap<>();
+    private boolean repairDiscountUnlocked;
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
@@ -1787,14 +1788,28 @@ public final class Siege {
         }
     }
 
+    public boolean repairDiscountUnlocked() {
+        return repairDiscountUnlocked;
+    }
+
+    public void unlockRepairDiscount() {
+        repairDiscountUnlocked = true;
+    }
+
     public boolean openVote(List<Participant> online) {
         if (paused || current == null || current.stage != Stage.RETURNING
                 || online.stream().anyMatch(member -> current.revivals.containsKey(member.id())
                         || current.defenders.contains(member.id()) && awaitingSafeReturn(member.id()))) return false;
+        var offer = current.rewards.offer(repairDiscountUnlocked, planner.rewardDraw());
         current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
-                Set.of(), current.deployed, Map.of(), current.rewards, current.assets, current.revivals);
+                Set.of(), current.deployed, Map.of(), offer, current.assets, current.revivals);
         online.forEach(member -> member.send(current, true));
         return true;
+    }
+
+    public boolean vote(long ballot, int wave, UUID player, int option, List<Participant> online, IntUnaryOperator draw) {
+        if (ballot != battleId || current == null || option < 0 || option >= current.rewards.options().size()) return false;
+        return vote(wave, player, current.rewards.options().get(option), online, draw);
     }
 
     public boolean vote(int wave, UUID player, WaveRewards.Bonus bonus, List<Participant> online,

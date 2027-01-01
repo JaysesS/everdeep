@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -9,18 +10,28 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 
-public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonus> votes) {
-    public enum Bonus { CORE, HEART, DAMAGE }
+public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonus> votes, List<Bonus> options) {
+    public enum Bonus { CORE, HEART, DAMAGE, WALL, DISCOUNT }
 
     public static final WaveRewards NONE = new WaveRewards(Map.of(), null, Map.of());
 
     public WaveRewards {
         earned = Map.copyOf(earned);
         votes = Map.copyOf(votes);
+        options = List.copyOf(options);
     }
 
-    public List<Bonus> options() {
-        return List.of(Bonus.CORE, Bonus.HEART, Bonus.DAMAGE);
+    // Before format 22 all ballots had these three buttons in this order.
+    public WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonus> votes) {
+        this(earned, last, votes, List.of(Bonus.CORE, Bonus.HEART, Bonus.DAMAGE));
+    }
+
+    WaveRewards offer(boolean discount, IntUnaryOperator draw) {
+        var pool = new ArrayList<>(List.of(Bonus.CORE, Bonus.HEART, Bonus.DAMAGE, Bonus.WALL));
+        if (discount) pool.add(Bonus.DISCOUNT);
+        var shown = new ArrayList<Bonus>();
+        while (shown.size() < 3) shown.add(pool.remove(draw.applyAsInt(pool.size())));
+        return new WaveRewards(earned, last, Map.of(), shown);
     }
 
     public int count(Bonus bonus) {
@@ -43,9 +54,10 @@ public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonu
     }
 
     WaveRewards vote(UUID player, Bonus bonus) {
+        if (votes.get(player) == bonus) return this;
         var updated = new HashMap<>(votes);
         updated.put(player, bonus);
-        return new WaveRewards(earned, last, updated);
+        return new WaveRewards(earned, last, updated, options);
     }
 
     WaveRewards resolve(Set<UUID> eligible, IntUnaryOperator draw) {
@@ -61,6 +73,6 @@ public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Bonu
         var updated = new EnumMap<Bonus, Integer>(Bonus.class);
         updated.putAll(earned);
         updated.merge(winner, 1, Integer::sum);
-        return new WaveRewards(updated, winner, Map.of());
+        return new WaveRewards(updated, winner, Map.of(), options);
     }
 }

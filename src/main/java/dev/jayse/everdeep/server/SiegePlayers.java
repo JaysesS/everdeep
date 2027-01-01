@@ -132,6 +132,7 @@ public final class SiegePlayers {
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
                 notice -> {
                     var data = SiegeData.get(player.server);
+                    data.beforeRewardNotice(notice, () -> data.checkpoint(player.server));
                     display.deliver(data, notice, () -> member(player),
                             () -> data.waitingMode.apply(player),
                             () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));

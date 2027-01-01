@@ -46,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 21;
+    static final int FORMAT = 22;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -63,6 +63,7 @@ public final class SiegeData extends SavedData {
     private final Set<UUID> deathsDuringRecount = new HashSet<>();
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
+    private WaveRewards recordedRewards;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
     private CompoundTag unsupported;
     private SiegeWalls walls;
@@ -140,6 +141,23 @@ public final class SiegeData extends SavedData {
         setDirty();
         server.overworld().getDataStorage().save();
         IOUtilities.waitUntilIOWorkerComplete();
+    }
+
+    void beforeRewardNotice(Participant.Notice notice, Runnable checkpoint) {
+        if (!notice.paused() && (notice.rewardResult() || notice.view().stage() == Siege.Stage.REWARD)) {
+            recordRewards(notice.view().rewards(), checkpoint);
+        }
+    }
+
+    public void checkpointRewards(MinecraftServer server) {
+        recordRewards(siege.view().orElseThrow().rewards(), () -> checkpoint(server));
+    }
+
+    private void recordRewards(WaveRewards rewards, Runnable checkpoint) {
+        // All recipients and countdown updates share one immutable ballot until a vote changes.
+        if (recordedRewards == rewards) return;
+        checkpoint.run();
+        recordedRewards = rewards;
     }
 
     public Siege siege() {
@@ -295,6 +313,7 @@ public final class SiegeData extends SavedData {
             var entry = (CompoundTag) item;
             data.siege.restorePushProtection(entry.getUUID("enemy"), entry.getLong("until"));
         }
+        if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }
@@ -634,7 +653,11 @@ public final class SiegeData extends SavedData {
         var votes = new HashMap<UUID, Bonus>();
         var saved = tag.getCompound("votes");
         for (var key : saved.getAllKeys()) votes.put(UUID.fromString(key), Bonus.valueOf(saved.getString(key)));
-        return new WaveRewards(earned, tag.contains("last") ? Bonus.valueOf(tag.getString("last")) : null, votes);
+        var last = tag.contains("last") ? Bonus.valueOf(tag.getString("last")) : null;
+        if (!tag.contains("rewardOptions")) return new WaveRewards(earned, last, votes);
+        var options = tag.getList("rewardOptions", Tag.TAG_STRING).stream()
+                .map(item -> Bonus.valueOf(item.getAsString())).toList();
+        return new WaveRewards(earned, last, votes, options);
     }
 
     private static void writeRewards(CompoundTag tag, WaveRewards rewards) {
@@ -645,6 +668,9 @@ public final class SiegeData extends SavedData {
         var votes = new CompoundTag();
         rewards.votes().forEach((id, bonus) -> votes.putString(id.toString(), bonus.name()));
         tag.put("votes", votes);
+        var options = new ListTag();
+        rewards.options().forEach(bonus -> options.add(StringTag.valueOf(bonus.name())));
+        tag.put("rewardOptions", options);
     }
 
     private static Map<UUID, Long> readSequences(CompoundTag tag, String key) {
@@ -724,6 +750,7 @@ public final class SiegeData extends SavedData {
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
         if (awaitingEnemies()) tag.put("deathsDuringRecount", writeIds(deathsDuringRecount));
         tag.putLong("battleId", siege.battleId());
+        tag.putBoolean("repairDiscountUnlocked", siege.repairDiscountUnlocked());
         tag.putBoolean("paused", siege.paused());
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());

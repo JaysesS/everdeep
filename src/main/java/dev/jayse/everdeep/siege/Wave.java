@@ -59,7 +59,12 @@ public record Wave(int number, int participants, List<Group> groups, Cell portal
     public record Lava(int y, boolean source) {}
 
     public record Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded,
-                          Function<Cell, Lava> lavaSurface, IntUnaryOperator eventDraw) {
+                          Function<Cell, Lava> lavaSurface, IntUnaryOperator eventDraw, IntUnaryOperator rewardDraw) {
+        public Planner(IntUnaryOperator draw, Function<Cell, Cell> surface, BiPredicate<Integer, Integer> loaded,
+                       Function<Cell, Lava> lavaSurface, IntUnaryOperator eventDraw) {
+            this(draw, surface, loaded, lavaSurface, eventDraw, draw);
+        }
+
         private Enemy regular(boolean moat) {
             int choice = draw.applyAsInt(REGULARS.size() + (moat ? 1 : 0));
             return choice == REGULARS.size() ? Enemy.FIRE_ZOMBIE : REGULARS.get(choice);

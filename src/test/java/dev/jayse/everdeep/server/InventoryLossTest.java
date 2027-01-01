@@ -513,7 +513,7 @@ class InventoryLossTest {
         assertTrue(siege.vote(1, ally.id(), WaveRewards.Bonus.CORE, online, n -> fail()));
         var preparation = siege.view().orElseThrow();
         var result = SiegeMessages.result(preparation);
-        assertEquals(new Choice(1, 0, List.of(), -1, false), miner.choices.getLast());
+        assertEquals(new Choice(siege.battleId(), 1, 0, List.of(), -1, false), miner.choices.getLast());
         assertTrue(miner.chat.contains(result));
         assertTrue(miner.chat.contains(SiegeMessages.loading(preparation)));
         assertTrue(miner.bar.getLast().getSiblings().contains(result));
