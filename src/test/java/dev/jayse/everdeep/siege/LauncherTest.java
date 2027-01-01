@@ -38,11 +38,10 @@ class LauncherTest implements Weapon.Field {
     }
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
-    @Override public boolean visible(Cell pos, Weapon.Target target) { return !target.id().equals(behindWall); }
-    @Override public boolean exposed(Weapon.Target impact, Weapon.Target target) {
-        assertEquals(first, impact.id());
-        return !target.id().equals(behindWall);
+    @Override public double obstruction(Cell origin, Projectile.Path path) {
+        return path.to().z() < 0 ? 0 : Double.POSITIVE_INFINITY;
     }
+    @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
     @Override public void hit(Weapon.Shot shot) {
         shots.add(shot);
         for (var hit : shot.hits()) health.compute(hit.id(), (id, value) -> value - shot.damage());
@@ -59,13 +58,14 @@ class LauncherTest implements Weapon.Field {
         assertEquals(1, siege.loadWeapon(player, gun, LAUNCHER, 1));
         at(first, 9.5, 0, 0);
         at(behindWall, 9, 0, -1);
-        at(second, 11.5, 0, 0);
+        at(second, 11.2, 0, 0);
         at(far, 9.5, 0, 3);
         at(above, 9.5, 2.001, 0);
         at(ordinary, 9, 0, 0);
         at(player.id(), 9.2, 0, 0);
         battle(behindWall, far, first, second, above);
         assertTrue(siege.fireWeapon(gun, 1, this));
+        ProjectileTest.land(siege, 1, this);
         assertFalse(siege.fireWeapon(gun, 100, this));
         assertEquals(1, shots.size());
         var shot = shots.getFirst();
@@ -83,12 +83,13 @@ class LauncherTest implements Weapon.Field {
         var second = new UUID(1, 3);
         assertTrue(siege.installWeapon(player, gun, LAUNCHER, GearRarity.COMMON, 0, () -> true));
         assertEquals(1, siege.loadWeapon(player, gun, LAUNCHER, 1));
-        mobs.put(first, new Weapon.Target(first, Math.copySign(3.5, x), 70.5, .5));
+        mobs.put(first, new Weapon.Target(first, Math.copySign(3.8, x), 70.5, .5));
         mobs.put(second, new Weapon.Target(second, x, 70.5, 2.1));
         health.put(first, 20d);
         health.put(second, 20d);
         battle(first, second);
         assertTrue(siege.fireWeapon(gun, 1, this));
+        ProjectileTest.land(siege, 1, this);
         assertEquals(expected, shots.getFirst().hits().size());
     }
 
@@ -105,14 +106,15 @@ class LauncherTest implements Weapon.Field {
         assertEquals(1, game.loadWeapon(player, pos, LAUNCHER, 1));
         var left = reverse ? second : first;
         var right = reverse ? first : second;
-        mobs.put(left, new Weapon.Target(left, 63.97, 63.98, 63.98));
-        mobs.put(right, new Weapon.Target(right, x, 65.18, 65.26));
+        mobs.put(left, new Weapon.Target(left, 63.97, 63.98, 63.98, 0, .9, .3));
+        mobs.put(right, new Weapon.Target(right, x, 65.18, 65.26, 0, .9, .3));
         health.put(first, 20d);
         health.put(second, 20d);
         assertTrue(game.advance(group.preparationTicks(), List.of(player)));
         var ids = List.of(first, second).iterator();
         assertTrue(game.deploy(enemy -> ids.hasNext() ? ids.next() : null));
         assertTrue(game.fireWeapon(pos, 1, this));
+        ProjectileTest.land(game, 1, this);
         assertEquals(expected, shots.getFirst().hits().size());
     }
 
@@ -130,6 +132,7 @@ class LauncherTest implements Weapon.Field {
         if (reverse) battle(other, first);
         else battle(first, other);
         assertTrue(siege.fireWeapon(pos, 1, this));
+        ProjectileTest.land(siege, 1, this);
         assertEquals(new UUID(1, expected), shots.getFirst().target().id());
     }
 
@@ -145,6 +148,7 @@ class LauncherTest implements Weapon.Field {
         assertFalse(siege.fireWeapon(gun, 1, this));
         at(first, range, 0, 0);
         assertTrue(siege.fireWeapon(gun, 2, this));
+        ProjectileTest.land(siege, 2, this);
         assertEquals(63, shots.getFirst().remaining());
         assertEquals(range, shots.getFirst().range());
         assertEquals(5, shots.getFirst().damage());

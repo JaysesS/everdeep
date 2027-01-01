@@ -21,10 +21,17 @@ public final class TurretOverlay {
     @SubscribeEvent
     public static void receive(ClientChatReceivedEvent.System event) {
         if (!event.isOverlay() || !(event.getMessage().getContents() instanceof TranslatableContents text)
-                || !(text.getKey().equals("everdeep.turret.shot") || text.getKey().equals("everdeep.launcher.shot"))) return;
+                || !isWeaponMessage(text.getKey())) return;
         event.setCanceled(true);
         shot = event.getMessage();
         ticks = 40;
+    }
+
+    private static boolean isWeaponMessage(String key) {
+        return switch (key) {
+            case "everdeep.turret.shot", "everdeep.launcher.shot", "everdeep.weapon.blocked", "everdeep.weapon.miss" -> true;
+            default -> false;
+        };
     }
 
     @SubscribeEvent

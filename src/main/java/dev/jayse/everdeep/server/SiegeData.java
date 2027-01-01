@@ -10,6 +10,7 @@ import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Projectile;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Weapon;
 import dev.jayse.everdeep.siege.Wave;
@@ -44,7 +45,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 15;
+    static final int FORMAT = 16;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -257,6 +258,13 @@ public final class SiegeData extends SavedData {
                     entry.getInt(entry.contains("ammo") ? "ammo" : "arrows"),
                     entry.getLong("battle"), entry.getLong("readyAt"));
             data.siege.restoreWeapon(cell(BlockPos.of(entry.getLong("pos"))), weapon, worldTime);
+        }
+        for (var item : tag.getList("projectiles", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            var direction = new Projectile.Point(entry.getDouble("dx"), entry.getDouble("dy"), entry.getDouble("dz"));
+            data.siege.restoreProjectile(new Projectile(entry.getLong("battle"), cell(BlockPos.of(entry.getLong("pos"))),
+                    Weapon.Kind.valueOf(entry.getString("kind")), direction, entry.getInt("range"), entry.getInt("remaining"),
+                    entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, entry.getLong("lastTick"))));
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
@@ -699,6 +707,23 @@ public final class SiegeData extends SavedData {
             weapons.add(entry);
         }
         tag.put("weapons", weapons);
+        var projectiles = new ListTag();
+        for (var projectile : siege.projectiles()) {
+            var entry = new CompoundTag();
+            entry.putLong("battle", projectile.battle());
+            entry.putLong("pos", pos(projectile.origin()).asLong());
+            entry.putString("kind", projectile.kind().name());
+            entry.putDouble("dx", projectile.direction().x());
+            entry.putDouble("dy", projectile.direction().y());
+            entry.putDouble("dz", projectile.direction().z());
+            entry.putInt("range", projectile.range());
+            entry.putInt("remaining", projectile.remaining());
+            entry.putDouble("damage", projectile.damage());
+            entry.putInt("age", projectile.age());
+            entry.putLong("lastTick", projectile.lastTick());
+            projectiles.add(entry);
+        }
+        tag.put("projectiles", projectiles);
         tag.put("returns", writeIds(siege.pendingReturns()));
         tag.put("siegeMembers", writeIds(siege.siegeMembers()));
         tag.put("inventoryLosses", writeSequences(siege.inventoryLosses()));

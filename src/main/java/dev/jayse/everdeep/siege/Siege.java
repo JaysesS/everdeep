@@ -237,6 +237,7 @@ public final class Siege {
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
     private final Map<Cell, Weapon> weapons = new LinkedHashMap<>();
+    private final List<Projectile> projectiles = new ArrayList<>();
     private final Set<Cell> dismantlingWeapons = new HashSet<>();
     private final Set<Cell> dismantling = new HashSet<>();
     private final Map<UUID, Offer> repairs = new HashMap<>();
@@ -776,10 +777,33 @@ public final class Siege {
         if (target == null) return false;
         var fired = weapon.fired(battleId, tick);
         weapons.put(pos, fired);
-        var hits = fired.hits(target, current.enemies(), field);
         double damage = damageToEnemy(target.id(), fired.kind().damage);
-        field.hit(new Weapon.Shot(fired.kind(), pos, hits, damage, fired.ammo(), fired.range()));
+        projectiles.add(Projectile.launch(battleId, pos, fired, target, damage, tick));
         return true;
+    }
+
+    public List<Projectile> projectiles() { return List.copyOf(projectiles); }
+
+    public void restoreProjectile(Projectile flight) {
+        if (current == null || current.stage != Stage.BATTLE || current.defeatPending() || current.remaining() <= 0
+                || battleId != flight.battle() || !Construction.inside(current.center, flight.origin())
+                || !flight.inFlight() || projectiles.contains(flight)) return;
+        projectiles.add(flight);
+    }
+
+    public boolean advanceProjectiles(long tick, Weapon.Field field) {
+        if (!canDeploy(battleId) || projectiles.isEmpty()) return false;
+        boolean moved = false;
+        var flights = projectiles.listIterator();
+        while (flights.hasNext() && current.remaining() > 0) {
+            var flight = flights.next();
+            if (flight.lastTick() >= tick) continue;
+            var next = flight.step(tick, current.enemies(), field);
+            if (next == null) flights.remove();
+            else flights.set(next);
+            moved = true;
+        }
+        return moved;
     }
 
     private boolean canUseCore(Participant player, Cell part) {
@@ -1456,6 +1480,7 @@ public final class Siege {
             lastDefeat = defeat;
             machines.clear();
             weapons.clear();
+            projectiles.clear();
             completedRevivals.clear();
             current = null;
             expeditions.closeAfter(battleId++);
@@ -1470,6 +1495,7 @@ public final class Siege {
         offlineDefenders.clear();
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
+        projectiles.clear();
         var revivals = new HashMap<>(current.revivals);
         current.fallen.forEach(id -> revivals.put(id, nextRevival(id)));
         expeditions.closeAfter(battleId++);

@@ -1,7 +1,6 @@
 package dev.jayse.everdeep.siege;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
+import dev.jayse.everdeep.siege.Projectile.Point;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -12,61 +11,45 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     static final double BLAST_RADIUS = 2;
 
     public enum Kind {
-        TURRET(6), LAUNCHER(5);
+        TURRET(6, 2), LAUNCHER(5, 1);
 
         final double damage;
+        final int speed;
 
-        Kind(double damage) { this.damage = damage; }
+        Kind(double damage, int speed) {
+            this.damage = damage;
+            this.speed = speed;
+        }
+
+        int range(GearRarity rarity) {
+            return this == TURRET ? 12 + 2 * rarity.ordinal() : 10 + rarity.ordinal();
+        }
     }
 
     public interface Field {
         Target target(UUID id);
-        boolean visible(Cell pos, Target target);
-        boolean exposed(Target impact, Target target);
+        double obstruction(Cell origin, Projectile.Path path);
+        void fly(Kind kind, Projectile.Path path);
         void hit(Shot shot);
     }
 
-    public record Target(UUID id, double x, double y, double z) {
-        Point center() { return new Point(x, y, z); }
-    }
-
-    record Point(double x, double y, double z) {
-        static Point center(Cell pos) { return new Point(pos.x() + .5, pos.y() + .5, pos.z() + .5); }
-
-        private BigDecimal preciseDistanceSquared(Point other) {
-            return BigDecimal.valueOf(x).subtract(BigDecimal.valueOf(other.x)).pow(2)
-                    .add(BigDecimal.valueOf(y).subtract(BigDecimal.valueOf(other.y)).pow(2))
-                    .add(BigDecimal.valueOf(z).subtract(BigDecimal.valueOf(other.z)).pow(2));
+    public record Target(UUID id, Point center, Point min, Point max) {
+        public Target(UUID id, double x, double y, double z, double halfX, double halfY, double halfZ) {
+            this(id, new Point(x, y, z), new Point(x - halfX, y - halfY, z - halfZ),
+                    new Point(x + halfX, y + halfY, z + halfZ));
         }
 
-        double distanceSquared(Point other) {
-            double dx = x - other.x;
-            double dy = y - other.y;
-            double dz = z - other.z;
-            return dx * dx + dy * dy + dz * dz;
+        public Target(UUID id, double x, double y, double z) {
+            this(id, x, y, z, .3, .9, .3);
         }
 
-        // Cover both endpoints, three axes and rounding in the sum. This only selects the exact comparison.
-        private double uncertainty(double radius) {
-            double scale = Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))) + radius;
-            return 16 * Math.ulp(scale) * radius;
-        }
-
-        boolean within(Point other, double radius) {
-            double difference = distanceSquared(other) - radius * radius;
-            if (Math.abs(difference) > uncertainty(radius)) return difference < 0;
-            return Double.isFinite(difference)
-                    && preciseDistanceSquared(other).compareTo(BigDecimal.valueOf(radius).pow(2)) <= 0;
-        }
-
-        int compareDistance(Point a, Point b, double range) {
-            double difference = distanceSquared(a) - distanceSquared(b);
-            if (Math.abs(difference) > 2 * uncertainty(range)) return Double.compare(difference, 0);
-            return preciseDistanceSquared(a).compareTo(preciseDistanceSquared(b));
+        double entry(Projectile.Path path) {
+            return path.entry(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
         }
     }
 
-    public record Shot(Kind kind, Cell origin, List<Target> hits, double damage, int remaining, int range) {
+    public record Shot(Kind kind, Cell origin, Point point, boolean blocked, List<Target> hits,
+                       double damage, int remaining, int range) {
         public Target target() { return hits.getFirst(); }
 
         public boolean visibleTo(double x, double y, double z) {
@@ -81,7 +64,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     }
 
     public int range() {
-        return kind == Kind.TURRET ? 12 + 2 * rarity.ordinal() : 10 + rarity.ordinal();
+        return kind.range(rarity);
     }
 
     public int interval() {
@@ -118,23 +101,9 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
                 int order = start.compareDistance(target.center(), chosen.center(), range());
                 if (order > 0 || order == 0 && id.compareTo(chosen.id()) >= 0) continue;
             }
-            if (!field.visible(pos, target)) continue;
+            if (field.obstruction(pos, new Projectile.Path(start, target.center())) <= 1) continue;
             chosen = target;
         }
         return chosen;
-    }
-
-    List<Target> hits(Target impact, Set<UUID> enemies, Field field) {
-        if (kind == Kind.TURRET) return List.of(impact);
-        var hits = new ArrayList<Target>();
-        hits.add(impact);
-        for (var id : enemies) {
-            if (id.equals(impact.id())) continue;
-            var target = field.target(id);
-            if (target == null || !id.equals(target.id())) continue;
-            if (impact.center().within(target.center(), BLAST_RADIUS)
-                    && field.exposed(impact, target)) hits.add(target);
-        }
-        return List.copyOf(hits);
     }
 }

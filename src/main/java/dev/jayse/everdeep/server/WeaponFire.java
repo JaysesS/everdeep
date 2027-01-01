@@ -3,12 +3,15 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.gear.WeaponItem;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.Projectile;
 import dev.jayse.everdeep.siege.Weapon;
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -20,6 +23,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -34,11 +39,17 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
     static void tick(ServerLevel level, SiegeData data) {
         var siege = data.siege();
         var field = new WeaponFire(level, siege.battleId());
+        long tick = level.getGameTime();
+        if (siege.advanceProjectiles(tick, field)) data.setDirty();
         for (var cell : siege.installedWeapons()) {
             var pos = SiegeData.pos(cell);
             if (!level.isLoaded(pos)) continue;
             var actual = level.getBlockState(pos).getBlock() instanceof WeaponBlock block ? block.kind() : null;
-            if (siege.discardUnmatchedWeapon(cell, actual) || siege.fireWeapon(cell, level.getGameTime(), field)) {
+            if (siege.discardUnmatchedWeapon(cell, actual)) {
+                data.setDirty();
+            } else if (siege.fireWeapon(cell, tick, field)) {
+                level.playSound(null, pos, actual == Weapon.Kind.LAUNCHER ? SoundEvents.PISTON_EXTEND
+                        : SoundEvents.CROSSBOW_SHOOT, SoundSource.BLOCKS, 1, 1);
                 data.setDirty();
             }
         }
@@ -53,36 +64,26 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
     @Override public Weapon.Target target(UUID id) {
         var mob = enemy(id);
         if (mob == null) return null;
-        var point = mob.getBoundingBox().getCenter();
-        return new Weapon.Target(id, point.x, point.y, point.z);
+        var box = mob.getBoundingBox();
+        var center = box.getCenter();
+        return new Weapon.Target(id, new Projectile.Point(center.x, center.y, center.z),
+                new Projectile.Point(box.minX, box.minY, box.minZ), new Projectile.Point(box.maxX, box.maxY, box.maxZ));
     }
 
-    @Override public boolean visible(Cell pos, Weapon.Target target) {
-        return visible(this::collision, pos, target);
+    @Override public double obstruction(Cell origin, Projectile.Path path) {
+        return obstruction(pos -> level.getBlockState(pos).getCollisionShape(level, pos), origin, path);
     }
 
-    @Override public boolean exposed(Weapon.Target impact, Weapon.Target target) {
-        return exposed(this::collision, impact, target);
+    private static Vec3 vector(Projectile.Point point) {
+        return new Vec3(point.x(), point.y(), point.z());
     }
 
-    private VoxelShape collision(BlockPos block) {
-        return level.getBlockState(block).getCollisionShape(level, block);
-    }
-
-    static boolean visible(Function<BlockPos, VoxelShape> collision, Cell pos, Weapon.Target target) {
-        var origin = SiegeData.pos(pos);
-        return clear(collision, origin, Vec3.atCenterOf(origin), target);
-    }
-
-    static boolean exposed(Function<BlockPos, VoxelShape> collision, Weapon.Target impact, Weapon.Target target) {
-        return clear(collision, null, new Vec3(impact.x(), impact.y(), impact.z()), target);
-    }
-
-    private static boolean clear(Function<BlockPos, VoxelShape> collision, BlockPos origin, Vec3 start, Weapon.Target target) {
-        var end = new Vec3(target.x(), target.y(), target.z());
+    static double obstruction(Function<BlockPos, VoxelShape> collision, Cell source, Projectile.Path path) {
+        var origin = source == null ? null : SiegeData.pos(source);
         var neighbor = new BlockPos.MutableBlockPos();
-        return BlockGetter.traverseBlocks(start, end, collision, (shapes, block) -> {
-            if (!block.equals(origin) && shapes.apply(block).clip(start, end, block) != null) return false;
+        double[] first = {Double.POSITIVE_INFINITY};
+        return BlockGetter.traverseBlocks(vector(path.from()), vector(path.to()), collision, (shapes, block) -> {
+            if (!block.equals(origin)) first[0] = Math.min(first[0], entry(path, block, shapes.apply(block)));
             // Fences, walls and moving blocks can protrude through the face of an adjacent cell.
             for (var side : SIDES) {
                 neighbor.setWithOffset(block, side);
@@ -91,14 +92,35 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
                 var axis = side.getAxis();
                 boolean protrudes = side.getAxisDirection() == Direction.AxisDirection.POSITIVE
                         ? shape.min(axis) < 0 : shape.max(axis) > 1;
-                if (protrudes && shape.clip(start, end, neighbor) != null) return false;
+                if (protrudes) first[0] = Math.min(first[0], entry(path, neighbor, shape));
             }
             return null;
-        }, shapes -> true);
+        }, shapes -> first[0]);
+    }
+
+    private static double entry(Projectile.Path path, BlockPos pos, VoxelShape shape) {
+        double first = Double.POSITIVE_INFINITY;
+        if (shape.isEmpty()) return first;
+        for (var box : shape.toAabbs()) {
+            double contact = path.entry(pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,
+                    pos.getX() + box.maxX, pos.getY() + box.maxY, pos.getZ() + box.maxZ);
+            first = Math.min(first, contact);
+        }
+        return first;
+    }
+
+    @Override public void fly(Weapon.Kind kind, Projectile.Path path) {
+        var start = vector(path.from());
+        var end = vector(path.to());
+        var particle = kind == Weapon.Kind.TURRET ? ParticleTypes.CRIT
+                : new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(Items.COBBLESTONE));
+        for (int step = 1; step <= 3; step++) {
+            var point = start.lerp(end, step / 3.0);
+            level.sendParticles(particle, point.x, point.y, point.z, 1, 0, 0, 0, 0);
+        }
     }
 
     @Override public void hit(Weapon.Shot shot) {
-        var target = shot.target();
         var pos = SiegeData.pos(shot.origin());
         var start = Vec3.atCenterOf(pos);
         boolean stone = shot.kind() == Weapon.Kind.LAUNCHER;
@@ -110,17 +132,11 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
             return new Health(mob.getDisplayName(), mob.getHealth());
         }, level.players().stream().map(player -> new Viewer(player.position(),
                 message -> player.displayClientMessage(message, true))).toList());
-        level.playSound(null, pos, stone ? SoundEvents.PISTON_EXTEND : SoundEvents.CROSSBOW_SHOOT,
-                SoundSource.BLOCKS, 1, 1);
-        var end = new Vec3(target.x(), target.y(), target.z());
-        if (stone) {
-            level.playSound(null, BlockPos.containing(end), SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 1, .7f);
-            level.sendParticles(ParticleTypes.POOF, end.x, end.y, end.z, 12, .5, .5, .5, .08);
-        }
-        for (int step = 1; step <= 8; step++) {
-            var point = start.lerp(end, step / 8.0);
-            level.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z, 1, 0, 0, 0, 0);
-        }
+        if (!shot.blocked() && shot.hits().isEmpty()) return;
+        var end = vector(shot.point());
+        level.playSound(null, BlockPos.containing(end), stone ? SoundEvents.STONE_BREAK : SoundEvents.ARROW_HIT,
+                SoundSource.BLOCKS, 1, stone ? .7f : 1);
+        if (stone) level.sendParticles(ParticleTypes.POOF, end.x, end.y, end.z, 12, .5, .5, .5, .08);
     }
 
     record Viewer(Vec3 position, Consumer<Component> show) {}
@@ -133,16 +149,21 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
 
     static void apply(Weapon.Shot shot, Damage damage, Iterable<Viewer> viewers) {
         var ammo = WeaponItem.ammo(shot.kind(), shot.remaining());
+        var hits = new ArrayList<Health>();
+        for (var target : shot.hits()) {
+            var hit = damage.hurt(target.id(), (float) shot.damage());
+            if (hit != null) hits.add(hit);
+        }
         Component message;
-        if (shot.kind() == Weapon.Kind.TURRET) {
-            var hit = damage.hurt(shot.target().id(), (float) shot.damage());
-            if (hit == null) return;
+        if (hits.isEmpty()) {
+            message = Component.translatable(shot.blocked() ? "everdeep.weapon.blocked" : "everdeep.weapon.miss",
+                    ammo, shot.range());
+        } else if (shot.kind() == Weapon.Kind.TURRET) {
+            var hit = hits.getFirst();
             message = Component.translatable("everdeep.turret.shot", hit.name(), hit.remaining(), ammo, shot.range());
         } else {
             var group = Component.empty();
-            for (var target : shot.hits()) {
-                var hit = damage.hurt(target.id(), (float) shot.damage());
-                if (hit == null) continue;
+            for (var hit : hits) {
                 if (!group.getSiblings().isEmpty()) group.append(", ");
                 group.append(Component.translatable("everdeep.launcher.hit", hit.name(), hit.remaining()));
             }

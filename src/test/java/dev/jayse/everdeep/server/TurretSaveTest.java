@@ -3,6 +3,8 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Projectile;
+import dev.jayse.everdeep.siege.ProjectileTest;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Weapon;
 import dev.jayse.everdeep.siege.Wave;
@@ -19,6 +21,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.TagParser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,8 +37,8 @@ class TurretSaveTest implements Weapon.Field {
     private final List<Weapon.Shot> hits = new ArrayList<>();
 
     @Override public Weapon.Target target(UUID id) { return new Weapon.Target(id, -26, 73, -4); }
-    @Override public boolean visible(Cell pos, Weapon.Target target) { return true; }
-    @Override public boolean exposed(Weapon.Target impact, Weapon.Target target) { return fail(); }
+    @Override public double obstruction(Cell origin, Projectile.Path path) { return Double.POSITIVE_INFINITY; }
+    @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
     @Override public void hit(Weapon.Shot shot) { hits.add(shot); }
 
     private CompoundTag save() throws IOException {
@@ -43,30 +47,65 @@ class TurretSaveTest implements Weapon.Field {
         return NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
     }
 
-    @Test
-    void theFirstShotIsNotReplayedAndAnOlderClockCannotStallTheWeapon() throws IOException {
-        assertTrue(siege.installWeapon(owner, tower, Weapon.Kind.TURRET, GearRarity.EPIC, 0, () -> true));
-        siege.loadWeapon(owner, tower, Weapon.Kind.TURRET, 2);
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void theFirstShotIsNotReplayedAndAnOlderClockCannotStallTheWeapon(Weapon.Kind kind) throws IOException {
+        assertTrue(siege.installWeapon(owner, tower, kind, GearRarity.EPIC, 0, () -> true));
+        siege.loadWeapon(owner, tower, kind, 2);
         siege.advance(wave.preparationTicks(), team);
         siege.deploy(group -> new UUID(2, 1));
         assertTrue(siege.fireWeapon(tower, 300, this));
+        assertTrue(siege.advanceProjectiles(301, this));
+        assertTrue(hits.isEmpty());
         assertTrue(siege.pauseIfNeeded(List.of()));
         var tag = save();
         var loaded = SiegeData.load(tag, ZOMBIES, 302).siege();
         assertEquals(siege.weaponAt(tower), loaded.weaponAt(tower));
         int interval = loaded.weaponAt(tower).orElseThrow().interval();
         assertFalse(loaded.fireWeapon(tower, 302, this));
+        assertEquals(siege.projectiles(), loaded.projectiles());
+        assertFalse(loaded.advanceProjectiles(303, this));
         assertTrue(loaded.resume(owner.id(), loaded.battleId(), team));
+        ProjectileTest.land(loaded, 303, this);
+        assertEquals(1, hits.size());
+        assertEquals(1, hits.getFirst().remaining());
         assertFalse(loaded.fireWeapon(tower, 300 + interval - 1, this));
         assertTrue(loaded.fireWeapon(tower, 300 + interval, this));
+        ProjectileTest.land(loaded, 300 + interval, this);
         assertEquals(2, hits.size());
         assertEquals(0, hits.getLast().remaining());
 
         var older = SiegeData.load(tag, ZOMBIES, 100).siege();
         assertTrue(older.resume(owner.id(), older.battleId(), team));
+        ProjectileTest.land(older, 100, this);
+        assertEquals(3, hits.size());
         assertFalse(older.fireWeapon(tower, 100 + interval - 1, this));
         assertTrue(older.fireWeapon(tower, 100 + interval, this));
+        ProjectileTest.land(older, 100 + interval, this);
+        assertEquals(4, hits.size());
         assertEquals(0, hits.getLast().remaining());
+    }
+
+    @Test
+    void aStoneInFlightSurvivesItsLaunchersRemovalAndCannotHitAgainAfterASecondSave() throws IOException {
+        var kind = Weapon.Kind.LAUNCHER;
+        assertTrue(siege.installWeapon(owner, tower, kind, GearRarity.RARE, 0, () -> true));
+        assertEquals(2, siege.loadWeapon(owner, tower, kind, 2));
+        assertTrue(siege.advance(wave.preparationTicks(), team));
+        assertTrue(siege.deploy(group -> new UUID(2, 1)));
+        assertTrue(siege.fireWeapon(tower, 300, this));
+        assertEquals(1, siege.removeWeapon(tower, kind).orElseThrow().ammo());
+        var data = SiegeData.load(save(), ZOMBIES, 300);
+        var restored = data.siege();
+        assertTrue(restored.weaponAt(tower).isEmpty());
+        assertTrue(restored.removeWeapon(tower, kind).isEmpty());
+        ProjectileTest.land(restored, 300, this);
+        assertEquals(1, hits.size());
+        assertEquals(new UUID(2, 1), hits.getFirst().target().id());
+        var after = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES, 314).siege();
+        assertTrue(after.projectiles().isEmpty());
+        assertFalse(after.advanceProjectiles(315, this));
+        assertEquals(1, hits.size());
     }
 
     @Test

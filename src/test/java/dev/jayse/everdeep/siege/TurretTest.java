@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.GearRarity.COMMON;
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
@@ -36,8 +37,10 @@ class TurretTest implements Weapon.Field {
     }
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
-    @Override public boolean visible(Cell pos, Weapon.Target target) { return !hidden.contains(target.id()); }
-    @Override public boolean exposed(Weapon.Target impact, Weapon.Target target) { return fail(); }
+    @Override public double obstruction(Cell origin, Projectile.Path path) {
+        return !hidden.isEmpty() && path.to().x() < gun.x() + .5 ? 0 : Double.POSITIVE_INFINITY;
+    }
+    @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
     @Override public void hit(Weapon.Shot shot) {
         shots.add(shot);
         health.compute(shot.target().id(), (id, value) -> value - shot.damage());
@@ -53,6 +56,7 @@ class TurretTest implements Weapon.Field {
         assertTrue(siege.advance(wave.preparationTicks(), team));
         assertTrue(siege.deploy(group -> zombie));
         assertTrue(siege.fireWeapon(gun, 1, this));
+        ProjectileTest.land(siege, 1, this);
         var shot = shots.getFirst();
         assertEquals(zombie, shot.target().id());
         assertEquals(0, shot.remaining());
@@ -76,6 +80,7 @@ class TurretTest implements Weapon.Field {
         assertFalse(siege.fireWeapon(gun, 0, this));
         at(zombie, range);
         assertTrue(siege.fireWeapon(gun, 1, this));
+        ProjectileTest.land(siege, 1, this);
         assertEquals(range, shots.getFirst().range());
         assertEquals(6, shots.getFirst().damage());
         assertFalse(siege.fireWeapon(gun, interval, this));
@@ -93,9 +98,11 @@ class TurretTest implements Weapon.Field {
         at(zombie, 5);
         at(nearest, -4);
         assertTrue(siege.fireWeapon(gun, 1, this));
+        ProjectileTest.land(siege, 1, this);
         assertEquals(nearest, shots.getLast().target().id());
         at(zombie, 3);
         assertTrue(siege.fireWeapon(gun, 101, this));
+        ProjectileTest.land(siege, 101, this);
         assertEquals(zombie, shots.getLast().target().id());
     }
 
@@ -107,19 +114,22 @@ class TurretTest implements Weapon.Field {
         assertTrue(siege.advance(wave.preparationTicks(), team));
         var ids = List.of(spider, zombie).iterator();
         assertTrue(siege.deploy(group -> ids.hasNext() ? ids.next() : null));
-        at(zombie, 5);
+        at(zombie, -5);
         hidden.add(zombie);
         assertFalse(siege.fireWeapon(gun, 0, this));
         assertEquals(3, siege.weaponAt(gun).orElseThrow().ammo());
         at(spider, 6);
         assertTrue(siege.fireWeapon(gun, 1, this));
+        ProjectileTest.land(siege, 1, this);
         assertEquals(spider, shots.getLast().target().id());
         hidden.clear();
         at(zombie, -6);
         assertTrue(siege.fireWeapon(gun, 101, this));
+        ProjectileTest.land(siege, 101, this);
         assertEquals(zombie, shots.getLast().target().id());
         assertTrue(siege.enemyDied(zombie, team));
         assertTrue(siege.fireWeapon(gun, 201, this));
+        ProjectileTest.land(siege, 201, this);
         assertEquals(spider, shots.getLast().target().id());
         assertEquals(0, shots.getLast().remaining());
     }
@@ -143,6 +153,7 @@ class TurretTest implements Weapon.Field {
             assertFalse(game.fireWeapon(cell, 100, this));
             assertEquals(1, game.weaponAt(cell).orElseThrow().ammo());
         }
+        ProjectileTest.land(game, 100, this);
         assertEquals(2, shots.size());
         assertEquals(20 - 2 * Weapon.Kind.TURRET.damage * bonus.attackMultiplier(), health.get(zombie), .00001);
     }
@@ -172,31 +183,36 @@ class TurretTest implements Weapon.Field {
         assertEquals(0, siege.weaponAt(edge).orElseThrow().ammo());
     }
 
-    @Test
-    void placingInBattleIncludingReinstallationWaitsAndReloadingPreservesTheTimer() {
+    @ParameterizedTest
+    @EnumSource(Weapon.Kind.class)
+    void placingInBattleIncludingReinstallationWaitsAndReloadingPreservesTheTimer(Weapon.Kind kind) {
         assertTrue(siege.advance(wave.preparationTicks(), team));
         assertTrue(siege.deploy(group -> zombie));
         at(zombie, 5);
-        assertTrue(siege.installWeapon(player, gun, Weapon.Kind.TURRET, COMMON, 10, () -> true));
+        assertTrue(siege.installWeapon(player, gun, kind, COMMON, 10, () -> true));
         int interval = siege.weaponAt(gun).orElseThrow().interval();
         var late = new Participant(new UUID(2, 2), OVERWORLD, true, false, notice -> {});
-        assertEquals(0, siege.loadWeapon(late, gun, Weapon.Kind.TURRET, 1));
-        assertEquals(1, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, 1));
+        assertEquals(0, siege.loadWeapon(late, gun, kind, 1));
+        assertEquals(1, siege.loadWeapon(player, gun, kind, 1));
         assertFalse(siege.fireWeapon(gun, 10 + interval - 1, this));
-        assertEquals(1, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, 1));
+        assertEquals(1, siege.loadWeapon(player, gun, kind, 1));
         assertTrue(siege.fireWeapon(gun, 10 + interval, this));
         int now = 11 + interval;
-        var packed = siege.dismantleWeapon(player, gun, Weapon.Kind.TURRET, false, () -> {
-            assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
+        var packed = siege.dismantleWeapon(player, gun, kind, false, () -> {
+            assertTrue(siege.removeWeapon(gun, kind).isEmpty());
             return true;
         }).orElseThrow();
         assertEquals(1, packed.ammo());
         assertEquals(COMMON, packed.item().orElseThrow());
-        assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
+        assertTrue(siege.removeWeapon(gun, kind).isEmpty());
         assertTrue(siege.installWeapon(player, gun, packed.kind(), packed.item().orElseThrow(), now, () -> true));
-        assertEquals(1, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, packed.ammo()));
+        assertEquals(1, siege.loadWeapon(player, gun, kind, packed.ammo()));
+        ProjectileTest.land(siege, now, this);
+        assertEquals(1, shots.size());
         assertFalse(siege.fireWeapon(gun, now + interval - 1, this));
         assertTrue(siege.fireWeapon(gun, now + interval, this));
+        ProjectileTest.land(siege, now + interval, this);
+        assertEquals(2, shots.size());
     }
 
     @Test
@@ -234,9 +250,10 @@ class TurretTest implements Weapon.Field {
         assertTrue(game.deploy(group -> zombie));
         at(zombie, 4);
         assertTrue(game.fireWeapon(gun, 500, this));
+        ProjectileTest.land(game, 500, this);
         assertTrue(game.enemyDied(zombie, team));
         assertEquals(Siege.Outcome.VICTORY, game.finishBattle(team));
-        assertFalse(game.fireWeapon(gun, 501, this));
+        assertFalse(game.fireWeapon(gun, 515, this));
         assertEquals(1, game.weaponAt(gun).orElseThrow().ammo());
         assertTrue(game.vote(1, player.id(), WaveRewards.Bonus.DAMAGE, team, n -> 0));
         assertTrue(game.renewMine(Set.of(), List.of(),
@@ -245,7 +262,8 @@ class TurretTest implements Weapon.Field {
         var next = new UUID(3, 1);
         assertTrue(game.deploy(group -> next));
         at(next, 5);
-        assertTrue(game.fireWeapon(gun, 502, this));
+        assertTrue(game.fireWeapon(gun, 516, this));
+        ProjectileTest.land(game, 516, this);
         assertEquals(next, shots.getLast().target().id());
         assertEquals(0, shots.getLast().remaining());
         assertTrue(shots.getLast().damage() > shots.getFirst().damage());
