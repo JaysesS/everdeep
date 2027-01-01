@@ -83,16 +83,19 @@ class PusherMovementTest {
         }
         assertEquals(observers.keySet(), siege.view().orElseThrow().defenders());
         positions.put(second, start);
-        for (int tick = 2; tick <= 50; tick++) {
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        int next = 1 + weapon.interval();
+        for (int tick = 2; tick < next; tick++) {
             siege.advanceProjectiles(tick, projectiles);
             assertFalse(siege.pushWeapon(gun, face, tick, field));
         }
         assertEquals(start, positions.get(second));
         assertEquals(tracked, positions.get(first));
-        field.walls = List.of(Shapes.block().move(5 * x, 70, 5 * z));
-        siege.advanceProjectiles(51, projectiles);
-        assertTrue(siege.pushWeapon(gun, face, 51, field));
-        assertEquals(3, positions.get(second).distanceTo(start), 1e-8);
+        double beyond = 2 + weapon.pushDistance();
+        field.walls = List.of(Shapes.block().move(beyond * x, 70, beyond * z));
+        siege.advanceProjectiles(next, projectiles);
+        assertTrue(siege.pushWeapon(gun, face, next, field));
+        assertEquals(weapon.pushDistance(), positions.get(second).distanceTo(start), 1e-8);
         assertEquals(tracked, positions.get(first));
     }
 

@@ -67,14 +67,25 @@ class PusherTest implements Pusher.Field, Weapon.Field {
 
     @ParameterizedTest
     @CsvSource({"COMMON,3,50", "UNCOMMON,3.5,46", "RARE,4,42", "EPIC,4.5,38", "LEGENDARY,5,34"})
-    void scenario23OnlyTheFirstWaveEnemyMovesBeforeTheNextInterval(GearRarity rarity, double blocks, int ticks) {
+    void firstModelDistanceAndIntervalByRarity(GearRarity rarity, double blocks, int ticks) {
         start(rarity);
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        assertEquals(blocks, weapon.pushDistance());
+        assertEquals(ticks, weapon.interval());
+    }
+
+    @ParameterizedTest
+    @EnumSource(GearRarity.class)
+    void scenario23OnlyTheFirstWaveEnemyMovesBeforeTheNextInterval(GearRarity rarity) {
+        start(rarity);
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        int ticks = weapon.interval();
         at(first, 1.3, .5);
         at(player.id(), .5, 1.3);
         var ordinary = new UUID(0, 1);
         at(ordinary, 1.3, .4);
         assertTrue(activate(gun, EAST, 1));
-        assertEquals(1.3 + blocks, target(first).center().x(), 1e-8);
+        assertEquals(1.3 + weapon.pushDistance(), target(first).center().x(), 1e-8);
         at(second, 1.3, .5);
         assertFalse(activate(gun, EAST, 21));
         assertFalse(activate(gun, EAST, ticks));
@@ -134,23 +145,31 @@ class PusherTest implements Pusher.Field, Weapon.Field {
     }
 
     @Test
-    void chooseOnlyOneEnemyByDistanceThenUuidAndDropItsProtectionOnDeath() {
+    void chooseOnlyTheNearestEnemyAndDropItsProtectionOnDeath() {
         start(GearRarity.COMMON);
         at(first, 1.4, .5);
         at(second, 1.3, .5);
         assertTrue(activate(gun, EAST, 1));
         assertEquals(second, moves.getFirst().id());
         assertTrue(siege.pushProtection().containsKey(second));
-        at(second, 1.4, .5);
-        assertTrue(activate(gun, EAST, 100));
-        assertEquals(first, moves.getLast().id());
-        assertEquals(2, moves.size());
-        assertTrue(siege.enemyDied(first, team));
-        assertFalse(siege.pushProtection().containsKey(first));
+        assertEquals(1, moves.size());
         assertTrue(siege.enemyDied(second, team));
+        assertFalse(siege.pushProtection().containsKey(second));
+        assertTrue(siege.enemyDied(first, team));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
         assertTrue(siege.pushProtection().isEmpty());
-        assertFalse(activate(gun, EAST, 200));
+        assertFalse(activate(gun, EAST, 2));
+    }
+
+    @Test
+    void twoEquallyCloseUnprotectedEnemiesAreOrderedByUuid() {
+        start(GearRarity.COMMON);
+        at(first, 1.3, .5);
+        at(second, 1.3, .5);
+        assertTrue(siege.pushProtection().isEmpty());
+        assertTrue(activate(gun, EAST, 1));
+        assertEquals(first, moves.getFirst().id());
+        assertEquals(1, moves.size());
     }
 
     @Test
@@ -159,6 +178,11 @@ class PusherTest implements Pusher.Field, Weapon.Field {
         bodies.put(first, new Weapon.Target(first, 1.3, 71.9, .5));
         bodies.put(second, new Weapon.Target(second, 1.3, 70.9, 1.3));
         assertFalse(activate(gun, EAST, 1));
+    }
+
+    @Test
+    void firstModelIncludesAGapOfOneEighthBlock() {
+        start(GearRarity.COMMON);
         at(first, 1.426, .5);
         assertFalse(activate(gun, EAST, 2));
         at(first, 1.425, .5);
@@ -193,7 +217,8 @@ class PusherTest implements Pusher.Field, Weapon.Field {
         assertFalse(activate(opposite, WEST, 1));
         assertFalse(activate(opposite, WEST, due - 1));
         assertTrue(activate(opposite, WEST, due));
-        assertEquals(1.7, target(first).center().x(), 1e-8);
+        double distance = siege.weaponAt(opposite).orElseThrow().pushDistance();
+        assertEquals(4.7 - distance, target(first).center().x(), 1e-8);
         assertEquals(2, moves.size());
     }
 }

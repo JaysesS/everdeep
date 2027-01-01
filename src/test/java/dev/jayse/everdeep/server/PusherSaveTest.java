@@ -53,7 +53,7 @@ class PusherSaveTest implements Pusher.Field, Weapon.Field {
         siege.advanceProjectiles(100, this);
         assertFalse(siege.fireWeapon(left, 100, this));
         assertTrue(siege.pushWeapon(left, EAST, 100, this));
-        assertEquals(4.3, x, 1e-8);
+        assertEquals(1.3 + siege.weaponAt(left).orElseThrow().pushDistance(), x, 1e-8);
         x = 4.7;
     }
 
@@ -76,7 +76,7 @@ class PusherSaveTest implements Pusher.Field, Weapon.Field {
         long duration = siege.pushProtection().get(enemy) - siege.weaponTick();
         assertTrue(duration > 1);
         var data = savePaused(time);
-        assertFalse(data.siege().pushWeapon(right, WEST, time + 120, this));
+        assertFalse(data.siege().pushWeapon(right, WEST, time + duration + 1, this));
         assertTrue(data.siege().resume(player.id(), data.siege().battleId(), team));
         for (long tick = time + 1; tick <= time + delay; tick++) {
             assertFalse(WeaponFire.beginTick(data, tick, this, (a, b) -> false, pos -> PUSHER));
@@ -91,7 +91,7 @@ class PusherSaveTest implements Pusher.Field, Weapon.Field {
             assertEquals(step == duration, game.pushWeapon(right, WEST, tick, this));
         }
         assertEquals(2, pushes);
-        assertEquals(.7, x, 1e-8);
+        assertEquals(4.7 - game.weaponAt(right).orElseThrow().pushDistance(), x, 1e-8);
     }
 
     @Test
@@ -99,21 +99,25 @@ class PusherSaveTest implements Pusher.Field, Weapon.Field {
         start();
         var packed = siege.dismantleWeapon(player, right, PUSHER, false, () -> true).orElseThrow();
         assertEquals(0, packed.ammo());
-        for (long tick = 101; tick <= 150; tick++) siege.advanceProjectiles(tick, this);
+        long movedAt = siege.pushProtection().get(enemy);
+        for (long tick = siege.weaponTick() + 1; tick <= movedAt; tick++) siege.advanceProjectiles(tick, this);
+        assertFalse(siege.pushProtection().containsKey(enemy));
         var other = new Cell(6, 70, 0);
-        assertTrue(siege.installWeapon(player, other, PUSHER, packed.item().orElseThrow(), 150, () -> true));
+        assertTrue(siege.installWeapon(player, other, PUSHER, packed.item().orElseThrow(), movedAt, () -> true));
         x = 5.7;
-        var data = savePaused(150);
+        var data = savePaused(movedAt);
         var game = data.siege();
         assertTrue(game.resume(player.id(), game.battleId(), team));
         assertTrue(game.weaponAt(right).isEmpty());
-        int interval = game.weaponAt(other).orElseThrow().interval();
+        var restored = game.weaponAt(other).orElseThrow();
+        assertEquals(GearRarity.RARE, restored.rarity());
+        int interval = restored.interval();
         for (long step = 1; step <= interval; step++) {
-            long tick = 150 + step;
+            long tick = movedAt + step;
             assertTrue(WeaponFire.beginTick(data, tick, this, (a, b) -> true, pos -> PUSHER));
             assertEquals(step == interval, game.pushWeapon(other, WEST, tick, this));
         }
-        assertEquals(1.7, x, 1e-8);
+        assertEquals(5.7 - restored.pushDistance(), x, 1e-8);
         var debris = game.removeWeapon(other, PUSHER).orElseThrow();
         assertTrue(debris.item().isEmpty());
         assertEquals(0, debris.ammo());
