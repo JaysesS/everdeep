@@ -159,10 +159,9 @@ class RewardChoiceTest {
         assertTrue(vote(siege, two, HEART, n -> fail()));
         result(siege, HEART);
         for (var member : team) {
-            var view = siege.view().orElseThrow();
-            var health = view.applyHearts(member.id(), 17, 0, 0, true).orElseThrow();
+            var health = siege.applyHearts(member.id(), 17, 0, 0, true).orElseThrow();
             assertEquals(new WaveRewards.Health(19, 2), health);
-            assertTrue(view.applyHearts(member.id(), 19, 2, 2, true).isEmpty());
+            assertTrue(siege.applyHearts(member.id(), 19, 2, 2, true).isEmpty());
         }
     }
 

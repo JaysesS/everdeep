@@ -187,15 +187,6 @@ public final class Siege {
             return lastCoreHits.keySet();
         }
 
-        public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
-                                                        double equippedExtra, boolean entityAlive) {
-            if (stage != Stage.PREPARATION && stage != Stage.DEFEAT && !defenders.contains(id)
-                    && !revivals.containsKey(id)) return Optional.empty();
-            return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive)
-                    .map(next -> admission(id) == Admission.OBSERVER
-                            ? new WaveRewards.Health(OBSERVER_HEALTH, next.extra()) : next);
-        }
-
         public boolean canAttackCore(UUID enemy, UUID target) {
             return stage == Stage.BATTLE && !defeatPending() && enemies().contains(enemy)
                     && (target == null || !livingDefender(target));
@@ -703,6 +694,14 @@ public final class Siege {
 
     public boolean clearPreviousHearts(int awardedAfterDefeats) {
         return current == null || awardedAfterDefeats != history.defeats;
+    }
+
+    public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
+                                                    double equippedExtra, boolean entityAlive) {
+        if (current != null && !siegeMembers.contains(id)) return Optional.empty();
+        var rewards = current == null ? WaveRewards.NONE : current.rewards;
+        return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive)
+                .map(next -> observing(id) ? new WaveRewards.Health(OBSERVER_HEALTH, next.extra()) : next);
     }
 
     public History history() {

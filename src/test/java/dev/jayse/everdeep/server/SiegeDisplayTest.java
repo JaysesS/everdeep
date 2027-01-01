@@ -153,7 +153,7 @@ class SiegeDisplayTest {
             var current = new Participant(id, dimension, true, false, n -> {});
             return new Participant(id, dimension, true, false, notice ->
                     display.deliver(data, notice, () -> current, () -> {},
-                            () -> health = notice.view().applyHearts(id, health.health(), health.extra(),
+                            () -> health = data.siege().applyHearts(id, health.health(), health.extra(),
                                     health.extra(), true).orElse(health), () -> fail()));
         }
     }

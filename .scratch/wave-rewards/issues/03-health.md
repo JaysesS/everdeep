@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01, [Поражение 03](../../defeat/issues/03-last-defender.md)
 
@@ -16,6 +16,21 @@ Blocked by: 01, [Поражение 03](../../defeat/issues/03-last-defender.md)
 
 ## Критерии приёмки
 
-- [ ] **Логический сервер** — Без технологий максимум 1000 → 1100 → 1200. Сохраняет недостающее здоровье. Сердце действует для каждого с допуска, в том числе после возвращения. При поражении оба эффекта сняты.
-- [ ] **Данные для игроков** — У обоих одинаковый максимум ядра и актуальные личные сердца. Новое ядро без технологий снова имеет 1000.
-- [ ] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+- [x] **Логический сервер** — Без технологий максимум 1000 → 1100 → 1200. Сохраняет недостающее здоровье. Сердце действует для каждого с допуска, в том числе после возвращения. При поражении оба эффекта сняты.
+- [x] **Данные для игроков** — У обоих одинаковый максимум ядра и актуальные личные сердца. Новое ядро без технологий снова имеет 1000.
+- [x] Воспроизвести описанный сценарий [в коде без запуска Minecraft](../../architecture/spec.md#граница-проверки). Сверить изменения мира и ответ каждому участнику, отделяя [первую модель](../../balance/spec.md) от согласованных правил.
+
+## Answer
+
+В сценарии 41 дважды выбрано усиление ядра. В первой модели без технологий максимум 1000 → 1100 → 1200, текущее здоровье 862,5 → 962,5 → 1062,5. Оба участника получают текущее и максимальное значения в чате и строке действий. Они сохраняются при перезапуске и видны в сообщении о паузе.
+
+При двух выборах сердца у раненых 13,5 → 15,5 → 17,5 и 6 → 8 → 10. Увеличение и возврат из Края не лечат прежние ранения. Повторный вход не добавляет здоровье. При поражении исчезают оба эффекта, следующее ядро имеет 1000 из 1000.
+
+Воспроизведены и исправлены преждевременная выдача зрителю и пропуск выдачи при входе в бой, который участник осады пропустил. Для проверки [№175](../spec.md#здоровье-команды-и-ядра) решение перенесено из снимка текущей волны в Siege, где доступен сохранённый состав всей осады. В тесте повторного входа с ожидающим переносом явно задан уже состоявшийся допуск. Сохранено ожидание 12 единиц здоровья на обоих входах. Отдельно проверено отсутствие награды до первого допуска при таком же ожидании. Учитываются допуск после смены режима, во время объявления и после переноса. Порядок снятия сердец до обработки поражения сохранён.
+
+- `./gradlew -q test --tests '*TeamHealthTest' --tests '*Reward*Test' --tests '*ResetBaseTest' --tests '*SiegeDisplayTest' --tests '*ClearanceTest' --tests '*ObserverTest'` — 75.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Vote*Test' --tests '*Wave*Test' --tests '*Admission*Test' --tests '*Siege*Test' --tests '*Observer*Test' --tests '*Clearance*Test' --tests '*Pause*Test' --tests '*Golem*Test' --tests '*Core*Test' --tests '*InventoryLoss*Test' --tests '*Mining*Test' --tests '*OrdinaryDeath*Test' --tests '*Ready*Test' --tests '*Readiness*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*TeamHealthTest' --tests '*ResetBaseTest' --tests '*Defeat*Test'` — 507.
+- `./gradlew -q test --tests '*ExpeditionTest' --tests '*Mining*' --tests '*ReadinessTest' --tests '*CountdownTest' --tests '*PauseTest' --tests '*Admission*' --tests '*SiegeSaveTest' --tests '*ClearanceTest' --tests '*Defeat*' --tests '*OrdinaryDeathTest' --tests '*RewardHealthTest' --tests '*SiegePauseTest' --tests '*SiegeDisplayTest' --tests '*RewardDeliveryTest' --tests '*ObserverTest' --tests '*CoreStorageTest' --tests '*CoreRepairTest' --tests '*BattleEntitiesTest' --tests '*ObserverItemsTest' --tests '*ResetBaseTest' --tests '*CoreAttackTest' --tests '*OfflineAllyTest' --tests '*InventoryLossTest' --tests '*StorageRemovalTest' --tests '*WaveRosterTest' --tests '*CorePlacementTest' --tests '*BaseBoundaryTest' --tests '*SiegeTest' --tests '*InvasionPortalTest' --tests '*ArrivalPlatformTest' --tests '*WaveScheduleTest' --tests '*BreachGolemModelTest' --tests '*GolemCombatTest' --tests '*GolemAlertTest' --tests '*WaveAdaptationTest' --tests '*RushTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*Assault*Test' --tests '*SiegeWallsTest' --tests '*BreachSaveTest' --tests '*BreachTest' --tests '*RouteTest' --tests '*ApproachTest' --tests '*Trap*Test' --tests '*AftermathTest' --tests '*Builder*Test' --tests '*MiningRecoveryTest' --tests '*Stranded*Test' --tests '*Bag*Test' --tests '*CoreRecipeTest' --tests '*StoragePacketsTest' --tests '*CreativePickupTest' --tests '*HandDrill*Test' --tests '*AutoDrill*Test' --tests '*CoreDrillClickTest' --tests '*CoreInputTest' --tests '*LavaCool*Test' --tests '*Jetpack*Test' --tests '*Artifact*Test' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*Launcher*Test' --tests '*Projectile*Test' --tests '*Pusher*Test' --tests '*Income*Test' --tests '*Shop*Test' --tests '*Reward*Test' --tests '*Wave*Test' --tests '*TeamHealthTest'` — 1446.
+- `./gradlew -q build` — проверено 1453, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 183 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены вызовы в Siege, SiegePlayers, ObserverReturn, SiegeDisplay и SiegeMessages. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+После выравнивания отступа повторены `./gradlew -q test --tests '*SiegeDisplayTest'` и сборка. Проверен порядок пересоздания игрока в ServerPlayer.restoreFrom по исходникам NeoForge 21.1.269. Minecraft не запускался. Отображение сердец и полосы ядра в игре проверяется в 00.27–00.28.

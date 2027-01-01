@@ -101,8 +101,8 @@ class ResetBaseTest {
         siege.defenderDied(one);
         siege.defenderDied(two);
         siege.finishBattle(List.of(earlier));
-        var defeat = right.getLast().view();
-        assertEquals(0, defeat.applyHearts(earlier.id(), 20, 2, 2, true).orElseThrow().extra());
+        assertEquals(Siege.Stage.DEFEAT, right.getLast().view().stage());
+        assertEquals(0, siege.applyHearts(earlier.id(), 20, 2, 2, true).orElseThrow().extra());
         assertFalse(siege.pendingReturns().contains(earlier.id()));
     }
 
@@ -138,12 +138,14 @@ class ResetBaseTest {
         var prep = new Siege.View(core, 1000, v.wave(), 900, Siege.Stage.PREPARATION, Set.of(), Set.of(), 0,
                 Map.of(), v.rewards(), BaseAssets.EMPTY);
         var after = new Siege(ZOMBIES, prep, 9, new Siege.History(1, 7), Set.of(one));
+        // The player joined this siege before the outstanding transfer was recovered.
+        after.restoreInventoryLosses(Set.of(one), Map.of(), Map.of());
         double hp = 10;
         double equipped = 0;
         int issued = 0;
         for (int login = 0; login < 2; login++) {
             if (after.clearPreviousHearts(issued)) equipped = 0;
-            var update = prep.applyHearts(one, hp, equipped, equipped, true);
+            var update = after.applyHearts(one, hp, equipped, equipped, true);
             if (update.isPresent()) {
                 hp = update.get().health();
                 equipped = update.get().extra();

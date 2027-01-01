@@ -64,7 +64,7 @@ final class SiegeMessages {
         if (view.stage() == Siege.Stage.DEFEAT) return phase;
         var message = Component.empty();
         if (showResult) message.append(result(view)).append(" · ");
-        message.append(phase).append(" · ♥ " + view.health());
+        message.append(phase).append(" · ♥ " + view.health() + "/" + view.maxHealth());
         attack(view, line -> message.append(" · ").append(line));
         return message;
     }

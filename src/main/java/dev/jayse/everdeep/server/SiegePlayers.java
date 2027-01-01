@@ -135,7 +135,7 @@ public final class SiegePlayers {
                     data.beforeRewardNotice(notice, () -> data.checkpoint(player.server));
                     display.deliver(data, notice, () -> member(player),
                             () -> data.waitingMode.apply(player),
-                            () -> applyHearts(player, player, notice.view()), () -> restoreCondition(player, data));
+                            () -> applyHearts(player, player, data.siege()), () -> restoreCondition(player, data));
                     if (data.awaitingEnemies() && !notice.paused()) return;
                     if (!notice.paused()) CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());
@@ -143,10 +143,16 @@ public final class SiegePlayers {
     }
 
     static void beforeAnnouncement(Siege.View view, UUID id, Runnable syncMode, Runnable hearts, Runnable settleLoss) {
-        hearts.run();
-        if (view.stage() == Siege.Stage.DEFEAT) settleLoss.run();
+        if (view.stage() == Siege.Stage.DEFEAT) {
+            hearts.run();
+            settleLoss.run();
+            syncMode.run();
+            return;
+        }
         // Fallen defenders enter spectator mode after the cursor has been secured.
         if (view.stage() != Siege.Stage.BATTLE || view.admission(id) == Siege.Admission.WAITING) syncMode.run();
+        // Restoring survival mode can grant first admission during this announcement.
+        hearts.run();
     }
 
     static void onClone(PlayerEvent.Clone event) {
@@ -155,11 +161,10 @@ public final class SiegePlayers {
         if (!data.readable()) return;
         data.repairs.cancel(data, player.getUUID());
         CoreStorage.forget(data, player.getUUID());
-        data.siege().view().ifPresent(view ->
-                applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), view));
+        applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), data.siege());
     }
 
-    static void applyHearts(ServerPlayer player, Player source, Siege.View view) {
+    static void applyHearts(ServerPlayer player, Player source, Siege siege) {
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
         var original = source.getAttribute(Attributes.MAX_HEALTH);
         if (attribute == null || original == null) return;
@@ -167,14 +172,14 @@ public final class SiegePlayers {
         double was = previous == null ? 0 : previous.amount();
         var equipped = attribute.getModifier(HEARTS);
         double currentExtra = equipped == null ? 0 : equipped.amount();
-        view.applyHearts(player.getUUID(), source.getHealth(), was, currentExtra, player.isAlive()).ifPresent(next -> {
+        siege.applyHearts(player.getUUID(), source.getHealth(), was, currentExtra, player.isAlive()).ifPresent(next -> {
             if (next.extra() == 0) {
                 attribute.removeModifier(HEARTS);
             } else {
                 attribute.addOrReplacePermanentModifier(
                         new AttributeModifier(HEARTS, next.extra(), AttributeModifier.Operation.ADD_VALUE));
                 var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-                persisted.putInt(HEARTS_SIEGE, SiegeData.get(player.server).siege().history().defeats());
+                persisted.putInt(HEARTS_SIEGE, siege.history().defeats());
                 player.getPersistentData().put(Player.PERSISTED_NBT_TAG, persisted);
             }
             player.setHealth((float) next.health());

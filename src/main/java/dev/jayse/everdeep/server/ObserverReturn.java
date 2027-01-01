@@ -51,7 +51,7 @@ final class ObserverReturn {
             data.waitingMode.apply(player);
             return true;
         }
-        return returnWithItems(data, id, player.getPersistentData(), () -> returnToBase(player, data, before),
+        return returnWithItems(data, id, player.getPersistentData(), () -> returnToBase(player, data),
                 tag -> ObserverItems.insert(player, tag), player.inventoryMenu);
     }
 
@@ -65,14 +65,14 @@ final class ObserverReturn {
         return true;
     }
 
-    private static boolean returnToBase(ServerPlayer player, SiegeData data, Siege.View before) {
+    private static boolean returnToBase(ServerPlayer player, SiegeData data) {
         var world = player.server.overworld();
         if (!data.siege().revive(player.getUUID(), SiegeData.cell(world.getSharedSpawnPos()), point -> SafeTravel.inspect(player, point),
                 origin -> SafeTravel.surface(player, world, world.getWorldBorder().clampToBounds(SiegeData.pos(origin))),
                 point -> SafeTravel.move(player, point))) return false;
         MiningWorlds.returned(player);
         data.waitingMode.apply(player);
-        SiegePlayers.applyHearts(player, player, before);
+        SiegePlayers.applyHearts(player, player, data.siege());
         resetCondition(player);
         return true;
     }

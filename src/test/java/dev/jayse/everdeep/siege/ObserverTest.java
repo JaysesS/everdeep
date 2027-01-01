@@ -109,7 +109,7 @@ class ObserverTest {
         siege.onJoin(builder);
         var status = left.getLast().view();
         assertEquals(RETURNING, status.admission(first));
-        assertEquals(6, status.applyHearts(first, 1, 4, 4, true).orElseThrow().extra());
+        assertEquals(6, siege.applyHearts(first, 1, 4, 4, true).orElseThrow().extra());
         assertTrue(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
         siege.onJoin(builder);
         assertEquals(WAITING, left.getLast().view().admission(first));
@@ -286,7 +286,7 @@ class ObserverTest {
         siege.onJoin(builder);
         var view = left.getLast().view();
         assertTrue(view.watchOnly(first));
-        var restoredHearts = view.applyHearts(first, 1, 0, 0, true).orElseThrow();
+        var restoredHearts = siege.applyHearts(first, 1, 0, 0, true).orElseThrow();
         assertEquals(4, restoredHearts.extra());
         assertEquals(1, restoredHearts.health());
         assertFalse(view.watchOnly(second));

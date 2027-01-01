@@ -29,7 +29,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
             if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
             var member = current.get();
             var stage = SiegePause.phase(data, view, member);
-            chat.accept(Component.translatable("everdeep.pause.status", stage, view.health(), view.assets().coins()));
+            chat.accept(Component.translatable("everdeep.pause.status", stage, view.health(), view.maxHealth(), view.assets().coins()));
             chat.accept(SiegePause.control(data.siege(), member));
             actionBar.accept(SiegePause.overlay(stage, data.siege(), member));
             return;
@@ -37,7 +37,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
         if (notice.announcement()) {
             SiegePlayers.beforeAnnouncement(view, current.get().id(), syncMode, hearts, settleLoss);
-        } else if (notice.rewardResult()) hearts.run();
+        } else if (notice.rewardResult() || notice.event() == Participant.Event.ACCESS) hearts.run();
         send(data.siege(), current.get(), notice);
     }
 
@@ -74,7 +74,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         }
         var center = view.center();
         chat.accept(Component.translatable("everdeep.core.status",
-                center.x(), center.y(), center.z(), view.health()));
+                center.x(), center.y(), center.z(), view.health(), view.maxHealth()));
         chat.accept(phase);
         SiegeMessages.attack(view, chat);
     }
