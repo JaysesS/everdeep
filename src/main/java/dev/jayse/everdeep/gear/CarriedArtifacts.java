@@ -36,7 +36,11 @@ public record CarriedArtifacts(Inventory inventory) implements Artifacts.Invento
     }
 
     @Override public Iterable<ItemStack> accessibleContents(ItemStack bag) {
-        return BagItem.contents(bag).nonEmptyItems();
+        var stored = BagItem.contents(bag).nonEmptyItems();
+        if (inventory.player.containerMenu instanceof BagMenu menu && menu.session() == null) {
+            return menu.visibleContents(inventory, bag, stored);
+        }
+        return stored;
     }
 
     @Override public Iterable<ItemStack> contents(ItemStack stack) {

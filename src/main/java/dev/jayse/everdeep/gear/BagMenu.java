@@ -3,6 +3,7 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.GearRarity;
+import java.util.function.IntFunction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -63,6 +64,17 @@ public final class BagMenu extends ChestMenu {
 
     public Bag bag() {
         return contents().open.bag();
+    }
+
+    Iterable<ItemStack> visibleContents(Inventory inventory, ItemStack bag, Iterable<ItemStack> stored) {
+        var current = contents();
+        return visibleContents(current.open, inventory::getItem, bag, stored, current.getItems());
+    }
+
+    static <T> Iterable<T> visibleContents(Bag.Open open, IntFunction<T> inventory, T bag,
+                                           Iterable<T> stored, Iterable<T> slots) {
+        // ChestMenu updates the open slots but omits the held offhand stack.
+        return inventory.apply(open.held()) == bag ? slots : stored;
     }
 
     public int occupied() {

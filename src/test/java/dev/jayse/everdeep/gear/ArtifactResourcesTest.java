@@ -7,6 +7,7 @@ import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
@@ -107,6 +108,28 @@ class ArtifactResourcesTest {
         for (var rarity : GearRarity.values()) {
             assertEquals(Component.translatable("everdeep.artifact.wind_ring", ring.bonus(rarity)),
                     ArtifactItem.effect(ring, rarity));
+        }
+    }
+
+    @Test
+    void anOpenBagUsesTheCurrentSlotsEvenWhenTheOffhandItemHasNotBeenUpdated() {
+        for (var kind : Bag.Kind.values()) {
+            for (int held : List.of(0, 40)) {
+                var open = new Bag(kind, GearRarity.COMMON).open(held);
+                var bag = new CompoundTag();
+                var other = new CompoundTag();
+                var talisman = new CompoundTag();
+                talisman.putString("id", "everdeep:master_talisman");
+                var full = List.of(talisman);
+                var empty = List.<CompoundTag>of();
+                var slots = new ArrayList<>(full);
+                var inventory = Map.of(held, bag, 1, other);
+                assertEquals(full, BagMenu.visibleContents(open, inventory::get, bag, empty, slots));
+                assertEquals(empty, BagMenu.visibleContents(open, inventory::get, other, empty, slots));
+                slots.clear();
+                assertEquals(empty, BagMenu.visibleContents(open, inventory::get, bag, full, slots));
+                assertEquals(full, BagMenu.visibleContents(open, inventory::get, other, full, slots));
+            }
         }
     }
 
