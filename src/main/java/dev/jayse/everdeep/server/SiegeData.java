@@ -16,6 +16,7 @@ import dev.jayse.everdeep.siege.Weapon;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -45,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 16;
+    static final int FORMAT = 17;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -262,17 +263,28 @@ public final class SiegeData extends SavedData {
         for (var item : tag.getList("projectiles", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             var origin = cell(BlockPos.of(entry.getLong("pos")));
-            var aim = entry.contains("aimX")
-                    ? new Projectile.Point(entry.getDouble("aimX"), entry.getDouble("aimY"), entry.getDouble("aimZ"))
-                    : new Projectile.Point(origin.x() + .5 + entry.getDouble("dx"), origin.y() + .5 + entry.getDouble("dy"),
-                            origin.z() + .5 + entry.getDouble("dz"));
+            var vector = readDirection(origin, entry);
             data.siege.restoreProjectile(new Projectile(entry.getLong("battle"), origin,
-                    Weapon.Kind.valueOf(entry.getString("kind")), aim, entry.getInt("range"), entry.getInt("remaining"),
+                    Weapon.Kind.valueOf(entry.getString("kind")), vector, entry.getInt("range"), entry.getInt("remaining"),
                     entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, entry.getLong("lastTick")),
                     entry.contains("leaving") ? entry.getBoolean("leaving") : entry.getInt("age") == 0));
         }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
+    }
+
+    private static Projectile.Vector readDirection(Cell origin, CompoundTag entry) {
+        if (entry.contains("dx", Tag.TAG_STRING)) {
+            return new Projectile.Vector(new BigDecimal(entry.getString("dx")), new BigDecimal(entry.getString("dy")),
+                    new BigDecimal(entry.getString("dz")));
+        }
+        // Format 16 had either an absolute aim point or a unit vector.
+        if (entry.contains("aimX")) {
+            return Projectile.Point.center(origin).to(new Projectile.Point(
+                    entry.getDouble("aimX"), entry.getDouble("aimY"), entry.getDouble("aimZ")));
+        }
+        return new Projectile.Vector(BigDecimal.valueOf(entry.getDouble("dx")), BigDecimal.valueOf(entry.getDouble("dy")),
+                BigDecimal.valueOf(entry.getDouble("dz")));
     }
 
     private static Map<UUID, Siege.Revival> readRevivals(CompoundTag tag, String key) {
@@ -718,9 +730,9 @@ public final class SiegeData extends SavedData {
             entry.putLong("battle", projectile.battle());
             entry.putLong("pos", pos(projectile.origin()).asLong());
             entry.putString("kind", projectile.kind().name());
-            entry.putDouble("aimX", projectile.aim().x());
-            entry.putDouble("aimY", projectile.aim().y());
-            entry.putDouble("aimZ", projectile.aim().z());
+            entry.putString("dx", projectile.vector().x().toString());
+            entry.putString("dy", projectile.vector().y().toString());
+            entry.putString("dz", projectile.vector().z().toString());
             entry.putInt("range", projectile.range());
             entry.putInt("remaining", projectile.remaining());
             entry.putDouble("damage", projectile.damage());

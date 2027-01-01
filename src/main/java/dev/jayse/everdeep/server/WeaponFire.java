@@ -12,7 +12,6 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -32,7 +31,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
-    private static final Direction[] SIDES = Direction.values();
     private static final ResourceKey<DamageType> ARROW = ResourceKey.create(Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "turret"));
     private static final ResourceKey<DamageType> STONE = ResourceKey.create(Registries.DAMAGE_TYPE,
@@ -96,22 +94,25 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
 
     static Contact obstruction(Function<BlockPos, VoxelShape> collision, Cell source, Projectile.Path path) {
         var origin = source == null ? null : SiegeData.pos(source);
-        var neighbor = new BlockPos.MutableBlockPos();
-        Contact[] first = new Contact[1];
-        return BlockGetter.traverseBlocks(vector(path.from()), vector(path.to()), collision, (shapes, block) -> {
-            if (!block.equals(origin)) first[0] = Contact.first(first[0], entry(path, block, shapes.apply(block)));
-            // Include grazing contacts on both sides of a grid edge as well as protruding shapes.
-            for (var side : SIDES) {
-                neighbor.setWithOffset(block, side);
-                if (neighbor.equals(origin)) continue;
-                var shape = shapes.apply(neighbor);
-                var axis = side.getAxis();
-                boolean reachesFace = side.getAxisDirection() == Direction.AxisDirection.POSITIVE
-                        ? shape.min(axis) <= 0 : shape.max(axis) >= 1;
-                if (reachesFace) first[0] = Contact.first(first[0], entry(path, neighbor, shape));
+        class Trace {
+            private BlockPos previous;
+            private Contact first;
+
+            void visit(BlockPos block) {
+                // A ray on a grid edge can touch four columns. Include the corners and any protruding shapes.
+                int x = block.getX(), y = block.getY(), z = block.getZ();
+                for (var pos : BlockPos.betweenClosed(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) {
+                    // Squared distance <= 3 covers exactly the previous 3 x 3 x 3 cube of integer positions.
+                    if (pos.equals(origin) || previous != null && previous.distSqr(pos) <= 3) continue;
+                    first = Contact.first(first, entry(path, pos, collision.apply(pos)));
+                }
+                previous = block.immutable();
             }
+        }
+        return BlockGetter.traverseBlocks(vector(path.from()), vector(path.to()), new Trace(), (trace, block) -> {
+            trace.visit(block);
             return null;
-        }, shapes -> first[0]);
+        }, trace -> trace.first);
     }
 
     private static Contact entry(Projectile.Path path, BlockPos pos, VoxelShape shape) {

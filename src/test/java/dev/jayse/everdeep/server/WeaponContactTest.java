@@ -8,6 +8,7 @@ import dev.jayse.everdeep.siege.ProjectileTest;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.Weapon;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.world.phys.shapes.Shapes;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -35,14 +37,17 @@ class WeaponContactTest implements Weapon.Field {
     private final Map<UUID, Weapon.Target> mobs = new HashMap<>();
     private final List<Weapon.Shot> shots = new ArrayList<>();
     private BlockPos wall;
-    private boolean halfBlock;
+    private Projectile.Point tip = Projectile.Point.center(gun);
+    private double minX;
+    private double maxX = 1;
+    private double height = 1;
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
     @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
-        var shape = halfBlock ? Shapes.box(.5, 0, 0, 1, 1, 1) : Shapes.block();
+        var shape = Shapes.box(minX, 0, 0, maxX, height, 1);
         return WeaponFire.obstruction(p -> p.equals(wall) ? shape : Shapes.empty(), origin, path);
     }
-    @Override public void fly(Weapon.Kind kind, Projectile.Path path) {}
+    @Override public void fly(Weapon.Kind kind, Projectile.Path path) { tip = path.to(); }
     @Override public void hit(Weapon.Shot shot) { shots.add(shot); }
 
     private void fire(Weapon.Kind kind, double x, double z) {
@@ -53,6 +58,13 @@ class WeaponContactTest implements Weapon.Field {
         assertTrue(siege.deploy(group -> ids.next()));
         mobs.put(first, new Weapon.Target(first, x, 70.5, z));
         assertTrue(siege.fireWeapon(gun, 1, this));
+    }
+
+    private long flyTo(double x, double z) {
+        long tick = 1;
+        var point = new Projectile.Point(x, 70.5, z);
+        while (!point.equals(tip)) assertTrue(siege.advanceProjectiles(++tick, this));
+        return tick;
     }
 
     private Weapon.Shot result() {
@@ -101,7 +113,7 @@ class WeaponContactTest implements Weapon.Field {
         var loaded = SiegeData.load(saved, ZOMBIES, 1);
         var actual = kind == Weapon.Kind.TURRET ? Weapon.Kind.LAUNCHER : Weapon.Kind.TURRET;
         wall = SiegeData.pos(gun);
-        for (long tick = 2; tick <= 15; tick++) {
+        for (long tick = 2; !loaded.siege().projectiles().isEmpty(); tick++) {
             assertTrue(WeaponFire.beginTick(loaded, tick, this, (x, z) -> true, cell -> actual));
         }
         assertTrue(loaded.siege().weaponAt(gun).isEmpty());
@@ -114,19 +126,106 @@ class WeaponContactTest implements Weapon.Field {
     @CsvSource({"TURRET,true", "TURRET,false", "LAUNCHER,true", "LAUNCHER,false"})
     void simultaneousContactsAtTheStartOfANewStep(Weapon.Kind kind, boolean blocked) {
         fire(kind, 3.5, .5);
-        assertTrue(siege.advanceProjectiles(2, this));
-        if (kind == Weapon.Kind.LAUNCHER) assertTrue(siege.advanceProjectiles(3, this));
+        long tick = flyTo(2.5, .5);
         mobs.put(first, new Weapon.Target(first, 2.8, 70.5, .5));
         mobs.put(second, new Weapon.Target(second, 2.4, 70.5, .5));
         if (blocked) {
             wall = new BlockPos(2, 70, 0);
-            halfBlock = true;
+            minX = .5;
         }
-        ProjectileTest.land(siege, 3, this);
+        ProjectileTest.land(siege, tick, this);
         var hit = shots.getFirst();
         assertEquals(blocked, hit.blocked());
         assertEquals(2.5, hit.point().x());
         if (!blocked) assertEquals(first, hit.hits().getFirst().id());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TURRET,true,0", "TURRET,false,0", "LAUNCHER,true,0", "LAUNCHER,false,0",
+            "TURRET,true,2", "TURRET,false,2", "LAUNCHER,true,2", "LAUNCHER,false,2"})
+    void aNewBodyEndingAtTheStartOfTheStepCountsToo(Weapon.Kind kind, boolean blocked, int travelled) {
+        fire(kind, 6.5, .5);
+        double x = travelled + .5;
+        long tick = flyTo(x, .5);
+        if (blocked) {
+            if (travelled == 0) siege.dismantleWeapon(player, gun, kind, false, () -> true).orElseThrow();
+            wall = new BlockPos(travelled, 70, 0);
+            maxX = .5;
+        } else {
+            mobs.put(first, new Weapon.Target(first, x - .25, 70.5, .5, .25, .9, .3));
+        }
+        mobs.put(second, new Weapon.Target(second, x + .25, 70.5, .5, .25, .9, .3));
+        assertTrue(siege.advanceProjectiles(tick + 1, this));
+        var hit = shots.getFirst();
+        assertEquals(x, hit.point().x());
+        assertEquals(blocked, hit.blocked());
+        if (!blocked) assertEquals(first, hit.hits().getFirst().id());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1", "1,2", "2,1", "2,2"})
+    void splashAlongAGridEdgeChecksAllFourAdjacentSlabs(int x, int z) {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 6.5);
+        mobs.put(first, new Weapon.Target(first, 2.7, 70.5, 2.7, .7, .45, .7));
+        mobs.put(second, new Weapon.Target(second, 2, 72.5, 2));
+        wall = new BlockPos(x, 71, z);
+        height = .5;
+        var hit = result();
+        assertEquals(new Projectile.Point(2, 70.5, 2), hit.point());
+        assertEquals(List.of(mobs.get(first)), hit.hits());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TURRET,flight-v16-turret.snbt", "LAUNCHER,flight-v16-launcher.snbt"})
+    void anEarlyV16SaveKeepsTheDiagonalRayAcrossTwoLoads(Weapon.Kind kind, String filename) throws Exception {
+        // Independent snapshots from the da418f5 JAR, saved after one step.
+        try (var bytes = getClass().getResourceAsStream(filename)) {
+            assertNotNull(bytes);
+            var old = TagParser.parseTag(new String(bytes.readAllBytes(), StandardCharsets.UTF_8));
+            var data = SiegeData.load(old, ZOMBIES, 2);
+            var game = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES, 2).siege();
+            assertTrue(game.resume(player.id(), game.battleId(), List.of(player)));
+            mobs.put(first, new Weapon.Target(first, 5.5, 70.5, 15.5));
+            wall = new BlockPos(2, 70, 11);
+            ProjectileTest.land(game, 2, this);
+            var shot = shots.getFirst();
+            assertEquals(kind, shot.kind());
+            assertTrue(shot.blocked());
+            assertEquals(new Projectile.Point(2, 70.5, 12), shot.point());
+            assertTrue(shot.hits().isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TURRET,0", "LAUNCHER,0", "TURRET,30000", "LAUNCHER,30000",
+            "TURRET,-1000000", "LAUNCHER,-1000000"})
+    void theRangeLimitDoesNotMoveWhenTheBattleIsFarFromSpawn(Weapon.Kind kind, int offset) {
+        var source = new Cell(0, 70, offset);
+        for (boolean block : List.of(false, true)) {
+            wall = null;
+            mobs.clear();
+            shots.clear();
+            var game = new Siege(ZOMBIES, Siege.View.preparation(new Cell(-4, 70, offset), 1000, wave));
+            assertTrue(game.installWeapon(player, source, kind, GearRarity.COMMON, 0, () -> true));
+            assertEquals(1, game.loadWeapon(player, source, kind, 1));
+            assertTrue(game.advance(wave.preparationTicks(), List.of(player)));
+            var ids = List.of(first, second).iterator();
+            assertTrue(game.deploy(group -> ids.next()));
+            mobs.put(first, new Weapon.Target(first, 5.3, 70.5, offset + 6.9));
+            assertTrue(game.fireWeapon(source, 1, this));
+            mobs.clear();
+            double x = kind == Weapon.Kind.TURRET ? 7.7 : 6.5;
+            double z = offset + (kind == Weapon.Kind.TURRET ? 10.1 : 8.5);
+            if (block) {
+                wall = BlockPos.containing(x, 70, z);
+                minX = x - wall.getX();
+            } else mobs.put(second, new Weapon.Target(second, x + .3, 70.5, z));
+            ProjectileTest.land(game, 1, this);
+            var shot = shots.getFirst();
+            assertEquals(block, shot.blocked());
+            if (!block) assertEquals(List.of(mobs.get(second)), shot.hits());
+            assertEquals(new Projectile.Point(x, 70.5, z), shot.point());
+        }
     }
 
     @ParameterizedTest
@@ -168,10 +267,10 @@ class WeaponContactTest implements Weapon.Field {
     @CsvSource({"4.699,2", "4.7,2", "4.701,1"})
     void splashAtTheStartOfAStepUsesTheDistanceAlreadyTravelled(double x, int count) {
         fire(Weapon.Kind.LAUNCHER, 6.5, 8.5);
-        for (long tick = 2; tick <= 6; tick++) assertTrue(siege.advanceProjectiles(tick, this));
+        long tick = flyTo(3.5, 4.5);
         mobs.put(first, new Weapon.Target(first, 3.5, 70.5, 4.5));
         mobs.put(second, new Weapon.Target(second, x, 70.5, 6.1));
-        assertTrue(siege.advanceProjectiles(7, this));
+        assertTrue(siege.advanceProjectiles(tick + 1, this));
         assertEquals(new Projectile.Point(3.5, 70.5, 4.5), shots.getFirst().point());
         assertEquals(count, shots.getFirst().hits().size());
     }
