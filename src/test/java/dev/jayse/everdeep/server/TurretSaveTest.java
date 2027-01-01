@@ -71,11 +71,8 @@ class TurretSaveTest implements Weapon.Field {
         ProjectileTest.land(loaded, 303, this);
         assertEquals(1, hits.size());
         assertEquals(1, hits.getFirst().remaining());
-        assertFalse(loaded.fireWeapon(tower, 300 + interval - 1, this));
         // The last step was 301 and the next was 304. Neither skipped tick advances the reload.
-        assertFalse(loaded.fireWeapon(tower, 300 + interval, this));
-        assertFalse(loaded.fireWeapon(tower, 301 + interval, this));
-        assertTrue(loaded.fireWeapon(tower, 302 + interval, this));
+        fireWhenReady(loaded, 302 + interval);
         ProjectileTest.land(loaded, 302 + interval, this);
         assertEquals(2, hits.size());
         assertEquals(0, hits.getLast().remaining());
@@ -84,11 +81,18 @@ class TurretSaveTest implements Weapon.Field {
         assertTrue(older.resume(owner.id(), older.battleId(), team));
         ProjectileTest.land(older, 100, this);
         assertEquals(3, hits.size());
-        assertFalse(older.fireWeapon(tower, 100 + interval - 1, this));
-        assertTrue(older.fireWeapon(tower, 100 + interval, this));
+        fireWhenReady(older, 100 + interval);
         ProjectileTest.land(older, 100 + interval, this);
         assertEquals(4, hits.size());
         assertEquals(0, hits.getLast().remaining());
+    }
+
+    private void fireWhenReady(Siege game, long due) {
+        assertTrue(game.weaponTick() < due);
+        for (long tick = game.weaponTick() + 1; tick <= due; tick++) {
+            game.advanceProjectiles(tick, this);
+            assertEquals(tick == due, game.fireWeapon(tower, tick, this));
+        }
     }
 
     @Test

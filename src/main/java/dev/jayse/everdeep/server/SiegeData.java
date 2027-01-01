@@ -258,18 +258,21 @@ public final class SiegeData extends SavedData {
             var weapon = new Weapon(kind, GearRarity.valueOf(entry.getString("rarity")),
                     entry.getInt(entry.contains("ammo") ? "ammo" : "arrows"),
                     entry.getLong("battle"), entry.getLong("readyAt"));
-            data.siege.restoreWeapon(cell(BlockPos.of(entry.getLong("pos"))), weapon, worldTime);
+            data.siege.restoreWeapon(cell(BlockPos.of(entry.getLong("pos"))), weapon);
         }
+        long weaponTick = tag.contains("weaponTick") ? tag.getLong("weaponTick") : -1;
         for (var item : tag.getList("projectiles", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
+            long lastTick = entry.getLong("lastTick");
+            if (format < 18) weaponTick = Math.max(weaponTick, lastTick);
             var origin = cell(BlockPos.of(entry.getLong("pos")));
             var vector = readDirection(origin, entry);
             data.siege.restoreProjectile(new Projectile(entry.getLong("battle"), origin,
                     Weapon.Kind.valueOf(entry.getString("kind")), vector, entry.getInt("range"), entry.getInt("remaining"),
-                    entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, entry.getLong("lastTick")),
+                    entry.getDouble("damage"), entry.getInt("age"), Math.min(worldTime, lastTick),
                     entry.contains("leaving") ? entry.getBoolean("leaving") : entry.getInt("age") == 0));
         }
-        data.siege.restoreWeaponTick(tag.contains("weaponTick") ? tag.getLong("weaponTick") : -1, worldTime);
+        data.siege.restoreWeaponTick(weaponTick, worldTime);
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }

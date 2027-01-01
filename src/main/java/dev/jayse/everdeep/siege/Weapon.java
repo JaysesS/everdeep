@@ -88,6 +88,12 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
         return new Weapon(kind, rarity, ammo, battleId, now + interval());
     }
 
+    Weapon restoreReload(long saved, long worldTime) {
+        if (readyAt <= worldTime) return this;
+        if (readyAt <= saved) return new Weapon(kind, rarity, ammo, battle, worldTime);
+        return readyAt - worldTime > interval() ? waitUntilReady(battle, worldTime) : this;
+    }
+
     Weapon resumeReload(long lastTick, long now) {
         // An installation during the wait cannot carry more than one full interval.
         long remaining = Math.min(interval(), readyAt - lastTick);

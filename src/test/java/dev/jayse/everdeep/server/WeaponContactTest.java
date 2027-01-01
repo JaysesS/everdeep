@@ -201,6 +201,30 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
+    @CsvSource({"TURRET,0,0", "TURRET,5,0", "TURRET,5,40", "TURRET,100,40",
+            "LAUNCHER,0,0", "LAUNCHER,5,0", "LAUNCHER,5,40", "LAUNCHER,100,40"})
+    void aCompletedReloadStaysReadyAfterAClockRewind(Weapon.Kind kind, int rewind, int delay) {
+        prepare(kind, GearRarity.LEGENDARY, 2);
+        mobs.put(first, new Weapon.Target(first, 4.5, 70.5, 1.5));
+        assertTrue(siege.fireWeapon(gun, 100, this));
+        var weapon = siege.weaponAt(gun).orElseThrow();
+        long due = weapon.readyAt();
+        for (long tick = 101; tick <= due; tick++) siege.advanceProjectiles(tick, this);
+        assertTrue(siege.projectiles().isEmpty());
+        var waiting = new Cell(0, 70, 2);
+        assertTrue(siege.installWeapon(player, waiting, kind, weapon.rarity(), due, () -> true));
+        assertEquals(1, siege.loadWeapon(player, waiting, kind, 1));
+        long time = due - rewind;
+        var game = resumeAfterDelay(kind, time, delay);
+        assertTrue(game.fireWeapon(gun, time + delay + 1, this));
+        for (long step = 1; step <= weapon.interval(); step++) {
+            long tick = time + delay + step;
+            game.advanceProjectiles(tick, this);
+            assertEquals(step == weapon.interval(), game.fireWeapon(waiting, tick, this));
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"TURRET,0", "TURRET,1", "TURRET,40", "LAUNCHER,0", "LAUNCHER,1", "LAUNCHER,40"})
     void rewindingTheWorldClockPreservesTheLongerWaitThroughLoading(Weapon.Kind kind, int delay) {
         prepare(kind, GearRarity.LEGENDARY, 2);
@@ -451,8 +475,8 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @CsvSource({"flight-v16-aim.snbt,0", "flight-v17.snbt,0", "flight-v17.snbt,40"})
-    void aSaveWithoutTheWeaponClockKeepsTheAimPointAndTheReload(String filename, int delay) throws Exception {
+    @CsvSource({"flight-v16-aim.snbt,0,0", "flight-v17.snbt,0,0", "flight-v17.snbt,40,0", "flight-v17.snbt,40,26"})
+    void aSaveWithoutTheWeaponClockKeepsTheAimPointAndTheReload(String filename, int delay, int afterHit) throws Exception {
         try (var bytes = getClass().getResourceAsStream(filename)) {
             assertNotNull(bytes);
             var old = TagParser.parseTag(new String(bytes.readAllBytes(), StandardCharsets.UTF_8));
@@ -464,9 +488,11 @@ class WeaponContactTest implements Weapon.Field {
             assertEquals(Weapon.Kind.TURRET, shot.kind());
             assertEquals(3.2, shot.point().x());
             assertEquals(List.of(mobs.get(first)), shot.hits());
-            long due = 1 + delay + game.weaponAt(gun).orElseThrow().interval();
-            assertFalse(game.fireWeapon(gun, due - 1, this));
-            assertTrue(game.fireWeapon(gun, due, this));
+            long due = 1 + delay + afterHit + game.weaponAt(gun).orElseThrow().interval();
+            for (long tick = 4 + delay + afterHit; tick <= due; tick++) {
+                game.advanceProjectiles(tick, this);
+                assertEquals(tick == due, game.fireWeapon(gun, tick, this));
+            }
         }
     }
 

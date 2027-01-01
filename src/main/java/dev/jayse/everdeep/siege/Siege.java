@@ -728,13 +728,9 @@ public final class Siege {
 
     public List<Cell> installedWeapons() { return List.copyOf(weapons.keySet()); }
 
-    public void restoreWeapon(Cell pos, Weapon weapon, long worldTime) {
+    public void restoreWeapon(Cell pos, Weapon weapon) {
         if (current == null || !Construction.inside(current.center, pos) || !canRemoveOrMove(pos)
                 || weapon.ammo() < 0 || weapon.ammo() > Weapon.CAPACITY) return;
-        // A siege checkpoint can be newer than the overworld clock.
-        if (weapon.readyAt() > worldTime && weapon.readyAt() - worldTime > weapon.interval()) {
-            weapon = weapon.waitUntilReady(weapon.battle(), worldTime);
-        }
         weapons.putIfAbsent(pos, weapon);
     }
 
@@ -803,11 +799,9 @@ public final class Siege {
 
     public void restoreWeaponTick(long saved, long worldTime) {
         if (current == null || current.stage != Stage.BATTLE) return;
-        if (saved < 0) {
-            saved = projectiles.stream().mapToLong(Projectile::lastTick).max()
-                    .orElse(worldTime == Long.MAX_VALUE ? -1 : worldTime);
-        }
-        weaponTick = Math.min(worldTime, saved);
+        // Check readiness against the checkpoint before rebasing pending reloads on an earlier world.
+        weapons.replaceAll((cell, weapon) -> weapon.restoreReload(saved, worldTime));
+        weaponTick = saved < 0 && worldTime != Long.MAX_VALUE ? worldTime : Math.min(worldTime, saved);
     }
 
     private boolean advanceReloads(long tick) {
