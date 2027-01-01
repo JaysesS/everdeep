@@ -46,7 +46,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 18;
+    static final int FORMAT = 19;
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -273,6 +273,10 @@ public final class SiegeData extends SavedData {
                     entry.contains("leaving") ? entry.getBoolean("leaving") : entry.getInt("age") == 0));
         }
         data.siege.restoreWeaponTick(weaponTick, worldTime);
+        for (var item : tag.getList("pushProtection", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            data.siege.restorePushProtection(entry.getUUID("enemy"), entry.getLong("until"));
+        }
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }
@@ -729,6 +733,14 @@ public final class SiegeData extends SavedData {
         }
         tag.put("weapons", weapons);
         tag.putLong("weaponTick", siege.weaponTick());
+        var protection = new ListTag();
+        siege.pushProtection().forEach((enemy, until) -> {
+            var entry = new CompoundTag();
+            entry.putUUID("enemy", enemy);
+            entry.putLong("until", until);
+            protection.add(entry);
+        });
+        tag.put("pushProtection", protection);
         var projectiles = new ListTag();
         for (var projectile : siege.projectiles()) {
             var entry = new CompoundTag();

@@ -1,4 +1,8 @@
 {
+  "block.everdeep.piston_pusher": "Поршневой отбойник",
+  "everdeep.pusher.use": "При установке направлен к вам · работает без зарядов",
+  "everdeep.pusher.stats": "Толчок до %s блоков · раз в %s с",
+  "everdeep.pusher.base_only": "Отбойник можно поставить только внутри базы",
   "everdeep.weapon.blocked": "Удар в преграду · после выстрела %s · дальность %s",
   "everdeep.weapon.miss": "Промах · после выстрела %s · дальность %s",
   "block.everdeep.stone_launcher": "Камнемёт",

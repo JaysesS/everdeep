@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "everdeep:block/piston_pusher"
+    },
+    "facing=east": {
+      "model": "everdeep:block/piston_pusher",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "everdeep:block/piston_pusher",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "everdeep:block/piston_pusher",
+      "y": 270
+    }
+  }
+}

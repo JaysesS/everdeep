@@ -104,7 +104,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void anOverlappingTargetDoesNotHideTheFenceAtTheBarrel(Weapon.Kind kind) {
         prepare(kind, GearRarity.COMMON, 1);
         mobs.put(first, new Weapon.Target(first, .5, 70.5, .5));
@@ -151,7 +151,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void aNewerWorldClockDoesNotReleaseAnotherShotBeforeTheFirstHasLanded(Weapon.Kind kind) {
         prepare(kind, GearRarity.LEGENDARY, 2);
         var weapon = siege.weaponAt(gun).orElseThrow();
@@ -241,7 +241,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void noActiveShotIsNeededToProtectThePlacementInterval(Weapon.Kind kind) {
         prepare(kind, GearRarity.LEGENDARY, 1);
         var other = new Cell(0, 70, 2);
@@ -281,7 +281,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void onlyTheFiringWeaponCanBeSkippedAtTheOrigin(Weapon.Kind kind) {
         fire(kind, 5.5, .5);
         siege.dismantleWeapon(player, gun, kind, false, () -> true).orElseThrow();
@@ -292,7 +292,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void aReinstalledWeaponAtTheSamePositionIsAlsoANewObstacle(Weapon.Kind kind) {
         fire(kind, 5.5, .5);
         siege.dismantleWeapon(player, gun, kind, false, () -> true).orElseThrow();
@@ -302,7 +302,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void theLoadedBlockIsCheckedBeforeTheShotLeavesTheOrigin(Weapon.Kind kind) {
         fire(kind, 5.5, .5);
         var saved = new SiegeData(siege).save(new CompoundTag(), null);
@@ -497,7 +497,7 @@ class WeaponContactTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void anInstallationDuringLoadingWaitsAtMostOneIntervalAfterTheFieldReturns(Weapon.Kind kind) {
         prepare(kind, GearRarity.LEGENDARY, 2);
         mobs.put(first, new Weapon.Target(first, 4.5, 70.5, 1.5));

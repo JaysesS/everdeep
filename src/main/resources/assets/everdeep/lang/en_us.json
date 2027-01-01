@@ -1,4 +1,8 @@
 {
+  "block.everdeep.piston_pusher": "Piston Pusher",
+  "everdeep.pusher.use": "Faces you when placed · no ammo needed",
+  "everdeep.pusher.stats": "Pushes up to %s blocks · every %s s",
+  "everdeep.pusher.base_only": "Place the piston pusher inside the base",
   "everdeep.weapon.blocked": "Hit a block · after firing %s · range %s",
   "everdeep.weapon.miss": "Missed · after firing %s · range %s",
   "block.everdeep.stone_launcher": "Stone Launcher",

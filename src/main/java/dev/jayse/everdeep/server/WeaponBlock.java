@@ -29,7 +29,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 
-public final class WeaponBlock extends Block {
+public class WeaponBlock extends Block {
     private static final VoxelShape TURRET = Shapes.or(box(1, 0, 1, 15, 4, 15),
             box(4, 4, 5, 12, 10, 11), box(0, 10, 3, 16, 13, 7), box(6, 10, 1, 10, 14, 15));
     private static final VoxelShape LAUNCHER = Shapes.or(box(1, 0, 1, 15, 4, 15),
@@ -69,16 +69,18 @@ public final class WeaponBlock extends Block {
             if (load(siege, cell, kind, SiegePlayers.member(defender), hand,
                     source -> player.getItemInHand(source).is(ammunition(kind)) ? player.getItemInHand(source).getCount() : 0,
                     (source, count) -> player.getItemInHand(source).consume(count, player))) data.setDirty();
-            siege.weaponAt(cell).ifPresent(gun -> defender.sendSystemMessage(Component.empty()
-                    .append(GearItem.rarityName(gun.rarity())).append(" · ").append(WeaponItem.ammo(gun))
-                    .append(" · ").append(WeaponItem.stats(gun))));
+            siege.weaponAt(cell).ifPresent(gun -> {
+                var details = Component.empty().append(GearItem.rarityName(gun.rarity()));
+                if (kind != Weapon.Kind.PUSHER) details.append(" · ").append(WeaponItem.ammo(gun));
+                defender.sendSystemMessage(details.append(" · ").append(WeaponItem.stats(gun)));
+            });
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
 
     static boolean load(Siege siege, Cell cell, Weapon.Kind kind, Participant player, InteractionHand hand,
                         ToIntFunction<InteractionHand> ammo, ObjIntConsumer<InteractionHand> consume) {
-        if (hand != InteractionHand.MAIN_HAND) return false;
+        if (kind == Weapon.Kind.PUSHER || hand != InteractionHand.MAIN_HAND) return false;
         int offered = ammo.applyAsInt(hand);
         if (offered == 0) {
             hand = InteractionHand.OFF_HAND;

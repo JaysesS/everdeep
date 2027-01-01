@@ -237,6 +237,7 @@ public final class Siege {
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
     private final Map<Cell, Weapon> weapons = new LinkedHashMap<>();
+    private final Pusher pushers = new Pusher();
     private final List<Projectile> projectiles = new ArrayList<>();
     private long weaponTick = -1;
     private final Set<Cell> dismantlingWeapons = new HashSet<>();
@@ -730,7 +731,8 @@ public final class Siege {
 
     public void restoreWeapon(Cell pos, Weapon weapon) {
         if (current == null || !Construction.inside(current.center, pos) || !canRemoveOrMove(pos)
-                || weapon.ammo() < 0 || weapon.ammo() > Weapon.CAPACITY) return;
+                || weapon.ammo() < 0 || weapon.ammo() > Weapon.CAPACITY
+                || weapon.kind() == Weapon.Kind.PUSHER && weapon.ammo() != 0) return;
         weapons.putIfAbsent(pos, weapon);
     }
 
@@ -772,17 +774,41 @@ public final class Siege {
 
     public int loadWeapon(Participant player, Cell pos, Weapon.Kind kind, int offered) {
         var weapon = weapons.get(pos);
-        if (weapon == null || weapon.kind() != kind || offered <= 0
+        if (weapon == null || weapon.kind() != kind || kind == Weapon.Kind.PUSHER || offered <= 0
                 || dismantlingWeapons.contains(pos) || !canUseWeapon(player, pos)) return 0;
         int accepted = Math.min(offered, Weapon.CAPACITY - weapon.ammo());
         if (accepted > 0) weapons.put(pos, weapon.reload(accepted));
         return accepted;
     }
 
-    public boolean fireWeapon(Cell pos, long tick, Weapon.Field field) {
-        if (!canDeploy(battleId) || dismantlingWeapons.contains(pos) || !Construction.inside(current.center, pos)) return false;
+    private Weapon readyWeapon(Cell pos, long tick) {
+        if (!canDeploy(battleId) || dismantlingWeapons.contains(pos) || !Construction.inside(current.center, pos)) return null;
         var weapon = weapons.get(pos);
-        if (weapon == null || weapon.ammo() == 0 || weapon.battle() == battleId && tick < weapon.readyAt()) return false;
+        if (weapon == null || weapon.battle() == battleId && tick < weapon.readyAt()) return null;
+        return weapon;
+    }
+
+    public boolean pushWeapon(Cell pos, Wave.From face, long tick, Pusher.Field field) {
+        var weapon = readyWeapon(pos, tick);
+        if (weapon == null || weapon.kind() != Weapon.Kind.PUSHER) return false;
+        if (!pushers.activate(pos, face, weapon.pushDistance(), tick, current.enemies(), field)) return false;
+        weapons.replace(pos, weapon, weapon.waitUntilReady(battleId, tick));
+        weaponTick = tick;
+        return true;
+    }
+
+    public Map<UUID, Long> pushProtection() { return pushers.protection(); }
+
+    public void restorePushProtection(UUID enemy, long until) {
+        if (current != null && current.stage == Stage.BATTLE && !current.defeatPending()
+                && current.enemies().contains(enemy) && weaponTick >= 0) {
+            pushers.restore(enemy, until, weaponTick);
+        }
+    }
+
+    public boolean fireWeapon(Cell pos, long tick, Weapon.Field field) {
+        var weapon = readyWeapon(pos, tick);
+        if (weapon == null || weapon.ammo() == 0) return false;
         var target = weapon.aim(pos, current.enemies(), field);
         if (target == null) return false;
         var fired = weapon.fired(battleId, tick);
@@ -809,7 +835,7 @@ public final class Siege {
         long previous = weaponTick;
         weaponTick = tick;
         if (previous < 0) return false;
-        boolean counting = false;
+        boolean counting = pushers.advance(previous, tick);
         for (var entry : weapons.entrySet()) {
             var weapon = entry.getValue();
             if (weapon.battle() != battleId || weapon.readyAt() <= previous) continue;
@@ -1456,6 +1482,7 @@ public final class Siege {
         if (paused || current == null || current.stage != Stage.BATTLE || !current.enemies().contains(id)) return false;
         var enemies = new HashMap<>(current.lastCoreHits);
         enemies.remove(id);
+        pushers.forget(id);
         if (golem != null && golem.boss().equals(id)) golem = null;
         if (builder != null && builder.enemy().equals(id)) builder = null;
         current = current.combat(current.health, current.fallen, current.deployed, enemies);
@@ -1517,6 +1544,7 @@ public final class Siege {
             lastDefeat = defeat;
             machines.clear();
             weapons.clear();
+            pushers.clear();
             projectiles.clear();
             weaponTick = -1;
             completedRevivals.clear();
@@ -1533,6 +1561,7 @@ public final class Siege {
         offlineDefenders.clear();
         storage.clear();
         history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()));
+        pushers.clear();
         projectiles.clear();
         weaponTick = -1;
         var revivals = new HashMap<>(current.revivals);

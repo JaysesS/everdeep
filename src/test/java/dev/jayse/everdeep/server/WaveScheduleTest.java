@@ -92,9 +92,11 @@ class WaveScheduleTest {
         assertEquals(List.of((float) maxHealth.getValue()), currentHealth);
         var loadedHealth = mock(AttributeInstance.class);
         when(loadedHealth.hasModifier(restored.id())).thenReturn(true);
+        assertTrue(WaveAttack.isMiniBoss(loadedHealth));
         assertTrue(WaveAttack.prepare(leader, loadedHealth, value -> fail(), (key, duration) -> true));
         verify(loadedHealth, never()).addPermanentModifier(any());
         var regular = mock(AttributeInstance.class);
+        assertFalse(WaveAttack.isMiniBoss(regular));
         assertTrue(WaveAttack.prepare(groups.getLast(), regular, value -> fail(), (key, duration) -> true));
         verify(regular, never()).addPermanentModifier(any());
     }

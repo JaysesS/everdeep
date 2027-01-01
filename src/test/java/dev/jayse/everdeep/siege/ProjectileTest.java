@@ -81,7 +81,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void firstModelChecksTheDistancePerActiveTick(Weapon.Kind kind) {
         fire(kind);
         assertEquals(kind == Weapon.Kind.TURRET ? 2.5 : 1.5, paths.getFirst().to().x());
@@ -92,7 +92,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void movingAwayDoesNotBendTheTrajectoryAndMissesAtTheRangeLimit(Weapon.Kind kind) {
         fire(kind);
         mobs.put(first, new Weapon.Target(first, 9.5, 70.5, 4));
@@ -109,7 +109,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void theFirstLiveWaveBodyInterceptsEvenBetweenTwoSamples(Weapon.Kind kind) {
         fire(kind);
         mobs.put(second, new Weapon.Target(second, 4.25, 70.5, .5, .03, .1, .03));
@@ -122,7 +122,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void aNewWallStopsTheProjectileAndShieldsEnemiesOnItsFarSide(Weapon.Kind kind) {
         fire(kind);
         wall = true;
@@ -137,7 +137,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void aWallWinsAnExactTieWithTheFirstBody(Weapon.Kind kind) {
         fire(kind);
         wall = true;
@@ -149,7 +149,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void anEnemyMovingBehindTheProjectileCannotBeHitRetroactively(Weapon.Kind kind) {
         fire(kind);
         mobs.put(first, new Weapon.Target(first, .8, 70.5, .5));
@@ -158,7 +158,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void aDeadTargetIsPassedAndTheShotOutlivesTheBreachedWeapon(Weapon.Kind kind) {
         fire(kind);
         assertTrue(siege.enemyDied(first, team));
@@ -174,7 +174,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void aVictoryCancelsUnfinishedShotsAndKeepsOnlyUnusedAmmo(Weapon.Kind kind) {
         fire(kind);
         assertTrue(siege.enemyDied(first, team));
@@ -186,7 +186,7 @@ public class ProjectileTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void defeatCancelsBothTheShotAndAnySalvage(Weapon.Kind kind) {
         fire(kind);
         assertTrue(siege.defenderDied(player));

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TurretLoadingTest {
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void oneClickUsesOneHandAndTheSecondPlayerOnlyFillsTheRemainingSpace(Weapon.Kind kind) {
         var core = new Cell(20, 70, 0);
         var position = new Cell(24, 70, 0);

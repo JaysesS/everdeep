@@ -22,6 +22,7 @@ import dev.jayse.everdeep.server.AutoDrillBlock;
 import dev.jayse.everdeep.server.BaseConstruction;
 import dev.jayse.everdeep.server.CoreStorage;
 import dev.jayse.everdeep.server.MiningGate;
+import dev.jayse.everdeep.server.PusherBlock;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.server.WeaponBlock;
 import dev.jayse.everdeep.network.RepairPackets;
@@ -98,6 +99,9 @@ public final class Everdeep {
             props -> new WeaponBlock(Weapon.Kind.LAUNCHER, props),
             BlockBehaviour.Properties.of().strength(3, 6).noLootTable().noOcclusion()
                     .pushReaction(PushReaction.BLOCK));
+    private static final DeferredBlock<PusherBlock> PISTON_PUSHER = BLOCKS.registerBlock("piston_pusher",
+            PusherBlock::new, BlockBehaviour.Properties.of().strength(3, 6).noLootTable().noOcclusion()
+                    .pushReaction(PushReaction.BLOCK));
 
     private static final DeferredBlock<MiningGate> MINING_GATE = BLOCKS.registerBlock("mining_gate",
             MiningGate::new, BlockBehaviour.Properties.of().strength(2.5f, 6).lightLevel(state -> 6));
@@ -137,6 +141,7 @@ public final class Everdeep {
         ITEMS.registerItem("auto_drill", properties -> new AutoDrillItem(AUTO_DRILL.get(), properties));
         ITEMS.registerItem("crossbow_turret", properties -> new WeaponItem(CROSSBOW_TURRET.get(), properties));
         ITEMS.registerItem("stone_launcher", properties -> new WeaponItem(STONE_LAUNCHER.get(), properties));
+        ITEMS.registerItem("piston_pusher", properties -> new WeaponItem(PISTON_PUSHER.get(), properties));
         for (var kind : Artifacts.Kind.values()) {
             ITEMS.registerItem(kind.path(), properties -> new ArtifactItem(properties, kind));
         }

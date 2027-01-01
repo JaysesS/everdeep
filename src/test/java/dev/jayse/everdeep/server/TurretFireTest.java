@@ -85,7 +85,7 @@ class TurretFireTest {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void bothPlayersSeeARealMissOrAnInterceptionAndKeepTheirReload(Weapon.Kind kind) {
         var core = new Cell(-6, 70, 0);
         var wave = Wave.announce(1, 2, core, ZOMBIES);

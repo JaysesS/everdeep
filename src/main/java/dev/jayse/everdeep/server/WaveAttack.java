@@ -116,7 +116,7 @@ final class WaveAttack {
     static boolean prepare(Wave.Group group, AttributeInstance health, Consumer<Float> setHealth,
                            BiPredicate<ResourceKey<MobEffect>, Integer> applyEffect) {
         if (group.fireResistant() && !applyEffect.test(FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION)) return false;
-        if (group.rank() == Wave.Rank.MINI_BOSS && !health.hasModifier(MINI_HEALTH)) {
+        if (group.rank() == Wave.Rank.MINI_BOSS && !isMiniBoss(health)) {
             health.addPermanentModifier(new AttributeModifier(MINI_HEALTH, group.healthMultiplier() - 1,
                     AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             setHealth.accept((float) health.getValue());
@@ -165,6 +165,15 @@ final class WaveAttack {
             }
         }
         data.restoreEnemies(loaded, SiegePlayers.online(level.getServer()));
+    }
+
+    static Wave.Rank rank(Mob mob) {
+        if (mob instanceof BreachGolem) return Wave.Rank.BOSS;
+        return isMiniBoss(mob.getAttribute(Attributes.MAX_HEALTH)) ? Wave.Rank.MINI_BOSS : Wave.Rank.REGULAR;
+    }
+
+    static boolean isMiniBoss(AttributeInstance health) {
+        return health != null && health.hasModifier(MINI_HEALTH);
     }
 
     static long battleOf(Entity entity) {

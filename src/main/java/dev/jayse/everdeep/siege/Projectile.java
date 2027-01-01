@@ -258,6 +258,7 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
     }
 
     boolean inFlight() {
+        if (kind == Weapon.Kind.PUSHER) return false;
         var length = vector.squared();
         return length.signum() > 0 && length.compareTo(BigDecimal.valueOf(range).pow(2)) <= 0
                 && age >= 0 && (long) age * kind.speed < range

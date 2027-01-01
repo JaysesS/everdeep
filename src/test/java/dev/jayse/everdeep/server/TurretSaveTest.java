@@ -50,7 +50,7 @@ class TurretSaveTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void theFirstShotIsNotReplayedAndAnOlderClockCannotStallTheWeapon(Weapon.Kind kind) throws IOException {
         assertTrue(siege.installWeapon(owner, tower, kind, GearRarity.EPIC, 0, () -> true));
         siege.loadWeapon(owner, tower, kind, 2);

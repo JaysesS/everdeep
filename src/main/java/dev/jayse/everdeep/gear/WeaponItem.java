@@ -39,12 +39,22 @@ public final class WeaponItem extends GearBlockItem {
         boolean placed = data.siege().installWeapon(SiegePlayers.member(player), pos, kind, rarity,
                 player.level().getGameTime(), () -> super.placeBlock(context, state));
         if (placed) data.setDirty();
-        else player.sendSystemMessage(Component.translatable(kind == Weapon.Kind.TURRET
-                ? "everdeep.turret.base_only" : "everdeep.launcher.base_only"));
+        else player.sendSystemMessage(Component.translatable(key("base_only")));
         return placed;
     }
 
+    private String key(String suffix) {
+        return switch (kind) {
+            case TURRET -> "everdeep.turret." + suffix;
+            case LAUNCHER -> "everdeep.launcher." + suffix;
+            case PUSHER -> "everdeep.pusher." + suffix;
+        };
+    }
+
     public static Component stats(Weapon weapon) {
+        if (weapon.kind() == Weapon.Kind.PUSHER) {
+            return Component.translatable("everdeep.pusher.stats", weapon.pushDistance(), weapon.interval() / 20.0);
+        }
         return Component.translatable("everdeep.turret.stats", weapon.range(), weapon.interval() / 20.0);
     }
 
@@ -62,7 +72,7 @@ public final class WeaponItem extends GearBlockItem {
         var rarity = GearItem.rarity(stack);
         lines.add(GearItem.rarityName(rarity));
         lines.add(stats(new Weapon(kind, rarity, 0, 0, 0)));
-        lines.add(Component.translatable(kind == Weapon.Kind.TURRET ? "everdeep.turret.use" : "everdeep.launcher.use"));
+        lines.add(Component.translatable(key("use")));
         GearItem.upgradeHint(rarity, lines);
     }
 }

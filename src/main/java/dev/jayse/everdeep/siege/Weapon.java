@@ -11,7 +11,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     static final double BLAST_RADIUS = 2;
 
     public enum Kind {
-        TURRET(6, 2), LAUNCHER(5, 1);
+        TURRET(6, 2), LAUNCHER(5, 1), PUSHER(0, 0);
 
         final double damage;
         final int speed;
@@ -22,7 +22,11 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
         }
 
         int range(GearRarity rarity) {
-            return this == TURRET ? 12 + 2 * rarity.ordinal() : 10 + rarity.ordinal();
+            return switch (this) {
+                case TURRET -> 12 + 2 * rarity.ordinal();
+                case LAUNCHER -> 10 + rarity.ordinal();
+                case PUSHER -> 0;
+            };
         }
     }
 
@@ -65,7 +69,12 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
         return kind.range(rarity);
     }
 
+    public double pushDistance() {
+        return kind == Kind.PUSHER ? 3 + .5 * rarity.ordinal() : 0;
+    }
+
     public int interval() {
+        if (kind == Kind.PUSHER) return 50 - 4 * rarity.ordinal();
         int ticks = switch (rarity) {
             case COMMON -> 30;
             case UNCOMMON -> 25;

@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,8 +19,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class WeaponResourcesTest {
     @ParameterizedTest
-    @CsvSource({"crossbow_turret,crossbow", "stone_launcher,dispenser"})
-    void theUnlockedRecipeCreatesOneWeaponAndFourUpgradesKeepItsId(String weapon, String partId) throws IOException {
+    @CsvSource({"crossbow_turret,crossbow,4,2", "stone_launcher,dispenser,4,2", "piston_pusher,piston,2,1"})
+    void theUnlockedRecipeCreatesOneWeaponAndFourUpgradesKeepItsId(String weapon, String partId,
+                                                                  int planks, int ingots) throws IOException {
         var recipe = json("data/everdeep/recipe/" + weapon);
         assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
         var ingredients = new ArrayList<String>();
@@ -27,9 +29,9 @@ class WeaponResourcesTest {
             var part = i.getAsJsonObject();
             ingredients.add(part.has("item") ? part.get("item").getAsString() : "#" + part.get("tag").getAsString());
         });
-        assertEquals(7, ingredients.size());
-        assertEquals(4, Collections.frequency(ingredients, "#minecraft:planks"));
-        assertEquals(2, Collections.frequency(ingredients, "minecraft:iron_ingot"));
+        assertEquals(1 + planks + ingots, ingredients.size());
+        assertEquals(planks, Collections.frequency(ingredients, "#minecraft:planks"));
+        assertEquals(ingots, Collections.frequency(ingredients, "minecraft:iron_ingot"));
         assertTrue(ingredients.contains("minecraft:" + partId));
         var result = recipe.getAsJsonObject("result");
         assertEquals(1, result.get("count").getAsInt());
@@ -48,6 +50,40 @@ class WeaponResourcesTest {
             if (rarity == GearRarity.LEGENDARY) assertTrue(next.isEmpty());
             else item = next.orElseThrow();
         }
+    }
+
+    @Test
+    void thePusherShowsItsDistanceAndDelayWithoutAnyAmmo() throws IOException {
+        for (var rarity : GearRarity.values()) {
+            var pusher = new Weapon(Weapon.Kind.PUSHER, rarity, 0, 0, 0);
+            assertEquals(Component.translatable("everdeep.pusher.stats", pusher.pushDistance(), pusher.interval() / 20.0),
+                    WeaponItem.stats(pusher));
+        }
+        for (var lang : List.of("ru_ru", "en_us")) {
+            var names = json("assets/everdeep/lang/" + lang);
+            assertFalse(names.get("block.everdeep.piston_pusher").getAsString().isBlank());
+            for (var key : List.of("stats", "use", "base_only")) {
+                assertFalse(names.get("everdeep.pusher." + key).getAsString().isBlank());
+            }
+        }
+    }
+
+    @Test
+    void thePusherModelTurnsItsFrontTowardsTheFourHorizontalDirections() throws IOException {
+        var id = "everdeep:block/piston_pusher";
+        var variants = json("assets/everdeep/blockstates/piston_pusher").getAsJsonObject("variants");
+        int angle = 0;
+        for (var face : List.of("north", "east", "south", "west")) {
+            var variant = variants.getAsJsonObject("facing=" + face);
+            assertEquals(id, variant.get("model").getAsString());
+            assertEquals(angle, variant.has("y") ? variant.get("y").getAsInt() : 0);
+            angle += 90;
+        }
+        assertEquals(id, json("assets/everdeep/models/item/piston_pusher").get("parent").getAsString());
+        var model = json("assets/everdeep/models/block/piston_pusher");
+        assertFalse(model.getAsJsonArray("elements").isEmpty());
+        assertEquals(id, model.getAsJsonObject("textures").get("particle").getAsString());
+        assertNotNull(getClass().getResource("/assets/everdeep/textures/block/piston_pusher.png"));
     }
 
     @ParameterizedTest

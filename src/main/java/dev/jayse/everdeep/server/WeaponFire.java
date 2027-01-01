@@ -1,17 +1,22 @@
 package dev.jayse.everdeep.server;
 
+import com.google.common.collect.Iterables;
 import dev.jayse.everdeep.Everdeep;
 import dev.jayse.everdeep.gear.WeaponItem;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Projectile;
 import dev.jayse.everdeep.siege.Projectile.Contact;
+import dev.jayse.everdeep.siege.Pusher;
+import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.Weapon;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -27,10 +32,12 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
+record WeaponFire(ServerLevel level, long battle) implements Weapon.Field, Pusher.Field {
     private static final ResourceKey<DamageType> ARROW = ResourceKey.create(Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath(Everdeep.MOD_ID, "turret"));
     private static final ResourceKey<DamageType> STONE = ResourceKey.create(Registries.DAMAGE_TYPE,
@@ -38,7 +45,7 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
 
     static void tick(ServerLevel level, SiegeData data) {
         var siege = data.siege();
-        if (siege.installedWeapons().isEmpty() && siege.projectiles().isEmpty()) return;
+        if (siege.installedWeapons().isEmpty() && siege.projectiles().isEmpty() && siege.pushProtection().isEmpty()) return;
         var field = new WeaponFire(level, siege.battleId());
         long tick = level.getGameTime();
         if (!beginTick(data, tick, field, (x, z) -> WaveAttack.loaded(level, x, z),
@@ -47,7 +54,13 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         for (var cell : siege.installedWeapons()) {
             var pos = SiegeData.pos(cell);
             if (!level.isLoaded(pos)) continue;
-            if (siege.fireWeapon(cell, tick, field)) {
+            var state = level.getBlockState(pos);
+            if (state.getBlock() instanceof PusherBlock) {
+                var face = PusherBlock.face(state);
+                if (!siege.pushWeapon(cell, face, tick, field)) continue;
+                level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 1, .9f);
+                data.setDirty();
+            } else if (siege.fireWeapon(cell, tick, field)) {
                 var weapon = siege.weaponAt(cell).orElseThrow();
                 level.playSound(null, pos, weapon.kind() == Weapon.Kind.LAUNCHER ? SoundEvents.PISTON_EXTEND
                         : SoundEvents.CROSSBOW_SHOOT, SoundSource.BLOCKS, 1, 1);
@@ -82,6 +95,38 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         var center = box.getCenter();
         return new Weapon.Target(id, new Projectile.Point(center.x, center.y, center.z),
                 new Projectile.Point(box.minX, box.minY, box.minZ), new Projectile.Point(box.maxX, box.maxY, box.maxZ));
+    }
+
+    @Override public Wave.Rank rank(UUID id) {
+        return WaveAttack.rank(enemy(id));
+    }
+
+    @Override public boolean push(UUID id, double dx, double dz) {
+        var mob = enemy(id);
+        if (mob == null) return false;
+        var body = mob.getBoundingBox();
+        var sweep = body.expandTowards(dx, 0, dz);
+        var obstacles = Iterables.concat(level.getCollisions(mob, sweep),
+                List.of(level.getWorldBorder().getCollisionShape()));
+        return push(body, mob.position(), dx, dz, obstacles, end -> {
+            WaveAssault.stop(mob.getNavigation());
+            mob.stopRiding();
+            mob.teleportTo(end.x, end.y, end.z);
+            mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
+            level.sendParticles(ParticleTypes.CLOUD, end.x, end.y + .2, end.z, 7, .22, .1, .22, .025);
+        });
+    }
+
+    static boolean push(AABB body, Vec3 start, double dx, double dz, Iterable<VoxelShape> obstacles,
+                        Consumer<Vec3> move) {
+        var axis = dx == 0 ? Direction.Axis.Z : Direction.Axis.X;
+        double requested = dx == 0 ? dz : dx;
+        double allowed = Shapes.collide(axis, body, obstacles, requested);
+        if (allowed * requested <= 0) return false;
+        var end = start.add(dx == 0 ? 0 : allowed, 0, dz == 0 ? 0 : allowed);
+        if (start.equals(end)) return false;
+        move.accept(end);
+        return true;
     }
 
     @Override public Contact obstruction(Cell origin, Projectile.Path path) {

@@ -184,7 +184,7 @@ class TurretTest implements Weapon.Field {
     }
 
     @ParameterizedTest
-    @EnumSource(Weapon.Kind.class)
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
     void placingInBattleIncludingReinstallationWaitsAndReloadingPreservesTheTimer(Weapon.Kind kind) {
         assertTrue(siege.advance(wave.preparationTicks(), team));
         assertTrue(siege.deploy(group -> zombie));
