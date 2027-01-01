@@ -38,10 +38,16 @@ abstract class GameModeMixin {
     @Unique private Swing everdeep$current;
     @Unique private Swing everdeep$delayed;
 
+    @Unique
+    private boolean everdeep$refreshTool() {
+        return MiningSpeed.refreshTool(player, isDestroyingBlock ? everdeep$current : null,
+                hasDelayedDestroy ? everdeep$delayed : null);
+    }
+
     // Vanilla increments gameTicks next and samples only the delayed target in this branch.
     @Inject(method = "tick", at = @At("HEAD"))
     private void everdeep$parallelProgress(CallbackInfo callback) {
-        PickaxeProgress.beforeTick(isDestroyingBlock, hasDelayedDestroy, () -> MiningSpeed.refreshPickaxe(player), () -> {
+        PickaxeProgress.beforeTick(isDestroyingBlock, hasDelayedDestroy, this::everdeep$refreshTool, () -> {
             if (everdeep$current != null) everdeep$current.whileDelayed(player, gameTicks + 1 - destroyProgressStart);
         });
     }
@@ -50,10 +56,10 @@ abstract class GameModeMixin {
             target = "Lnet/minecraft/world/level/block/state/BlockState;getDestroyProgress(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"))
     private float everdeep$pickaxe(BlockState state, Player miner, BlockGetter level, BlockPos pos,
                                    Operation<Float> measure, BlockPos target, Action action) {
-        MiningSpeed.refreshPickaxe(player);
+        boolean wearing = everdeep$refreshTool();
         float rate = measure.call(state, miner, level, pos);
         if (action == Action.START_DESTROY_BLOCK) {
-            everdeep$current = Swing.start(player, pos, state, rate);
+            everdeep$current = Swing.start(player, pos, state, rate, wearing);
             return rate;
         }
         // A delayed finish can continue while another block is being targeted.

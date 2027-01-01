@@ -70,16 +70,16 @@ class ArtifactMiningSpeedTest {
         var worn = rings(GearRarity.LEGENDARY);
         int[] efficiency = {26};
         Supplier<Float> stone = () -> siege.mining(first, worn).speed(8 + efficiency[0]) / 1.5f / 30;
-        MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = 0);
+        MiningSpeed.refreshTool(worn, true, null, null, () -> efficiency[0] = 0);
         float ordinary = stone.get();
         assertEquals(12f / 45, ordinary);
         assertTrue(ordinary < 1);
-        MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = 26);
+        MiningSpeed.refreshTool(worn, true, null, null, () -> efficiency[0] = 26);
         float enchanted = stone.get();
         assertEquals(51f / 45, enchanted);
         assertTrue(enchanted >= 1);
         var empty = new Artifacts();
-        MiningSpeed.refreshPickaxe(empty, () -> fail("no rings"));
+        MiningSpeed.refreshTool(empty, true, null, null, () -> fail("no rings"));
         float noRings = siege.mining(first, empty).speed(8 + efficiency[0]) / 1.5f / 30;
         assertEquals(34f / 45, noRings, 1e-6f);
     }
@@ -94,8 +94,10 @@ class ArtifactMiningSpeedTest {
         var swing = new PickaxeProgress(initial, bonus.percent(), () -> efficiency[0] != 26);
         for (int tick = 0; tick <= change; tick++) {
             int selected = tick < change ? 26 : 0;
-            PickaxeProgress.beforeTick(tick <= stop, tick > stop,
-                    () -> MiningSpeed.refreshPickaxe(worn, () -> efficiency[0] = selected),
+            boolean delayed = tick > stop;
+            PickaxeProgress.beforeTick(!delayed, delayed,
+                    () -> MiningSpeed.refreshTool(worn, true, delayed ? null : swing, delayed ? swing : null,
+                            () -> efficiency[0] = selected),
                     () -> fail("only one target"));
             float speed = (8f + efficiency[0]) / (tick >= 2 ? 5 : 1);
             float rate = bonus.speed(speed) / 3 / 30;
@@ -104,5 +106,43 @@ class ArtifactMiningSpeedTest {
             if (tick >= stop) assertTrue(progress < 1f, "premature break at " + progress);
             if (tick == change) assertEquals(expected, progress, 1e-6);
         }
+    }
+
+    @Test
+    void aRingEquippedMidHitOnlyKeepsItsOwnHitsEquipmentCurrent() {
+        var empty = new Artifacts();
+        var before = new PickaxeProgress(.1f, 0);
+        var during = new PickaxeProgress(.1f, 0);
+        var after = new PickaxeProgress(.1f, 0);
+        int[] efficiency = {26};
+        MiningSpeed.refreshTool(empty, true, before, null, () -> fail("no rings yet"));
+        MiningSpeed.refreshTool(rings(GearRarity.RARE), true, during, before, () -> efficiency[0] = 5);
+        assertEquals(5, efficiency[0]);
+        MiningSpeed.refreshTool(empty, false, null, before, () -> efficiency[0] = 0);
+        assertEquals(0, efficiency[0]);
+        MiningSpeed.refreshTool(empty, true, during, null, () -> efficiency[0] = 10);
+        assertEquals(10, efficiency[0]);
+        MiningSpeed.refreshTool(empty, true, after, null, () -> fail("unrelated swing"));
+        MiningSpeed.refreshTool(rings(GearRarity.RARE), false, null, null, () -> fail("ordinary shovel use"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false, 8, 0.8", "false, true, 15, 0.42666667", "false, false, 15, 0.42666667"})
+    void firstModelAnOngoingRingHitUsesTheNewToolEvenAfterRemoval(
+            boolean pickaxe, boolean keepRing, int elapsed, float expected) {
+        var rings = rings(GearRarity.LEGENDARY);
+        var worn = keepRing ? rings : new Artifacts();
+        int[] efficiency = {26};
+        var bonus = siege.mining(first, rings);
+        float initial = bonus.speed(pickaxe ? 34 : 1) / (pickaxe ? 3f : .5f) / 30;
+        var hit = new PickaxeProgress(initial, bonus.percent(), () -> true);
+        PickaxeProgress.beforeTick(false, true,
+                () -> MiningSpeed.refreshTool(worn, pickaxe, null, hit, () -> efficiency[0] = 0),
+                () -> fail("only the delayed target remains"));
+        float rate = pickaxe ? siege.mining(first, worn).speed(8 + efficiency[0]) / 3 / 30
+                            : (2f + efficiency[0]) / 5 / .5f / 30;
+        float result = hit.rate(elapsed, rate, siege.mining(first, worn).percent()) * (elapsed + 1);
+        assertEquals(expected, result, 1e-6);
+        assertTrue(result < 1);
     }
 }

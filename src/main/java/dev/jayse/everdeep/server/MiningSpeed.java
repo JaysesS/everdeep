@@ -64,15 +64,22 @@ public final class MiningSpeed {
                 signal -> PacketDistributor.sendToPlayer(player, signal));
     }
 
-    public static void refreshPickaxe(ServerPlayer player) {
-        if (player.getMainHandItem().is(ItemTags.PICKAXES)) {
-            refreshPickaxe(worn(player), (EquipmentAccess) player);
-        }
+    public static boolean refreshTool(ServerPlayer player, PickaxeProgress.Swing current, PickaxeProgress.Swing delayed) {
+        boolean pickaxe = player.getMainHandItem().is(ItemTags.PICKAXES);
+        if (!pickaxe && current == null && delayed == null) return false;
+        return refreshTool(worn(player), pickaxe, current == null ? null : current.progress(),
+                delayed == null ? null : delayed.progress(), (EquipmentAccess) player);
     }
 
-    static void refreshPickaxe(Artifacts worn, EquipmentAccess equipment) {
+    static boolean refreshTool(Artifacts worn, boolean pickaxe, PickaxeProgress current, PickaxeProgress delayed,
+                               EquipmentAccess equipment) {
         // Both packet handling and the game mode tick can precede the regular equipment tick.
-        if (worn.hasMiningRing()) equipment.everdeep$updateEquipment();
+        boolean wearing = worn.hasMiningRing();
+        boolean active = pickaxe && wearing;
+        if (current != null) active |= current.trackRing(wearing);
+        if (delayed != null) active |= delayed.trackRing(wearing);
+        if (active) equipment.everdeep$updateEquipment();
+        return wearing;
     }
 
     public static void harvested(ServerPlayer player, ItemStack tool) {

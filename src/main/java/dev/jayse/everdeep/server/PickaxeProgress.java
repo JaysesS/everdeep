@@ -19,12 +19,13 @@ public final class PickaxeProgress {
     }
 
     public record Swing(ResourceKey<Level> dimension, BlockPos pos, Block block, PickaxeProgress progress) {
-        public static Swing start(ServerPlayer player, BlockPos pos, BlockState state, float first) {
+        public static Swing start(ServerPlayer player, BlockPos pos, BlockState state, float first, boolean wearing) {
             var tool = player.getMainHandItem();
             if (!tool.is(ItemTags.PICKAXES)) return null;
-            return new Swing(player.level().dimension(), pos.immutable(), state.getBlock(),
-                    new PickaxeProgress(first, MiningSpeed.percent(player),
-                            () -> tool.shouldCauseBlockBreakReset(player.getMainHandItem())));
+            var progress = new PickaxeProgress(first, MiningSpeed.percent(player),
+                    () -> tool.shouldCauseBlockBreakReset(player.getMainHandItem()));
+            progress.trackRing(wearing);
+            return new Swing(player.level().dimension(), pos.immutable(), state.getBlock(), progress);
         }
 
         public float rate(ServerPlayer player, BlockPos target, BlockState state, int elapsed, float current) {
@@ -48,6 +49,7 @@ public final class PickaxeProgress {
     private double work;
     private boolean changed;
     private boolean interrupted;
+    private boolean usedRing;
 
     PickaxeProgress(float first, int percent) {
         this(first, percent, () -> false);
@@ -55,16 +57,23 @@ public final class PickaxeProgress {
 
     PickaxeProgress(float first, int percent, BooleanSupplier reset) {
         initial = percent;
+        usedRing = percent > 0;
         work = first;
         this.reset = reset;
     }
 
+    // Keep tool attributes current until the hit ends even if the last ring has just been removed.
+    boolean trackRing(boolean wearing) {
+        usedRing |= wearing;
+        return usedRing;
+    }
+
     void whileDelayed(int elapsed, Supplier<Float> rate, IntSupplier bonus) {
-        if (interrupted() || elapsed < ticks) return;
+        if (checkInterruption() || elapsed < ticks) return;
         record(elapsed, rate.get(), bonus.getAsInt());
     }
 
-    private boolean interrupted() {
+    private boolean checkInterruption() {
         // A new START gets a new swing. Returning to the original tool cannot resume this one.
         if (!interrupted && reset.getAsBoolean()) interrupted = true;
         return interrupted;
@@ -72,7 +81,7 @@ public final class PickaxeProgress {
 
     // Both vanilla checks multiply by elapsed + 1. STOP can repeat a tick already counted.
     float rate(int elapsed, float current, int percent) {
-        if (interrupted()) return current;
+        if (checkInterruption()) return current;
         record(elapsed, current, percent);
         return changed ? (float) (work / ticks) : current;
     }
