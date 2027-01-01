@@ -7,13 +7,27 @@ public final class CoreRepair {
 
     public enum Result { REPAIRED, CLOSED, FULL, INSUFFICIENT }
 
+    public interface Materials {
+        boolean consume(Payment payment);
+        default long received(Shop.Order order) { return order.paid(); }
+    }
+
+    public record Expense(UUID player, int siege, Payment payment, long spent, long received, long fromShop) {}
+
     public enum Payment {
-        IRON(100), GOLD(200), DIAMOND(500), COINS(100);
+        IRON(100, "minecraft:iron_ingot"), GOLD(200, "minecraft:gold_ingot"),
+        DIAMOND(500, "minecraft:diamond"), COINS(100, "");
 
         private final int health;
+        private final String item;
 
-        Payment(int health) {
+        Payment(int health, String item) {
             this.health = health;
+            this.item = item;
+        }
+
+        public String item() {
+            return item;
         }
 
         public int restores(int efficiency) {

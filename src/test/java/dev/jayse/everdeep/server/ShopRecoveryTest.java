@@ -3,6 +3,7 @@ package dev.jayse.everdeep.server;
 import dev.jayse.everdeep.network.RepairPackets.Buy;
 import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Shop;
 import dev.jayse.everdeep.siege.Siege;
@@ -30,6 +31,7 @@ class ShopRecoveryTest {
     private final List<Shop.Lot> items = new ArrayList<>();
     private int room = 256;
     private final ShopDelivery.Slots slots = new ShopDelivery.Slots() {
+        public boolean consume(Payment payment) { return fail(); }
         public boolean fits(Shop.Lot lot) { return lot.count() <= room; }
         public void give(Shop.Lot lot) {
             assertTrue(fits(lot));
@@ -61,7 +63,7 @@ class ShopRecoveryTest {
         var receipt = CoreRepairs.buy(data, one.id(), request, core::equals, delivery, team);
         assertEquals(Shop.Result.BOUGHT, receipt.result());
         assertEquals(lot, items.getLast());
-        assertEquals(receipt.coins(), world.getLong("coins"));
+        assertEquals(receipt.coins(), SiegeData.load(world, ZOMBIES).siege().view().orElseThrow().assets().coins());
     }
 
     private int recover(Participant member, CompoundTag saved) {
@@ -94,7 +96,6 @@ class ShopRecoveryTest {
         buy(2, BREAD);
         buy(3, STONE);
         data = SiegeData.load(world, ZOMBIES);
-        assertEquals(2, data.siege().purchases().size());
         items.clear();
         room = 63;
         assertEquals(1, recover(one, saved));
@@ -193,6 +194,7 @@ class ShopRecoveryTest {
     @Test
     void inventoryCallbackCannotAlsoCollectTheOrderInFlight() {
         var reentrant = new ShopDelivery.Slots() {
+            public boolean consume(Payment payment) { return fail(); }
             public boolean fits(Shop.Lot lot) { return slots.fits(lot); }
             public void give(Shop.Lot lot) {
                 slots.give(lot);

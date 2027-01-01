@@ -20,6 +20,14 @@ public final class Shop {
         void give(Order order);
     }
 
+    public interface Receipts extends Inventory, CoreRepair.Materials {
+        long received(Order order);
+        void confirm(Order order);
+        long spent(CoreRepair.Expense expense);
+        void confirm(CoreRepair.Expense expense);
+        long fromShop(CoreRepair.Expense expense);
+    }
+
     public enum Result {
         BOUGHT, CLOSED, NO_ACCESS, UNAVAILABLE, INSUFFICIENT, NO_SPACE, REPEATED, OUT_OF_ORDER;
 

@@ -24,7 +24,6 @@ import java.util.function.IntUnaryOperator;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
 public final class Siege {
@@ -986,14 +985,27 @@ public final class Siege {
         }
     }
 
-    public int deliverPurchases(Participant member, ToLongFunction<Shop.Order> received, Shop.Inventory inventory) {
+    public List<CoreRepair.Expense> repairExpenses() {
+        return purchases.expenses();
+    }
+
+    public void restoreRepairExpense(CoreRepair.Expense expense) {
+        if (current != null && expense.siege() == history.defeats && expense.spent() > 0
+                && expense.payment() != Payment.COINS) purchases.record(expense);
+    }
+
+    public CoreRepair.Expense repairExpense(UUID player, Payment payment) {
+        return purchases.expense(player, payment);
+    }
+
+    public int deliverPurchases(Participant member, Shop.Receipts inventory) {
         if (paused || current == null || current.defeatPending() || !participant(member) || !canPrepare(member)) {
             return 0;
         }
-        return purchases.recover(member.id(), received, inventory);
+        return purchases.recover(member.id(), inventory);
     }
 
-    public Result repair(UUID player, UUID token, Payment payment, Predicate<Payment> spend,
+    public Result repair(UUID player, UUID token, Payment payment, CoreRepair.Materials materials,
                          List<Participant> online) {
         var offer = repairs.get(player);
         if (offer == null || !offer.token().equals(token)) return Result.CLOSED;
@@ -1003,12 +1015,12 @@ public final class Siege {
             return Result.CLOSED;
         }
         if (current.health >= current.maxHealth()) return Result.FULL;
-        if (payment != Payment.COINS && !spend.test(payment)) return Result.INSUFFICIENT;
+        if (payment != Payment.COINS && !materials.consume(payment)) return Result.INSUFFICIENT;
         var assets = current.assets;
         if (payment == Payment.COINS) {
             if (assets.coins() < CoreRepair.PRICE) return Result.INSUFFICIENT;
             assets = assets.withCoins(assets.coins() - CoreRepair.PRICE);
-        }
+        } else purchases.spend(player, history.defeats, payment, materials);
         double health = Math.min(current.maxHealth(), current.health + offer.restores(payment));
         updateCore(health, assets, online);
         return Result.REPAIRED;

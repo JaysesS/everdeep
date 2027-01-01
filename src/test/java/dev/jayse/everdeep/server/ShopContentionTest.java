@@ -54,13 +54,15 @@ class ShopContentionTest {
     }
 
     private void process() {
-        data.repairs.process(data, team, id -> new CoreRepairs.Customer(core::equals, new Shop.Inventory() {
-            public boolean fits(Shop.Order order) { return true; }
-            public void give(Shop.Order order) {
-                assertEquals(new Shop.Lot(STONE, 64, 10), order.lot());
-                received.add(id);
-            }
-        }, payment -> fail(), receipts::add, repairs::add));
+        data.repairs.process(data, team, id -> new CoreRepairs.Customer(core::equals,
+                new ShopDelivery(new CompoundTag(), new ShopDelivery.Slots() {
+                    public boolean consume(CoreRepair.Payment payment) { return fail(); }
+                    public boolean fits(Shop.Lot lot) { return true; }
+                    public void give(Shop.Lot lot) {
+                        assertEquals(new Shop.Lot(STONE, 64, 10), lot);
+                        received.add(id);
+                    }
+                }, () -> {}), receipts::add, repairs::add));
     }
 
     private void checkShared(double health) {
@@ -180,5 +182,19 @@ class ShopContentionTest {
         var status = assertInstanceOf(TranslatableContents.class, reply.getSiblings().getLast().getContents());
         assertEquals("everdeep.repair.status", status.getKey());
         assertArrayEquals(new Object[] {400.0, 1000.0, 0L}, status.getArgs());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void anotherUseInTheSameTickOpensAFreshWindowAfterQueuedClose(boolean buying) {
+        Runnable open = () -> data.siege().offerRepair(one, core, one.id(), false).orElseThrow();
+        data.repairs.open(data, one.id(), () -> fail("holding use cannot replace a live menu"));
+        if (buying) data.repairs.queue(one.id(), stone);
+        data.repairs.queue(one.id(), new Pay(tokenA, Pay.CANCEL));
+        data.repairs.open(data, one.id(), open);
+        process();
+        assertEquals(one.id(), data.siege().repairOffer(one.id()).orElseThrow().token());
+        assertEquals(buying ? List.of(one.id()) : List.of(), received);
+        assertEquals(buying ? 0 : 10, data.siege().view().orElseThrow().assets().coins());
     }
 }
