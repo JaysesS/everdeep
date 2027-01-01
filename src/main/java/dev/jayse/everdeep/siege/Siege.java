@@ -1055,12 +1055,17 @@ public final class Siege {
     public boolean runDrill(Cell pos, AutoDrill.Ground ground, List<Participant> online) {
         if (current == null || paused || current.defeatPending() || expeditions.changing() || dismantling.contains(pos)) return false;
         var machine = machines.get(pos);
-        return machine != null && machine.advance(pos, ground, (item, count) -> deliver(item, count, online));
+        return machine != null && machine.advance(pos, ground, (item, batch) -> deliver(item, batch, online));
     }
 
     public boolean deliver(String item, int count, List<Participant> online) {
-        if (paused || current == null || current.defeatPending() || count <= 0 || item.isBlank()) return false;
-        updateCore(current.health, current.assets.changeStock(item, count), online);
+        return deliver(item, new AutoDrill.Delivery(count, true), online);
+    }
+
+    private boolean deliver(String item, AutoDrill.Delivery batch, List<Participant> online) {
+        if (paused || current == null || current.defeatPending() || batch.count() <= 0 || item.isBlank()) return false;
+        var assets = current.assets.changeStock(item, batch.count());
+        updateCore(current.health, batch.mined() ? assets.afterProduction(item) : assets, online);
         return true;
     }
 

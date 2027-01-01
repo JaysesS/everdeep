@@ -155,7 +155,7 @@
 - [x] [10.01 · Зачислить заработок всей команде](../economy/issues/01-income.md) · [№14](../economy/spec.md#testing-decisions), [№22](../waves/spec.md#testing-decisions) · после [05.01](../waves/issues/01-roster.md)
 - [x] [10.02 · Купить припасы у ядра во время подготовки](../economy/issues/02-purchase.md) · [№15, 16](../economy/spec.md#testing-decisions) · после [02.01](../core/issues/01-place.md)
 - [x] [10.03 · Открыть товары самостоятельной добычей и крафтом](../economy/issues/03-unlock.md) · [№15](../economy/spec.md#testing-decisions) · после [10.02](../economy/issues/02-purchase.md)
-- [ ] [10.04 · Открыть товар при доставке буром](../economy/issues/04-drill-stock.md) · [№15](../economy/spec.md#testing-decisions) · после [10.03](../economy/issues/03-unlock.md), [07.05](../expedition-gear/issues/05-auto-drill.md)
+- [x] [10.04 · Открыть товар при доставке буром](../economy/issues/04-drill-stock.md) · [№15](../economy/spec.md#testing-decisions) · после [10.03](../economy/issues/03-unlock.md), [07.05](../expedition-gear/issues/05-auto-drill.md)
 - [ ] [10.05 · Разделить последние монеты между покупкой и ремонтом](../economy/issues/05-contention.md) · [№16](../economy/spec.md#testing-decisions) · после [10.02](../economy/issues/02-purchase.md), [02.04](../core/issues/04-repair.md)
 
 <a id="wave-rewards"></a>
@@ -353,6 +353,8 @@
 - [10.02](../economy/issues/02-purchase.md) · Во время подготовки игрок покупает у ядра целую партию. Команда видит общий остаток, повтор номера запроса не списывает монеты второй раз. При тратах напарника обновляется остаток. Причины отказов остаются в личном чате даже при нескольких быстрых запросах. Потеря доступа к ядру и неверный номер покупки получают отдельные пояснения.
 
 - [10.03](../economy/issues/03-unlock.md) · Самостоятельная добыча и производство открывают команде слитки, редстоун и арбалет на второй странице магазина до полного поражения.
+
+- [10.04](../economy/issues/04-drill-stock.md) · Добытый буром товар открывается при поступлении в общее хранилище. Само изъятие, железное сырьё и разбор старой проводки ассортимент не расширяют.
 
 ### История обсуждений
 

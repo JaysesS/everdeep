@@ -31,6 +31,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -182,7 +183,7 @@ public final class AutoDrillBlock extends Block {
             float hardness = state.getDestroySpeed(mine, pos);
             if (hardness < 0) return AutoDrill.Surface.BARRIER;
             if (!state.requiresCorrectToolForDrops() || new ItemStack(Items.IRON_PICKAXE).isCorrectToolForDrops(state)) {
-                return new AutoDrill.Rock(hardness, HandDrill.Level.IRON);
+                return new AutoDrill.Rock(hardness, HandDrill.Level.IRON, state.is(Blocks.REDSTONE_WIRE));
             }
             if (new ItemStack(Items.DIAMOND_PICKAXE).isCorrectToolForDrops(state)) {
                 return new AutoDrill.Rock(hardness, HandDrill.Level.DIAMOND);

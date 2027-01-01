@@ -49,7 +49,15 @@ public final class AutoDrill {
     public sealed interface Target {}
     public enum Presence { INSTALLED, MISSING, UNLOADED }
     public enum Surface implements Target { AIR, BARRIER, UNLOADED }
-    public record Rock(float hardness, HandDrill.Level required) implements Target {}
+    public record Rock(float hardness, HandDrill.Level required, boolean reclaimed) implements Target {
+        public Rock(float hardness, HandDrill.Level required) { this(hardness, required, false); }
+    }
+
+    record Delivery(int count, boolean mined) {
+        Delivery combine(Delivery other) {
+            return new Delivery(count + other.count, mined || other.mined);
+        }
+    }
 
     public interface Ground {
         default Presence presence(Cell machine) { return Presence.INSTALLED; }
@@ -112,7 +120,7 @@ public final class AutoDrill {
         return accepted;
     }
 
-    boolean advance(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
+    boolean advance(Cell machine, Ground ground, BiConsumer<String, Delivery> deliver) {
         if (fuel <= 0 || running || stopped.size() == side * side) return false;
         running = true;
         try {
@@ -129,7 +137,7 @@ public final class AutoDrill {
         }
     }
 
-    private boolean advanceLayer(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
+    private boolean advanceLayer(Cell machine, Ground ground, BiConsumer<String, Delivery> deliver) {
         if (duration == 0) duration = measure(machine, ground);
         if (duration == 0) return false;
         boolean waiting = progress < duration;
@@ -177,9 +185,9 @@ public final class AutoDrill {
         return ticks(hardest);
     }
 
-    private boolean mineLayer(Cell machine, Ground ground, BiConsumer<String, Integer> deliver) {
+    private boolean mineLayer(Cell machine, Ground ground, BiConsumer<String, Delivery> deliver) {
         int start = next;
-        var items = new HashMap<String, Integer>();
+        var items = new HashMap<String, Delivery>();
         for (; next < side * side; next++) {
             if (stopped.contains(next)) continue;
             var cell = cell(machine, next);
@@ -190,7 +198,8 @@ public final class AutoDrill {
             if (fuel == 0 || ticks(rock.hardness) > progress) break;
             var drops = ground.mine(cell, level);
             if (drops.isEmpty()) break;
-            drops.get().forEach((id, count) -> items.merge(id, count, Integer::sum));
+            drops.get().forEach((id, count) ->
+                    items.merge(id, new Delivery(count, !rock.reclaimed && count > 0), Delivery::combine));
             fuel--;
         }
         boolean advanced = next != start;
