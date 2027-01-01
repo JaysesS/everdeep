@@ -54,6 +54,15 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
     }
 
     public record Vector(BigDecimal x, BigDecimal y, BigDecimal z) {
+        static Vector scaled(Point point, BigDecimal scale) {
+            return new Vector(BigDecimal.valueOf(point.x).multiply(scale),
+                    BigDecimal.valueOf(point.y).multiply(scale), BigDecimal.valueOf(point.z).multiply(scale));
+        }
+
+        Vector subtract(Vector other) {
+            return new Vector(x.subtract(other.x), y.subtract(other.y), z.subtract(other.z));
+        }
+
         BigDecimal dot(Vector other) {
             return x.multiply(other.x).add(y.multiply(other.y)).add(z.multiply(other.z));
         }
@@ -71,8 +80,7 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         public static final Contact START = new Contact(BigDecimal.ZERO, BigDecimal.ONE);
         private static final Contact END = new Contact(BigDecimal.ONE, BigDecimal.ONE);
 
-        private static Contact plane(double start, BigDecimal delta, double boundary) {
-            var offset = BigDecimal.valueOf(boundary).subtract(BigDecimal.valueOf(start));
+        private static Contact plane(BigDecimal offset, BigDecimal delta) {
             return delta.signum() > 0 ? new Contact(offset, delta) : new Contact(offset.negate(), delta.negate());
         }
 
@@ -85,27 +93,42 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
             return b != null && b.compareTo(a) < 0 ? b : a;
         }
 
-        private BigDecimal scaled(double start, BigDecimal delta) {
-            var a = BigDecimal.valueOf(start);
-            return a.multiply(denominator).add(delta.multiply(numerator));
+        private BigDecimal scaled(BigDecimal start, BigDecimal delta) {
+            return start.multiply(denominator).add(delta.multiply(numerator));
         }
 
-        private double coordinate(double start, BigDecimal delta) {
-            return scaled(start, delta).divide(denominator, MathContext.DECIMAL128).doubleValue();
-        }
-
-        private BigDecimal squaredOffset(double start, BigDecimal delta, double target) {
-            return scaled(start, delta).subtract(BigDecimal.valueOf(target).multiply(denominator)).pow(2);
+        private Vector position(Vector start, Vector delta) {
+            return new Vector(scaled(start.x, delta.x), scaled(start.y, delta.y), scaled(start.z, delta.z));
         }
     }
 
-    public record Path(Point from, Point to, Point origin, Vector vector, double travelled, double limit) {
-        public Path(Point from, Point to) { this(from, to, from, from.to(to), 0, Double.POSITIVE_INFINITY); }
+    // from and to are for rendering and finding nearby blocks. Clip in coordinates with a common denominator.
+    public record Path(Point from, Point to, Vector origin, Vector vector, BigDecimal scale, double travelled, double limit) {
+        public Path(Point from, Point to) {
+            this(from, to, Vector.scaled(from, BigDecimal.ONE), from.to(to), BigDecimal.ONE, 0, Double.POSITIVE_INFINITY);
+        }
+
+        private boolean sightLine() { return limit == Double.POSITIVE_INFINITY; }
+
+        private Contact location(Contact contact) {
+            if (contact != Contact.START || travelled == 0) return contact;
+            return new Contact(BigDecimal.valueOf(travelled), vector.squared().sqrt(MathContext.DECIMAL128));
+        }
 
         public Point at(Contact contact) {
-            if (contact == Contact.START) return from;
-            return new Point(contact.coordinate(origin.x, vector.x), contact.coordinate(origin.y, vector.y),
-                    contact.coordinate(origin.z, vector.z));
+            var actual = location(contact);
+            var point = actual.position(origin, vector);
+            var divisor = actual.denominator.multiply(scale);
+            return new Point(point.x.divide(divisor, MathContext.DECIMAL128).doubleValue(),
+                    point.y.divide(divisor, MathContext.DECIMAL128).doubleValue(),
+                    point.z.divide(divisor, MathContext.DECIMAL128).doubleValue());
+        }
+
+        private Path splash(Contact hit, Point impact, Point target) {
+            var actual = location(hit);
+            var start = actual.position(origin, vector);
+            var direction = Vector.scaled(target, actual.denominator).subtract(start);
+            return new Path(impact, target, start, direction, actual.denominator, 0, Double.POSITIVE_INFINITY);
         }
 
         boolean withinBlast(Contact hit, Point point, Point target) {
@@ -114,20 +137,18 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
             if (Math.abs(difference) > point.uncertainty(radius)) return difference < 0;
             if (hit == Contact.START) return withinBlastAtStart(target);
             // Multiply both sides by the denominator squared instead of rounding a point on the ray.
-            var squared = hit.squaredOffset(origin.x, vector.x, target.x)
-                    .add(hit.squaredOffset(origin.y, vector.y, target.y))
-                    .add(hit.squaredOffset(origin.z, vector.z, target.z));
+            var squared = hit.position(origin, vector).subtract(Vector.scaled(target, hit.denominator)).squared();
             return squared.compareTo(BigDecimal.valueOf(radius).multiply(hit.denominator).pow(2)) <= 0;
         }
 
         private boolean withinBlastAtStart(Point target) {
-            if (travelled == 0) return origin.within(target, Weapon.BLAST_RADIUS);
+            if (travelled == 0) return from.within(target, Weapon.BLAST_RADIUS);
             // Law of cosines. Compare signed squares to avoid rounding the length of the aim vector.
             var pathSquared = vector.squared();
-            var targetSquared = origin.preciseDistanceSquared(target);
+            var offset = Vector.scaled(target, BigDecimal.ONE).subtract(origin);
             var distance = BigDecimal.valueOf(travelled);
-            var left = targetSquared.add(distance.pow(2)).subtract(BigDecimal.valueOf(Weapon.BLAST_RADIUS).pow(2));
-            var right = vector.dot(origin.to(target)).multiply(distance).multiply(BigDecimal.valueOf(2));
+            var left = offset.squared().add(distance.pow(2)).subtract(BigDecimal.valueOf(Weapon.BLAST_RADIUS).pow(2));
+            var right = vector.dot(offset).multiply(distance).multiply(BigDecimal.valueOf(2));
             if (left.signum() != right.signum()) return left.signum() < right.signum();
             return left.signum() * left.pow(2).multiply(pathSquared).compareTo(right.pow(2)) <= 0;
         }
@@ -136,12 +157,13 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         public Contact entry(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
             if (outside(from.x, to.x, minX, maxX) || outside(from.y, to.y, minY, maxY)
                     || outside(from.z, to.z, minZ, maxZ)) return null;
-            var interval = new Interval();
+            var interval = new Interval(scale);
             if (!interval.clip(origin.x, vector.x, minX, maxX) || !interval.clip(origin.y, vector.y, minY, maxY)
                     || !interval.clip(origin.z, vector.z, minZ, maxZ)) return null;
-            if (limit == Double.POSITIVE_INFINITY) {
-                // A line of sight can depart an exposed face. The flight itself includes both endpoints.
+            if (sightLine()) {
+                // Allow departure from the starting face, including along it. A later grazing contact blocks.
                 if (interval.exit != null && interval.exit.numerator.signum() == 0) return null;
+                if (interval.enter == Contact.START && interval.onFace) return null;
                 return interval.enter.compareTo(Contact.END) <= 0 ? interval.enter : null;
             }
             if (interval.exit != null && compareTravel(interval.exit, travelled) < 0) return null;
@@ -162,14 +184,23 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         }
 
         private static final class Interval {
+            private final BigDecimal scale;
             private Contact enter = Contact.START;
             private Contact exit;
+            private boolean onFace;
 
-            boolean clip(double start, BigDecimal delta, double min, double max) {
-                if (delta.signum() == 0) return start >= min && start <= max;
-                var near = Contact.plane(start, delta, delta.signum() > 0 ? min : max);
+            Interval(BigDecimal scale) { this.scale = scale; }
+
+            boolean clip(BigDecimal start, BigDecimal delta, double min, double max) {
+                var low = BigDecimal.valueOf(min).multiply(scale).subtract(start);
+                var high = BigDecimal.valueOf(max).multiply(scale).subtract(start);
+                if (delta.signum() == 0) {
+                    onFace |= low.signum() == 0 || high.signum() == 0;
+                    return low.signum() <= 0 && high.signum() >= 0;
+                }
+                var near = Contact.plane(delta.signum() > 0 ? low : high, delta);
                 if (near.compareTo(enter) > 0) enter = near;
-                exit = Contact.first(exit, Contact.plane(start, delta, delta.signum() > 0 ? max : min));
+                exit = Contact.first(exit, Contact.plane(delta.signum() > 0 ? high : low, delta));
                 return enter.compareTo(exit) <= 0;
             }
         }
@@ -198,7 +229,8 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         double next = Math.min(range, (age + 1) * kind.speed);
         var direction = vector.unit();
         int travelled = age * kind.speed;
-        var path = new Path(start.add(direction, travelled), start.add(direction, next), start, vector, travelled, next);
+        var path = new Path(start.add(direction, travelled), start.add(direction, next),
+                Vector.scaled(start, BigDecimal.ONE), vector, BigDecimal.ONE, travelled, next);
         var earliest = field.obstruction(leaving ? origin : null, path);
         Weapon.Target directHit = null;
         for (var id : enemies) {
@@ -228,16 +260,12 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         var hits = new ArrayList<Weapon.Target>();
         if (directHit != null) hits.add(directHit);
         if (kind == Weapon.Kind.LAUNCHER) {
-            // A rounded intersection may be just inside the wall. Trace the splash from the incoming side.
-            var start = path.origin();
-            var outside = directHit == null ? new Point(Math.nextAfter(impact.x, start.x),
-                    Math.nextAfter(impact.y, start.y), Math.nextAfter(impact.z, start.z)) : impact;
             for (var id : enemies) {
                 if (directHit != null && id.equals(directHit.id())) continue;
                 var target = field.target(id);
                 if (target == null || !id.equals(target.id())) continue;
                 if (!path.withinBlast(hit, impact, target.center())) continue;
-                if (field.obstruction(null, new Path(outside, target.center())) == null) hits.add(target);
+                if (field.obstruction(null, path.splash(hit, impact, target.center())) == null) hits.add(target);
             }
         }
         return List.copyOf(hits);

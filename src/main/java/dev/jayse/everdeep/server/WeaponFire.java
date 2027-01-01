@@ -98,12 +98,18 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
             private BlockPos previous;
             private Contact first;
 
+            boolean alreadyChecked(BlockPos pos) {
+                return previous != null && inReach(pos.getX() - previous.getX())
+                        && inReach(pos.getY() - previous.getY()) && inReach(pos.getZ() - previous.getZ());
+            }
+
+            boolean inReach(int offset) { return offset >= -2 && offset <= 1; }
+
             void visit(BlockPos block) {
-                // A ray on a grid edge can touch four columns. Include the corners and any protruding shapes.
+                // A piston can shift a shape by a full block. Its far face can touch this cell from two cells back.
                 int x = block.getX(), y = block.getY(), z = block.getZ();
-                for (var pos : BlockPos.betweenClosed(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) {
-                    // Squared distance <= 3 covers exactly the previous 3 x 3 x 3 cube of integer positions.
-                    if (pos.equals(origin) || previous != null && previous.distSqr(pos) <= 3) continue;
+                for (var pos : BlockPos.betweenClosed(x - 2, y - 2, z - 2, x + 1, y + 1, z + 1)) {
+                    if (pos.equals(origin) || alreadyChecked(pos)) continue;
                     first = Contact.first(first, entry(path, pos, collision.apply(pos)));
                 }
                 previous = block.immutable();

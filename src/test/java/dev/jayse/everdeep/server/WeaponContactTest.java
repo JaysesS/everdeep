@@ -18,6 +18,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -41,22 +43,27 @@ class WeaponContactTest implements Weapon.Field {
     private double minX;
     private double maxX = 1;
     private double height = 1;
+    private VoxelShape moving;
 
     @Override public Weapon.Target target(UUID id) { return mobs.get(id); }
     @Override public Projectile.Contact obstruction(Cell origin, Projectile.Path path) {
-        var shape = Shapes.box(minX, 0, 0, maxX, height, 1);
+        var shape = moving != null ? moving : Shapes.box(minX, 0, 0, maxX, height, 1);
         return WeaponFire.obstruction(p -> p.equals(wall) ? shape : Shapes.empty(), origin, path);
     }
     @Override public void fly(Weapon.Kind kind, Projectile.Path path) { tip = path.to(); }
     @Override public void hit(Weapon.Shot shot) { shots.add(shot); }
 
     private void fire(Weapon.Kind kind, double x, double z) {
+        fire(kind, x, 70.5, z);
+    }
+
+    private void fire(Weapon.Kind kind, double x, double y, double z) {
         assertTrue(siege.installWeapon(player, gun, kind, GearRarity.COMMON, 0, () -> true));
         assertEquals(1, siege.loadWeapon(player, gun, kind, 1));
         assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
         var ids = List.of(first, second).iterator();
         assertTrue(siege.deploy(group -> ids.next()));
-        mobs.put(first, new Weapon.Target(first, x, 70.5, z));
+        mobs.put(first, new Weapon.Target(first, x, y, z));
         assertTrue(siege.fireWeapon(gun, 1, this));
     }
 
@@ -113,9 +120,8 @@ class WeaponContactTest implements Weapon.Field {
         var loaded = SiegeData.load(saved, ZOMBIES, 1);
         var actual = kind == Weapon.Kind.TURRET ? Weapon.Kind.LAUNCHER : Weapon.Kind.TURRET;
         wall = SiegeData.pos(gun);
-        for (long tick = 2; !loaded.siege().projectiles().isEmpty(); tick++) {
-            assertTrue(WeaponFire.beginTick(loaded, tick, this, (x, z) -> true, cell -> actual));
-        }
+        assertTrue(WeaponFire.beginTick(loaded, 2, this, (x, z) -> true, cell -> actual));
+        assertTrue(loaded.siege().projectiles().isEmpty());
         assertTrue(loaded.siege().weaponAt(gun).isEmpty());
         assertEquals(1, shots.size());
         assertTrue(shots.getFirst().blocked());
@@ -173,6 +179,76 @@ class WeaponContactTest implements Weapon.Field {
         var hit = result();
         assertEquals(new Projectile.Point(2, 70.5, 2), hit.point());
         assertEquals(List.of(mobs.get(first)), hit.hits());
+    }
+
+    @Test
+    void splashLeavesTheExitFaceOfANewWall() {
+        fire(Weapon.Kind.LAUNCHER, 6.5, .5);
+        long tick = flyTo(2.5, .5);
+        wall = new BlockPos(2, 70, 0);
+        maxX = .5;
+        mobs.put(second, new Weapon.Target(second, 3.5, 70.5, .5));
+        assertTrue(siege.advanceProjectiles(tick + 1, this));
+        var shot = shots.getFirst();
+        assertTrue(shot.blocked());
+        assertEquals(2.5, shot.point().x());
+        assertEquals(List.of(mobs.get(second)), shot.hits());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,2,2.5,3.5", "2,1,3.5,2.5"})
+    void splashLeavesEitherExposedEdge(int x, int z, double targetX, double targetZ) {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 6.5);
+        wall = new BlockPos(x, 70, z);
+        mobs.put(second, new Weapon.Target(second, targetX, 70.5, targetZ));
+        var shot = result();
+        assertTrue(shot.blocked());
+        assertEquals(new Projectile.Point(2, 70.5, 2), shot.point());
+        assertEquals(List.of(mobs.get(second)), shot.hits());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1.3499999999999999,1", "1.35,1", "1.3500000000000003,2"})
+    void splashFromABodyTouchesAnEdgeBeforeRounding(double targetZ, int count) {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 2.5);
+        mobs.put(first, new Weapon.Target(first, 1.6, 70.5, .76));
+        mobs.put(second, new Weapon.Target(second, 3.05, 70.5, targetZ));
+        wall = new BlockPos(2, 70, 0);
+        var shot = result();
+        // The ray from (1.3, 23/30) to (3.05, 1.35) passes through (2, 1).
+        assertEquals(new Projectile.Point(1.3, 70.5, 23.0 / 30), shot.point());
+        assertEquals(first, shot.hits().getFirst().id());
+        assertEquals(count, shot.hits().size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0.499,2", "0.5,1", "1,1"})
+    void splashChecksTheTopOfAFenceMovedByAPiston(double offset, int count) {
+        fire(Weapon.Kind.LAUNCHER, 6.5, 72.5, .5);
+        double half = .6f / 2;
+        mobs.put(first, new Weapon.Target(first, 2 + half, 71, .5, half, .9, half));
+        mobs.put(second, new Weapon.Target(second, 3.95, 71, .5));
+        wall = new BlockPos(3, 69, 0);
+        moving = Shapes.box(.375, 0, .375, .625, 1.5, .625).move(0, offset, 0);
+        var shot = result();
+        assertEquals(new Projectile.Point(2, 71, .5), shot.point());
+        assertEquals(count, shot.hits().size());
+    }
+
+    @Test
+    void aLateV16SaveKeepsTheAimPoint() throws Exception {
+        try (var bytes = getClass().getResourceAsStream("flight-v16-aim.snbt")) {
+            assertNotNull(bytes);
+            var old = TagParser.parseTag(new String(bytes.readAllBytes(), StandardCharsets.UTF_8));
+            var game = SiegeData.load(old, ZOMBIES, 2).siege();
+            assertTrue(game.resume(player.id(), game.battleId(), List.of(player)));
+            mobs.put(first, new Weapon.Target(first, 3.5, 70.5, .5));
+            assertTrue(game.advanceProjectiles(3, this));
+            var shot = shots.getFirst();
+            assertEquals(Weapon.Kind.TURRET, shot.kind());
+            assertEquals(3.2, shot.point().x());
+            assertEquals(List.of(mobs.get(first)), shot.hits());
+        }
     }
 
     @ParameterizedTest
