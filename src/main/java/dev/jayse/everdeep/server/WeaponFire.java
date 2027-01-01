@@ -37,11 +37,10 @@ record WeaponFire(ServerLevel level, long battle) implements Weapon.Field {
         for (var cell : siege.installedWeapons()) {
             var pos = SiegeData.pos(cell);
             if (!level.isLoaded(pos)) continue;
-            if (!(level.getBlockState(pos).getBlock() instanceof WeaponBlock block)
-                    || siege.weaponAt(cell).map(Weapon::kind).orElse(null) != block.kind()) {
-                siege.removeWeapon(cell);
+            var actual = level.getBlockState(pos).getBlock() instanceof WeaponBlock block ? block.kind() : null;
+            if (siege.discardUnmatchedWeapon(cell, actual) || siege.fireWeapon(cell, level.getGameTime(), field)) {
                 data.setDirty();
-            } else if (siege.fireWeapon(cell, level.getGameTime(), field)) data.setDirty();
+            }
         }
     }
 

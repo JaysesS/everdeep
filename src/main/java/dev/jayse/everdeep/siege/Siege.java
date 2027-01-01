@@ -733,14 +733,23 @@ public final class Siege {
         weapons.putIfAbsent(pos, weapon);
     }
 
-    public Optional<Weapon.Salvage> removeWeapon(Cell pos) {
-        if (dismantlingWeapons.contains(pos)) return Optional.empty();
-        return Optional.ofNullable(weapons.remove(pos)).map(weapon -> weapon.salvage(false));
+    public boolean discardUnmatchedWeapon(Cell pos, Weapon.Kind actual) {
+        var saved = weapons.get(pos);
+        return saved != null && saved.kind() != actual && !dismantlingWeapons.contains(pos)
+                && weapons.remove(pos, saved);
     }
 
-    public Optional<Weapon.Salvage> dismantleWeapon(Participant player, Cell pos, boolean creative, BooleanSupplier remove) {
+    public Optional<Weapon.Salvage> removeWeapon(Cell pos, Weapon.Kind actual) {
+        if (dismantlingWeapons.contains(pos)) return Optional.empty();
+        return Optional.ofNullable(weapons.remove(pos)).filter(weapon -> weapon.kind() == actual)
+                .map(weapon -> weapon.salvage(false));
+    }
+
+    public Optional<Weapon.Salvage> dismantleWeapon(Participant player, Cell pos, Weapon.Kind actual,
+                                                   boolean creative, BooleanSupplier remove) {
         var weapon = weapons.get(pos);
-        if (weapon == null || !canUseWeapon(player, pos) || !dismantlingWeapons.add(pos)) return Optional.empty();
+        if (weapon == null || weapon.kind() != actual || !canUseWeapon(player, pos)
+                || !dismantlingWeapons.add(pos)) return Optional.empty();
         try {
             // The block removal callback runs before the player's break is confirmed.
             if (!remove.getAsBoolean() || !weapons.remove(pos, weapon)) return Optional.empty();

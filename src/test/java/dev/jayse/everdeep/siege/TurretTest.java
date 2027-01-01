@@ -186,13 +186,13 @@ class TurretTest implements Weapon.Field {
         assertEquals(1, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, 1));
         assertTrue(siege.fireWeapon(gun, 10 + interval, this));
         int now = 11 + interval;
-        var packed = siege.dismantleWeapon(player, gun, false, () -> {
-            assertTrue(siege.removeWeapon(gun).isEmpty());
+        var packed = siege.dismantleWeapon(player, gun, Weapon.Kind.TURRET, false, () -> {
+            assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
             return true;
         }).orElseThrow();
         assertEquals(1, packed.ammo());
         assertEquals(COMMON, packed.item().orElseThrow());
-        assertTrue(siege.removeWeapon(gun).isEmpty());
+        assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
         assertTrue(siege.installWeapon(player, gun, packed.kind(), packed.item().orElseThrow(), now, () -> true));
         assertEquals(1, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, packed.ammo()));
         assertFalse(siege.fireWeapon(gun, now + interval - 1, this));
@@ -204,24 +204,24 @@ class TurretTest implements Weapon.Field {
         for (boolean creative : List.of(false, true)) {
             assertTrue(siege.installWeapon(player, gun, Weapon.Kind.TURRET, GearRarity.EPIC, 0, () -> true));
             assertEquals(14, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, 14));
-            assertTrue(siege.dismantleWeapon(player, gun, creative, () -> false).isEmpty());
-            var packed = siege.dismantleWeapon(player, gun, creative, () -> {
-                assertTrue(siege.dismantleWeapon(player, gun, false, () -> fail()).isEmpty());
-                assertTrue(siege.removeWeapon(gun).isEmpty());
+            assertTrue(siege.dismantleWeapon(player, gun, Weapon.Kind.TURRET, creative, () -> false).isEmpty());
+            var packed = siege.dismantleWeapon(player, gun, Weapon.Kind.TURRET, creative, () -> {
+                assertTrue(siege.dismantleWeapon(player, gun, Weapon.Kind.TURRET, false, () -> fail()).isEmpty());
+                assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
                 return true;
             }).orElseThrow();
             assertEquals(14, packed.ammo());
             if (creative) assertTrue(packed.item().isEmpty());
             else assertEquals(GearRarity.EPIC, packed.item().orElseThrow());
-            assertTrue(siege.removeWeapon(gun).isEmpty());
-            assertTrue(siege.dismantleWeapon(player, gun, creative, () -> fail()).isEmpty());
+            assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
+            assertTrue(siege.dismantleWeapon(player, gun, Weapon.Kind.TURRET, creative, () -> fail()).isEmpty());
         }
         assertTrue(siege.installWeapon(player, gun, Weapon.Kind.TURRET, GearRarity.EPIC, 0, () -> true));
         assertEquals(4, siege.loadWeapon(player, gun, Weapon.Kind.TURRET, 4));
-        var breach = siege.removeWeapon(gun).orElseThrow();
+        var breach = siege.removeWeapon(gun, Weapon.Kind.TURRET).orElseThrow();
         assertTrue(breach.item().isEmpty());
         assertEquals(4, breach.ammo());
-        assertTrue(siege.removeWeapon(gun).isEmpty());
+        assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
     }
 
     @Test
@@ -265,7 +265,7 @@ class TurretTest implements Weapon.Field {
         assertTrue(siege.defenderDied(player));
         assertFalse(siege.fireWeapon(gun, 1, this));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team, part -> {}, center -> {
-            assertTrue(siege.removeWeapon(gun).isEmpty());
+            assertTrue(siege.removeWeapon(gun, Weapon.Kind.TURRET).isEmpty());
         }));
         assertTrue(shots.isEmpty());
         assertTrue(siege.installedWeapons().isEmpty());

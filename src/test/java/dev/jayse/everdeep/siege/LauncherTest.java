@@ -78,6 +78,21 @@ class LauncherTest implements Weapon.Field {
     }
 
     @ParameterizedTest
+    @CsvSource({"4.699,2", "4.7,2", "4.701,1", "-4.7,2", "-4.701,1"})
+    void aDiagonalPointExactlyOnTheSphereIsIncluded(double x, int expected) {
+        var second = new UUID(1, 3);
+        assertTrue(siege.installWeapon(player, gun, LAUNCHER, GearRarity.COMMON, 0, () -> true));
+        assertEquals(1, siege.loadWeapon(player, gun, LAUNCHER, 1));
+        mobs.put(first, new Weapon.Target(first, Math.copySign(3.5, x), 70.5, .5));
+        mobs.put(second, new Weapon.Target(second, x, 70.5, 2.1));
+        health.put(first, 20d);
+        health.put(second, 20d);
+        battle(first, second);
+        assertTrue(siege.fireWeapon(gun, 1, this));
+        assertEquals(expected, shots.getFirst().hits().size());
+    }
+
+    @ParameterizedTest
     @CsvSource({"COMMON,10,60", "UNCOMMON,11,50", "RARE,12,40", "EPIC,13,34", "LEGENDARY,14,30"})
     void firstModelChecksEachRangeAndIntervalAndOneStack(GearRarity rarity, int range, int interval) {
         assertTrue(siege.installWeapon(player, gun, LAUNCHER, rarity, 0, () -> true));

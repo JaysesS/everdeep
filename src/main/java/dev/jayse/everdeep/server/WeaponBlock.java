@@ -65,6 +65,7 @@ public final class WeaponBlock extends Block {
             }
             var siege = data.siege();
             var cell = SiegeData.cell(pos);
+            if (siege.discardUnmatchedWeapon(cell, kind)) data.setDirty();
             if (load(siege, cell, kind, SiegePlayers.member(defender), hand,
                     source -> player.getItemInHand(source).is(ammunition(kind)) ? player.getItemInHand(source).getCount() : 0,
                     (source, count) -> player.getItemInHand(source).consume(count, player))) data.setDirty();
@@ -100,10 +101,11 @@ public final class WeaponBlock extends Block {
         var data = SiegeData.get(defender.server);
         if (!data.readable() || !level.getBlockState(pos).is(this)) return false;
         var cell = SiegeData.cell(pos);
+        if (data.siege().discardUnmatchedWeapon(cell, kind)) data.setDirty();
         if (data.siege().weaponAt(cell).isEmpty()) {
             return super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid);
         }
-        var salvage = data.siege().dismantleWeapon(SiegePlayers.member(defender), cell, player.isCreative(),
+        var salvage = data.siege().dismantleWeapon(SiegePlayers.member(defender), cell, kind, player.isCreative(),
                 () -> super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid));
         if (salvage.isEmpty()) return false;
         data.setDirty();
@@ -125,9 +127,9 @@ public final class WeaponBlock extends Block {
         super.onRemove(state, level, pos, replacement, moving);
         if (replacement.is(this) || !(level instanceof ServerLevel world) || level.dimension() != Level.OVERWORLD) return;
         var data = SiegeData.get(world.getServer());
-        if (data.readable()) data.siege().removeWeapon(SiegeData.cell(pos)).ifPresent(salvage -> {
-            data.setDirty();
-            spill(world, pos, salvage);
-        });
+        if (!data.readable()) return;
+        var cell = SiegeData.cell(pos);
+        data.siege().removeWeapon(cell, kind).ifPresent(salvage -> spill(world, pos, salvage));
+        data.setDirty();
     }
 }

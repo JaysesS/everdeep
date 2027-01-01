@@ -10,6 +10,13 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     public static final int CAPACITY = 64;
     static final double BLAST_RADIUS = 2;
 
+    // Subtracting rounded coordinates can put a boundary point just outside the sphere.
+    static double squaredLimit(double radius, double x, double y, double z) {
+        double scale = Math.max(radius, Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))));
+        double inclusive = radius + 2 * Math.ulp(scale);
+        return inclusive * inclusive;
+    }
+
     public enum Kind {
         TURRET(6), LAUNCHER(5);
 
@@ -41,7 +48,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
             double dx = x - (origin.x() + .5);
             double dy = y - (origin.y() + .5);
             double dz = z - (origin.z() + .5);
-            return dx * dx + dy * dy + dz * dz <= 32 * 32;
+            return dx * dx + dy * dy + dz * dz <= squaredLimit(32, x, y, z);
         }
     }
 
@@ -79,7 +86,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     }
 
     Target aim(Cell pos, Set<UUID> enemies, Field field) {
-        double closest = range() * range();
+        double closest = squaredLimit(range(), pos.x() + .5, pos.y() + .5, pos.z() + .5);
         Target chosen = null;
         for (var id : enemies) {
             var target = field.target(id);
@@ -102,7 +109,7 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
             if (id.equals(impact.id())) continue;
             var target = field.target(id);
             if (target == null || !id.equals(target.id())) continue;
-            if (target.distanceSquared(impact.x, impact.y, impact.z) <= BLAST_RADIUS * BLAST_RADIUS
+            if (target.distanceSquared(impact.x, impact.y, impact.z) <= squaredLimit(BLAST_RADIUS, impact.x, impact.y, impact.z)
                     && field.exposed(impact, target)) hits.add(target);
         }
         return List.copyOf(hits);

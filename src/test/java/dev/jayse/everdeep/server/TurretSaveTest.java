@@ -11,11 +11,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.TagParser;
 import org.junit.jupiter.api.Test;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
@@ -68,7 +70,7 @@ class TurretSaveTest implements Weapon.Field {
     }
 
     @Test
-    void aPreparationSaveKeepsBothInstallationsAndAnOldWorldStartsWithNone() throws IOException {
+    void aPreparationSaveKeepsBothInstallations() throws IOException {
         var second = new Cell(-20, 72, -2);
         assertTrue(siege.installWeapon(owner, tower, Weapon.Kind.TURRET, GearRarity.COMMON, 5, () -> true));
         assertTrue(siege.installWeapon(owner, second, Weapon.Kind.TURRET, GearRarity.LEGENDARY, 6, () -> true));
@@ -78,21 +80,58 @@ class TurretSaveTest implements Weapon.Field {
         assertEquals(List.of(tower, second), loaded.installedWeapons());
         assertEquals(siege.weaponAt(tower), loaded.weaponAt(tower));
         assertEquals(siege.weaponAt(second), loaded.weaponAt(second));
-        saved.putInt("format", 14);
-        var old = saved.getList("weapons", net.minecraft.nbt.Tag.TAG_COMPOUND);
-        for (var item : old) {
-            var entry = (CompoundTag) item;
-            entry.remove("kind");
-            entry.putInt("arrows", entry.getInt("ammo"));
-            entry.remove("ammo");
+    }
+
+    @Test
+    void format14KeepsBothArrowCountsAndTheInBattleInstallationDelay() throws Exception {
+        // Saved with the 571b71f mod, before the introduction of the launcher.
+        try (var input = getClass().getResourceAsStream("turrets-v14.snbt")) {
+            assertNotNull(input);
+            var old = TagParser.parseTag(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            var migrated = SiegeData.load(old, ZOMBIES, 4088).siege();
+            var ready = new Cell(-2, 70, 0);
+            var waiting = new Cell(-2, 70, 1);
+            assertEquals(List.of(ready, waiting), migrated.installedWeapons());
+            assertEquals(new Weapon(Weapon.Kind.TURRET, GearRarity.LEGENDARY, 60, 0, 0),
+                    migrated.weaponAt(ready).orElseThrow());
+            assertEquals(new Weapon(Weapon.Kind.TURRET, GearRarity.EPIC, 23, 1, 4098),
+                    migrated.weaponAt(waiting).orElseThrow());
+            old.putInt("format", 13);
+            old.remove("turrets");
+            assertTrue(SiegeData.load(old, ZOMBIES).siege().installedWeapons().isEmpty());
         }
-        saved.put("turrets", old);
-        saved.remove("weapons");
-        var migrated = SiegeData.load(saved, ZOMBIES).siege();
-        assertEquals(siege.weaponAt(second), migrated.weaponAt(second));
-        saved.putInt("format", 13);
-        saved.remove("turrets");
-        assertTrue(SiegeData.load(saved, ZOMBIES).siege().installedWeapons().isEmpty());
+    }
+
+    @Test
+    void anOlderChunkCannotGiveTheOtherWeaponsRarityOrAmmunitionDuringPreparation() throws IOException {
+        assertTrue(siege.installWeapon(owner, tower, Weapon.Kind.TURRET, GearRarity.LEGENDARY, 1, () -> true));
+        assertEquals(60, siege.loadWeapon(owner, tower, Weapon.Kind.TURRET, 60));
+        var saved = save();
+        var data = SiegeData.load(saved, ZOMBIES, 1);
+        var game = data.siege();
+        assertEquals(Siege.Stage.PREPARATION, game.view().orElseThrow().stage());
+        var oldBlock = Weapon.Kind.LAUNCHER;
+        assertEquals(0, game.loadWeapon(owner, tower, oldBlock, 1));
+        assertTrue(game.dismantleWeapon(owner, tower, oldBlock, false, () -> fail()).isEmpty());
+        assertTrue(game.removeWeapon(tower, oldBlock).isEmpty());
+        assertTrue(game.weaponAt(tower).isEmpty());
+        assertTrue(game.installWeapon(owner, tower, oldBlock, GearRarity.COMMON, 2, () -> true));
+        var actual = game.dismantleWeapon(owner, tower, oldBlock, false, () -> true).orElseThrow();
+        assertEquals(GearRarity.COMMON, actual.item().orElseThrow());
+        assertEquals(0, actual.ammo());
+        var breach = SiegeData.load(saved, ZOMBIES, 1).siege();
+        assertTrue(breach.removeWeapon(tower, oldBlock).isEmpty());
+        assertTrue(breach.weaponAt(tower).isEmpty());
+        var inspected = SiegeData.load(saved, ZOMBIES, 1).siege();
+        assertFalse(inspected.discardUnmatchedWeapon(tower, Weapon.Kind.TURRET));
+        assertEquals(60, inspected.weaponAt(tower).orElseThrow().ammo());
+        assertTrue(inspected.discardUnmatchedWeapon(tower, oldBlock));
+        assertTrue(inspected.weaponAt(tower).isEmpty());
+        assertFalse(inspected.discardUnmatchedWeapon(tower, oldBlock));
+        var missing = SiegeData.load(saved, ZOMBIES, 1).siege();
+        assertTrue(missing.discardUnmatchedWeapon(tower, null));
+        assertTrue(missing.installWeapon(owner, tower, oldBlock, GearRarity.COMMON, 2, () -> true));
+        assertEquals(0, missing.weaponAt(tower).orElseThrow().ammo());
     }
 
     @Test
@@ -108,7 +147,7 @@ class TurretSaveTest implements Weapon.Field {
         assertEquals(siege.weaponAt(tower), loaded.weaponAt(tower));
         assertEquals(0, loaded.loadWeapon(owner, other, Weapon.Kind.TURRET, 1));
         assertEquals(0, loaded.loadWeapon(owner, tower, Weapon.Kind.LAUNCHER, 1));
-        assertEquals(2, loaded.removeWeapon(other).orElseThrow().ammo());
-        assertTrue(loaded.removeWeapon(other).isEmpty());
+        assertEquals(2, loaded.removeWeapon(other, Weapon.Kind.LAUNCHER).orElseThrow().ammo());
+        assertTrue(loaded.removeWeapon(other, Weapon.Kind.LAUNCHER).isEmpty());
     }
 }

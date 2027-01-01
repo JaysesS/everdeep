@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class WeaponItem extends GearBlockItem {
@@ -31,6 +32,9 @@ public final class WeaponItem extends GearBlockItem {
             return false;
         }
         var pos = SiegeData.cell(context.getClickedPos());
+        if (context.getLevel().dimension() == Level.OVERWORLD
+                && !(context.getLevel().getBlockState(context.getClickedPos()).getBlock() instanceof WeaponBlock)
+                && data.siege().discardUnmatchedWeapon(pos, null)) data.setDirty();
         var rarity = GearItem.rarity(context.getItemInHand());
         boolean placed = data.siege().installWeapon(SiegePlayers.member(player), pos, kind, rarity,
                 player.level().getGameTime(), () -> super.placeBlock(context, state));
