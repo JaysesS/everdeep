@@ -210,6 +210,7 @@ class RewardChoiceTest {
         saved.remove("rewardOptions");
         saved.remove("voteNumbers");
         saved.remove("repairDiscountUnlocked");
+        saved.remove("permanent");
         var restored = SiegeData.load(saved, onFlatGround(n -> n - 1)).siege();
         var shown = packet(restored, one);
         assertEquals(List.of("CORE", "HEART", "DAMAGE"), shown.options());

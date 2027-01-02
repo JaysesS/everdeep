@@ -53,7 +53,8 @@ public record PermanentRewards(Set<Reward> unlocked, List<Reward> options, int t
     PermanentRewards vote(UUID player, int option, int number) {
         if (option < 0 || option >= options.size()) return this;
         var previous = votes.get(player);
-        if (number != (previous == null ? 1 : previous.number() + 1)) return this;
+        // A click in flight can lose eligibility. Only accepted clicks advance the server's sequence.
+        if (number <= (previous == null ? 0 : previous.number())) return this;
         var updated = new HashMap<>(votes);
         updated.put(player, new Vote(options.get(option), number));
         return new PermanentRewards(unlocked, options, ticksLeft, updated, null);

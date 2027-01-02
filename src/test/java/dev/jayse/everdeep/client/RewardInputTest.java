@@ -5,6 +5,7 @@ import dev.jayse.everdeep.network.RewardPackets.Choice;
 import dev.jayse.everdeep.network.RewardPackets.Vote;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
@@ -57,6 +58,37 @@ class RewardInputTest {
         assertFalse(deliver(siege, first));
         assertTrue(siege.vote(1, ally.id(), Bonus.HEART, afterPortal, n -> fail()));
         assertEquals(Map.of(Bonus.HEART, 1), siege.view().orElseThrow().rewards().earned());
+    }
+
+    @Test
+    void aClickRejectedInSpectatorModeDoesNotBlockLaterPermanentVotes() {
+        var core = new Cell(0, 68, 0);
+        var wave = Wave.announce(1, 1, core, ZOMBIES);
+        var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        var playing = List.of(ally);
+        assertTrue(siege.advance(wave.preparationTicks(), playing));
+        assertTrue(siege.defenderDied(ally.id()));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(playing));
+        assertTrue(siege.returnAfterDefeat(ally.id(), null, core,
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+
+        var input = new RewardInput();
+        var original = RewardPackets.permanent(siege, 1, ally.id(), true);
+        input.receive(original);
+        var stale = input.submit(original, 1);
+        var watching = List.of(new Participant(ally.id(), END, true, true, n -> {}));
+        assertFalse(siege.votePermanent(stale.ballot(), stale.wave(), stale.round(), ally.id(),
+                stale.option(), stale.number(), watching, n -> fail()));
+        siege.advancePermanent(20, watching, n -> fail());
+        assertEquals(1200, siege.permanent().ticksLeft());
+        siege.advancePermanent(20, playing, n -> fail());
+        var update = RewardPackets.permanent(siege, 1, ally.id(), false);
+        input.receive(update);
+        var valid = input.submit(update, 0);
+        assertEquals(2, valid.number());
+        assertTrue(siege.votePermanent(valid.ballot(), valid.wave(), valid.round(), ally.id(),
+                valid.option(), valid.number(), playing, n -> fail()));
+        assertEquals(3, siege.history().researchPoints());
     }
 
     @Test

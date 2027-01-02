@@ -33,3 +33,14 @@ Blocked by: [Поражение 03](../../defeat/issues/03-last-defender.md), [�
 - `./gradlew -q build` — проверено 1547, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены общая жеребьёвка, серверный таймер и голос, хранение и выдача данных для экрана. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
 Канал голосования версии 4 требует одинаковых сборок. Кодеки проверены в памяти, Minecraft и сетевое соединение не запускались. Последовательные награды и восстановление нескольких выборов в 12.03–04, применение открытий в 12.05–07.
+
+**Исправление после приёмки a4727f8.** Тестами воспроизвели открытие уже закрывающегося выбора при входе, повтор гарантии и сброс Esc при возрождении, потерю следующих голосов после отклонения клика при временном режиме зрителя. Изменены порядок пересчёта и доставка, при возврате допуска пропущенные номера не мешают более поздним голосам. Расширена сверка обоих получателей при одном голосе, ничьей и отсутствии голосов, проверены кнопки зрителя и перенос старой скидки без новой выдачи.
+
+- `./gradlew -q test --tests '*PermanentRewardTest' --tests '*RewardDeliveryTest' --tests '*OrdinaryDeathTest' --tests '*RewardInputTest' --tests '*RewardChoiceTest'` — 39.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest'` — 341.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
+- `./gradlew -q build` — проверено 1552, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены пересчёт до объявления, доставка, режим зрителя и проверка номеров в Siege, SiegeDisplay, SiegeData и PermanentRewards. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+## Comments
+
+Приёмка a4727f8 обнаружила, что при входе уже голосовавшего до немедленного итога приходят устаревшие кнопки. При обычном возрождении повторно объявляется гарантия и сбрасывается закрытие экрана. Зависимые 12.03, 12.05–07 ждут исправления.

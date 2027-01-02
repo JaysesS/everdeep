@@ -46,7 +46,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
             return;
         }
         if (!view.defeatPending() && data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
-        if (notice.announcement()) {
+        if (notice.announcement() || view.stage() == Siege.Stage.DEFEAT) {
             SiegePlayers.beforeAnnouncement(view, current.get().id(), syncMode, hearts, settleLoss);
         } else if (view.defeatPending() || notice.rewardResult() || notice.event() == Participant.Event.ACCESS) {
             hearts.run();
@@ -59,10 +59,10 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         var phase = SiegeMessages.phase(siege, view, member);
         boolean result = notice.rewardResult();
         if (result) chat.accept(SiegeMessages.result(view));
-        if (notice.announcement()) announce(view, phase);
-        if (notice.announcement() && view.stage() == Siege.Stage.DEFEAT) {
+        if (notice.announcement() || view.stage() == Siege.Stage.DEFEAT) announce(view, phase);
+        if (view.stage() == Siege.Stage.DEFEAT) {
             progress(siege, chat);
-            permanent(siege, member, view.wave().number(), true);
+            permanent(siege, member, view.wave().number(), notice.announcement());
         }
         if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
         if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {

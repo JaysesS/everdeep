@@ -1444,11 +1444,13 @@ public final class Siege {
         boolean admitted = admit(member);
         if (paused) member.paused(current);
         else if (current != null) announceAfterReturn(List.of(member), online);
-        else if (lastDefeat != null) {
-            member.send(lastDefeat, true);
-            if (permanent.open()) advancePermanent(0, online, planner.rewardDraw());
-        }
+        else if (lastDefeat != null) showDefeat(member, online, true);
         return admitted;
+    }
+
+    private void showDefeat(Participant member, List<Participant> online, boolean joining) {
+        if (permanent.open()) settlePermanent(permanent, 0, online, planner.rewardDraw(), member.id());
+        member.send(lastDefeat, joining);
     }
 
     public boolean respawn(Participant member, List<Participant> online) {
@@ -1457,6 +1459,7 @@ public final class Siege {
             return true;
         }
         if (!paused && current != null && current.stage == Stage.REWARD) member.send(current, false);
+        else if (permanent.open()) showDefeat(member, online, false);
         else onJoin(member, online);
         return false;
     }
@@ -2012,16 +2015,17 @@ public final class Siege {
         if (online.stream().noneMatch(p -> p.id().equals(player) && canChoosePermanent(p))) return false;
         var voted = permanent.vote(player, option, number);
         if (voted == permanent) return false;
-        settlePermanent(voted, 0, online, draw);
+        settlePermanent(voted, 0, online, draw, null);
         return true;
     }
 
     public void advancePermanent(int ticks, List<Participant> online, IntUnaryOperator draw) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
-        if (permanent.open()) settlePermanent(permanent, ticks, online, draw);
+        if (permanent.open()) settlePermanent(permanent, ticks, online, draw, null);
     }
 
-    private void settlePermanent(PermanentRewards voted, int ticks, List<Participant> online, IntUnaryOperator draw) {
+    private void settlePermanent(PermanentRewards voted, int ticks, List<Participant> online, IntUnaryOperator draw,
+                                 UUID receivingDefeat) {
         var eligible = online.stream().filter(this::canChoosePermanent).map(Participant::id).collect(Collectors.toSet());
         if (eligible.isEmpty()) return;
         boolean changed = voted != permanent;
@@ -2029,7 +2033,9 @@ public final class Siege {
         if (permanent.result() == PermanentRewards.Reward.POINTS) history = history.extraPoints();
         if (changed || !permanent.open() || ticks > 0 && permanent.ticksLeft() % 20 == 0) {
             var notice = new Participant.Notice(lastDefeat, Participant.Event.PERMANENT);
-            online.forEach(member -> member.receive().accept(notice));
+            for (var member : online) {
+                if (!member.id().equals(receivingDefeat)) member.receive().accept(notice);
+            }
         }
     }
 
