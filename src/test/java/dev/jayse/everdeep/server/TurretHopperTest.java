@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -30,6 +31,7 @@ import static dev.jayse.everdeep.siege.Weapon.Kind.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TurretHopperTest implements Weapon.Field {
+    private static final TurretHopper.Offer ARROW = new TurretHopper.Offer(0, true, true, 1);
     private final Cell core = new Cell(-4, 70, 0);
     private final Cell gun = new Cell(0, 70, 0);
     private final Participant one = new Participant(new UUID(1, 1), OVERWORLD, true, false, n -> {});
@@ -78,11 +80,12 @@ class TurretHopperTest implements Weapon.Field {
     private void transfer(int expected) {
         int initial = weapon().ammo();
         assertTrue(hopper > 0);
-        assertEquals(expected, TurretHopper.insert(data, gun, true, 1, true));
+        assertEquals(1 - expected, ARROW.remainder(data, gun, true));
         assertEquals(initial, weapon().ammo());
-        int accepted = TurretHopper.insert(data, gun, true, 1, false);
-        assertEquals(expected, accepted);
-        hopper -= accepted;
+        hopper--;
+        int remainder = ARROW.remainder(data, gun, false);
+        assertEquals(1 - expected, remainder);
+        hopper += remainder;
         assertEquals(initial + expected, weapon().ammo());
     }
 
@@ -132,7 +135,7 @@ class TurretHopperTest implements Weapon.Field {
     void manualAndAutomaticLoadingShareTheLastSpaceEvenAfterSimulation(boolean manualFirst) {
         assertEquals(63, siege.loadWeapon(one, gun, TURRET, 63));
         enable();
-        assertEquals(1, TurretHopper.insert(data, gun, true, 1, true));
+        assertEquals(0, ARROW.remainder(data, gun, true));
         int inHand = 1;
         if (manualFirst) inHand -= siege.loadWeapon(two, gun, TURRET, 1);
         transfer(manualFirst ? 0 : 1);
@@ -145,18 +148,45 @@ class TurretHopperTest implements Weapon.Field {
     @Test
     void aFullPausedWrongOrMissingDestinationNeverConsumesAnArrow() {
         enable();
-        assertEquals(0, TurretHopper.insert(data, gun, false, 1, false));
+        for (var rejected : List.of(new TurretHopper.Offer(0, false, true, 3),
+                new TurretHopper.Offer(0, true, false, 7), new TurretHopper.Offer(1, true, true, 12))) {
+            assertEquals(rejected.count(), rejected.remainder(data, gun, true));
+            assertEquals(rejected.count(), rejected.remainder(data, gun, false));
+        }
         assertEquals(0, weapon().ammo());
         assertTrue(siege.pauseIfNeeded(List.of()));
         transfer(0);
         assertTrue(siege.resume(one.id(), siege.battleId(), team));
-        assertEquals(64, TurretHopper.insert(data, gun, true, 90, false));
+        assertEquals(26, new TurretHopper.Offer(0, true, true, 90).remainder(data, gun, false));
         transfer(0);
         assertEquals(64, siege.removeWeapon(gun, TURRET).orElseThrow().ammo());
-        assertEquals(0, TurretHopper.insert(data, gun, true, 1, false));
+        assertEquals(1, ARROW.remainder(data, gun, false));
         assertTrue(siege.installWeapon(one, gun, LAUNCHER, GearRarity.COMMON, 0, () -> true));
-        assertEquals(0, TurretHopper.insert(data, gun, true, 1, false));
+        assertEquals(1, ARROW.remainder(data, gun, false));
         assertEquals(0, weapon().ammo());
+    }
+
+    @Test
+    void aPickupHopperBelowCanStillCollectLooseItems() {
+        assertFalse(TurretHopper.supplies(SiegeData.pos(gun), Direction.DOWN, source -> Direction.DOWN));
+    }
+
+    @Test
+    void aDropperKeepsVanillaHandlingWhenNeighborsChange() {
+        var pos = SiegeData.pos(gun);
+        var hoppers = new java.util.HashMap<BlockPos, Direction>();
+        assertFalse(TurretHopper.supplies(pos, null, hoppers::get));
+        for (var side : Direction.values()) {
+            if (side == Direction.DOWN) continue;
+            var adjacent = pos.relative(side);
+            assertFalse(TurretHopper.supplies(pos, side, hoppers::get));
+            hoppers.put(adjacent, side.getOpposite());
+            assertTrue(TurretHopper.supplies(pos, side, hoppers::get));
+            hoppers.put(adjacent, side == Direction.UP ? Direction.NORTH : Direction.DOWN);
+            assertFalse(TurretHopper.supplies(pos, side, hoppers::get));
+            hoppers.remove(adjacent);
+            assertFalse(TurretHopper.supplies(pos, side, hoppers::get));
+        }
     }
 
     @Test
@@ -164,8 +194,9 @@ class TurretHopperTest implements Weapon.Field {
         for (var side : Direction.values()) {
             for (var output : Direction.values()) {
                 if (output == Direction.UP) continue;
-                assertEquals(output == side.getOpposite(), TurretHopper.connected(side, output, true));
-                assertFalse(TurretHopper.connected(side, output, false));
+                assertEquals(output == side.getOpposite(), TurretHopper.supplies(SiegeData.pos(gun), side,
+                        source -> TurretHopper.output(output, true)));
+                assertFalse(TurretHopper.supplies(SiegeData.pos(gun), side, source -> TurretHopper.output(output, false)));
             }
         }
     }
@@ -174,8 +205,8 @@ class TurretHopperTest implements Weapon.Field {
     void simulationsDoNotSpendArrowsOrDirtyTheSaveAndADismantledTurretCannotBeRefilled() {
         enable();
         data.setDirty(false);
-        assertEquals(1, TurretHopper.insert(data, gun, true, 1, true));
-        assertEquals(0, TurretHopper.insert(data, gun, false, 1, false));
+        assertEquals(0, ARROW.remainder(data, gun, true));
+        assertEquals(1, new TurretHopper.Offer(0, false, true, 1).remainder(data, gun, false));
         assertFalse(data.isDirty());
         transfer(1);
         assertTrue(siege.dismantleWeapon(two, gun, TURRET, false, () -> {
@@ -183,6 +214,6 @@ class TurretHopperTest implements Weapon.Field {
             return true;
         }).filter(salvage -> salvage.ammo() == 1).isPresent());
         assertEquals(7, hopper);
-        assertEquals(0, TurretHopper.insert(data, gun, true, 1, false));
+        assertEquals(1, ARROW.remainder(data, gun, false));
     }
 }

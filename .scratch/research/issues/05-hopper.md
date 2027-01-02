@@ -32,3 +32,18 @@ Blocked by: 02, [Орудия 01](../../weapons/issues/01-turret.md)
 - `./gradlew -q build` — проверено 1627, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 232 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены регистрация обработчика блока, проверки входа и передача в общий заряд турели. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
 В исходниках NeoForge 21.1.269 сверены HopperBlockEntity, VanillaInventoryCodeHooks и IItemHandler. В тесте источник учитывает остаток по числу принятых стрел. В игре его показывает штатное меню воронки, заряд виден при осмотре турели. Minecraft не запускался. Фактическая передача, красный камень и отображение на двух клиентах остаются для 00.27–00.28, авария между сохранением осады и чанка для 00.19.
+
+### Исправление после приёмки
+
+В NeoForge обработчик, отклоняющий вставку или извлечение, всё равно прекращает штатную обработку в DropperBlock и HopperBlockEntity. Выделил из регистрации условие доступности. Команда `./gradlew -q test --tests '*TurretHopperTest.aDropper*' --tests '*TurretHopperTest.aPickup*'` до правки воспроизвела оба ложных подключения, после неё оба теста прошли. Обработчик выдаётся лишь на стороне направленной сюда активной воронки. При изменении соседнего блока сбрасывается кэш, а уже полученный обработчик повторяет проверку при передаче. Проверены замена и поворот, блокировка, сбор снизу и сохранение пути выбрасывателя на границе решения о подключении.
+
+Вместо готового ответа о допустимости тест передаёт в адаптер номер ячейки, признак стрелы, отсутствие изменений и количество. Проверен возвращённый остаток при отказе, частичной и полной передаче, включая пробную. Вызовы движка для реальных предметов остаются в 00.27–00.28.
+
+- `./gradlew -q test --tests '*LongShotTest' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*ProjectileTest'` — 236.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest' --tests '*Research*Test'` — 388.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest' --tests '*Repair*Test' --tests '*Ready*Test' --tests '*Return*Test' --tests '*Launcher*Test' --tests '*Pusher*Test' --tests '*Golem*Test'` — 525.
+- `./gradlew -q build` — проверено 1629, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 232 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены условие выдачи обработчика, сброс кэша, чтение свойств стрелы и возврат остатка. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+## Comments
+
+Независимая приёмка f304282 выявила, что безусловная выдача обработчика перехватывает штатный выброс предметов и сбор свободных предметов снизу. Проверяем отказ в самом подключении, обновление после смены соседа и проверку остатка в адаптере. До исправления 00.22 заблокирована.

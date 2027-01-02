@@ -10,6 +10,7 @@ import dev.jayse.everdeep.siege.Weapon;
 import java.util.function.ObjIntConsumer;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -48,6 +50,16 @@ public class WeaponBlock extends Block {
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
         super.onPlace(state, level, pos, previous, moved);
         if (kind == Weapon.Kind.TURRET && !previous.is(this)) level.invalidateCapabilities(pos);
+    }
+
+    @Override
+    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor, LevelAccessor level,
+                                     BlockPos pos, BlockPos neighborPos) {
+        // Hopper redstone changes use UPDATE_CLIENTS, which still propagates shape updates.
+        if (kind == Weapon.Kind.TURRET && direction != Direction.DOWN && level instanceof ServerLevel world) {
+            world.invalidateCapabilities(pos);
+        }
+        return super.updateShape(state, direction, neighbor, level, pos, neighborPos);
     }
 
     private static Item ammunition(Weapon.Kind kind) {
