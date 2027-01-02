@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -309,6 +310,7 @@ class DamageRewardTest {
         }
         assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
         var target = new Siege.Target(core, new Cell(0, 67, 0));
+        finishRewards(siege, team);
         assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Siege.Site() {
             public boolean freeAndSupported(Cell part) { return true; }
             public boolean install(List<Cell> parts) { return true; }

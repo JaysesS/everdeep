@@ -134,7 +134,8 @@ public final class SiegePlayers {
                     display.deliver(data, notice, () -> member(player),
                             () -> data.waitingMode.apply(player),
                             () -> applyHearts(player, player, data.siege()), () -> restoreCondition(player, data));
-                    if (notice.boss() != null || data.awaitingEnemies() && !notice.paused()) return;
+                    if (notice.boss() != null || notice.event() == Participant.Event.PERMANENT
+                            || data.awaitingEnemies() && !notice.paused()) return;
                     if (!notice.paused()) CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());
                 });

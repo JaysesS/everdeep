@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutoDrillRelocationTest extends TestDrillSite implements AutoDrill.Ground {
@@ -147,6 +148,7 @@ class AutoDrillRelocationTest extends TestDrillSite implements AutoDrill.Ground 
                     p -> new ReturnPoint.Landing(true, 0, true, false), () -> null, p -> true));
         }
         var site = new Siege.Target(core, new Cell(-4, 69, 10));
+        finishRewards(siege, team);
         assertEquals(Siege.Placement.PLACED, siege.placeCore(site, OVERWORLD, true, site, new Siege.Site() {
             public boolean freeAndSupported(Cell part) { return true; }
             public boolean install(List<Cell> parts) { return true; }

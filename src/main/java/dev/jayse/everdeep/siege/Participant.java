@@ -21,7 +21,7 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
                 entityAlive ? returnIfNeeded : () -> {});
     }
 
-    public enum Event { UPDATE, ANNOUNCEMENT, REWARD_RESULT, PAUSE, ACCESS, BOSS }
+    public enum Event { UPDATE, ANNOUNCEMENT, REWARD_RESULT, PAUSE, ACCESS, BOSS, PERMANENT }
 
     public record BossReport(boolean cleared, int defeated, long award, long balance) {}
 

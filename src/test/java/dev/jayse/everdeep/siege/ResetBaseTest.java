@@ -82,6 +82,7 @@ class ResetBaseTest {
             }
         };
         var target = new Siege.Target(new Cell(60, 71, 28), new Cell(60, 70, 28));
+        TestWaves.finishRewards(siege, online);
         assertEquals(Siege.Placement.PLACED, siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, online));
         var next = siege.view().orElseThrow();
         assertEquals(1, next.wave().number());

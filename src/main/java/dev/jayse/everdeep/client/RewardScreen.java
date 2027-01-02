@@ -16,12 +16,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 @EventBusSubscriber(modid = Everdeep.MOD_ID, value = Dist.CLIENT)
 public final class RewardScreen extends Screen {
     private static final int FIRST_ROW = -38;
-    private static final int ROW_HEIGHT = 41;
+    private static final int ROW_HEIGHT = 37;
     private static final RewardInput INPUT = new RewardInput();
     private Choice choice;
 
     private RewardScreen(Choice choice) {
-        super(Component.translatable("everdeep.reward.title", choice.wave()));
+        super(choice.round() == 0 ? Component.translatable("everdeep.reward.title", choice.wave())
+                : Component.translatable("everdeep.permanent.title"));
         this.choice = choice;
     }
 
@@ -52,7 +53,7 @@ public final class RewardScreen extends Screen {
     protected void init() {
         for (int i = 0; i < choice.options().size(); i++) {
             int index = i;
-            var label = Component.translatable(choice.description(i) + ".title");
+            var label = Component.translatable(choice.title(i));
             addRenderableWidget(Button.builder(label,
                     button -> PacketDistributor.sendToServer(INPUT.submit(choice, index)))
                     .bounds(width / 2 - 112, height / 2 + FIRST_ROW + i * ROW_HEIGHT, 224, 20).build());
@@ -63,7 +64,8 @@ public final class RewardScreen extends Screen {
     public void render(GuiGraphics graphics, int x, int y, float partialTick) {
         super.render(graphics, x, y, partialTick);
         graphics.drawCenteredString(font, title, width / 2, height / 2 - 87, 0xffdf91);
-        graphics.drawCenteredString(font, Component.translatable("everdeep.reward.duration"),
+        graphics.drawCenteredString(font, Component.translatable(choice.round() == 0
+                        ? "everdeep.reward.duration" : "everdeep.permanent.duration"),
                 width / 2, height / 2 - 72, 0xcccccc);
         graphics.drawCenteredString(font, Component.translatable("everdeep.reward.time", choice.seconds()),
                 width / 2, height / 2 - 57, 0xffffff);

@@ -125,6 +125,7 @@ class CoreStorageTest {
         assertEquals(left.getLast(), right.getLast());
         assertFalse(resumed.deliver(ORE, 7, online));
         var place = new Siege.Target(core, new Cell(3, 63, -12));
+        TestWaves.finishRewards(resumed, online);
         assertEquals(Siege.Placement.PLACED, resumed.placeCore(place, Siege.Dimension.OVERWORLD, true, place,
                 new Siege.Site() {
                     public boolean freeAndSupported(Cell pos) { return true; }

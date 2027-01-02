@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static dev.jayse.everdeep.siege.WaveRewards.Bonus.*;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TeamHealthTest {
@@ -196,6 +197,7 @@ class TeamHealthTest {
             @Override public boolean install(List<Cell> parts) { return true; }
         };
         var target = new Siege.Target(core, new Cell(3, 72, 7));
+        finishRewards(siege, team());
         assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, site, team()));
     }
 

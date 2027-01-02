@@ -92,7 +92,7 @@ class IncomeSaveTest {
         var history = reload(after).siege().history();
         assertEquals(20 + payment, history.lastEarned());
         assertEquals(rank == Wave.Rank.BOSS ? 1 : 0, history.lastBosses());
-        assertEquals(0, history.researchPoints());
+        assertEquals(1, history.researchPoints());
     }
 
     private void repair(Siege siege) {

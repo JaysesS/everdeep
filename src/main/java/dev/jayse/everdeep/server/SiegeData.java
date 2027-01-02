@@ -10,6 +10,8 @@ import dev.jayse.everdeep.siege.Expeditions;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.PermanentRewards;
+import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.Projectile;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Weapon;
@@ -47,7 +49,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 25;
+    static final int FORMAT = 26;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -71,6 +73,7 @@ public final class SiegeData extends SavedData {
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
     private WaveRewards recordedRewards;
+    private PermanentRewards recordedPermanent;
     private Participant.BossReport recordedBoss;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
     private CompoundTag unsupported;
@@ -171,6 +174,15 @@ public final class SiegeData extends SavedData {
     }
 
     void beforeRewardNotice(Participant.Notice notice, Runnable checkpoint) {
+        if (notice.view().stage() == Siege.Stage.DEFEAT) {
+            var current = siege.permanent();
+            if (recordedPermanent == null || !current.votes().equals(recordedPermanent.votes())
+                    || current.result() != recordedPermanent.result() || current.open() != recordedPermanent.open()) {
+                checkpoint.run();
+                recordedPermanent = current;
+            }
+            return;
+        }
         if (notice.boss() != null) {
             if (recordedBoss == notice.boss()) return;
             checkpoint.run();
@@ -349,7 +361,8 @@ public final class SiegeData extends SavedData {
             var entry = (CompoundTag) item;
             data.siege.restorePushProtection(entry.getUUID("enemy"), entry.getLong("until"));
         }
-        if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
+        if (tag.contains("permanent")) data.siege.restorePermanent(readPermanent(tag.getCompound("permanent")));
+        else if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }
@@ -758,6 +771,43 @@ public final class SiegeData extends SavedData {
         tag.put("stock", stock);
     }
 
+    private static PermanentRewards readPermanent(CompoundTag tag) {
+        var unlocked = new HashSet<Reward>();
+        for (var item : tag.getList("unlocked", Tag.TAG_STRING)) unlocked.add(Reward.valueOf(item.getAsString()));
+        var offered = tag.getList("options", Tag.TAG_STRING).stream()
+                .map(item -> Reward.valueOf(item.getAsString())).toList();
+        var votes = new HashMap<UUID, PermanentRewards.Vote>();
+        for (var item : tag.getList("votes", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            votes.put(entry.getUUID("player"), new PermanentRewards.Vote(
+                    Reward.valueOf(entry.getString("reward")), entry.getInt("number")));
+        }
+        var result = tag.contains("result") ? Reward.valueOf(tag.getString("result")) : null;
+        return new PermanentRewards(unlocked, offered, tag.getInt("ticks"), votes, result);
+    }
+
+    private static CompoundTag writePermanent(PermanentRewards rewards) {
+        var tag = new CompoundTag();
+        var unlocked = new ListTag();
+        rewards.unlocked().stream().sorted().forEach(reward -> unlocked.add(StringTag.valueOf(reward.name())));
+        tag.put("unlocked", unlocked);
+        var options = new ListTag();
+        rewards.options().forEach(reward -> options.add(StringTag.valueOf(reward.name())));
+        tag.put("options", options);
+        tag.putInt("ticks", rewards.ticksLeft());
+        var votes = new ListTag();
+        rewards.votes().forEach((player, vote) -> {
+            var entry = new CompoundTag();
+            entry.putUUID("player", player);
+            entry.putString("reward", vote.reward().name());
+            entry.putInt("number", vote.number());
+            votes.add(entry);
+        });
+        tag.put("votes", votes);
+        if (rewards.result() != null) tag.putString("result", rewards.result().name());
+        return tag;
+    }
+
     private static WaveRewards readRewards(CompoundTag tag) {
         var earned = new EnumMap<Bonus, Integer>(Bonus.class);
         for (var bonus : Bonus.values()) {
@@ -873,7 +923,7 @@ public final class SiegeData extends SavedData {
         tag.putInt("format", awaitingEnemies() ? 2 : FORMAT);
         if (awaitingEnemies()) tag.put("deathsDuringRecount", writeIds(deathsDuringRecount));
         tag.putLong("battleId", siege.battleId());
-        tag.putBoolean("repairDiscountUnlocked", siege.repairDiscountUnlocked());
+        tag.put("permanent", writePermanent(siege.permanent()));
         tag.putBoolean("paused", siege.paused());
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());

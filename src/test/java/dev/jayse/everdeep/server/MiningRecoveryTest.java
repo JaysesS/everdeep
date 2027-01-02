@@ -17,6 +17,7 @@ import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MiningRecoveryTest {
@@ -295,6 +296,7 @@ class MiningRecoveryTest {
         worldBehind.recordReturn(two, second);
         var solo = List.of(online.getLast());
         var target = new Siege.Target(new Cell(30, 65, 40), new Cell(30, 64, 40));
+        finishRewards(siege, solo);
         siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, new Siege.Site() {
             public boolean freeAndSupported(Cell pos) { return true; }
             public boolean install(List<Cell> parts) { return true; }

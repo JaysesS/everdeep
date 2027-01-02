@@ -1,4 +1,13 @@
 {
+  "everdeep.core.reward_pending": "Finish choosing the permanent reward first",
+  "everdeep.permanent.title": "Permanent reward",
+  "everdeep.permanent.duration": "Shared by the team in this world forever",
+  "everdeep.permanent.guaranteed": "Siege complete · +1 research point",
+  "everdeep.permanent.result": "Team choice · %s · Research points %s",
+  "everdeep.permanent.points": "+2 research points",
+  "everdeep.permanent.points.info": "Add to the team’s balance now",
+  "everdeep.permanent.recipe.info": "Unlock the recipe for everyone",
+  "everdeep.permanent.discount.info": "Add to the future wave reward pool",
   "everdeep.boss.defeated": "Wave %1$s boss defeated · Extra reward choices on defeat %2$s",
   "everdeep.boss.cleared": "Wave %1$s cleared · Research points +%3$s · Total %4$s",
   "everdeep.boss.progress": "Bosses defeated this siege %s · Team research points %s",

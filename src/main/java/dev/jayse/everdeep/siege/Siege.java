@@ -57,6 +57,7 @@ public final class Siege {
     public record History(int defeats, int bestClearedWave, long lastEarned, int lastBosses,
                           Set<Integer> bossVictories, long researchPoints) {
         private static final int FIRST_BOSS_POINTS = 2;
+        private static final int GUARANTEED_POINTS = 1;
 
         public History {
             bossVictories = Set.copyOf(bossVictories);
@@ -72,7 +73,11 @@ public final class Siege {
 
         History lost(View battle, int bosses) {
             return new History(defeats + 1, Math.max(bestClearedWave, battle.wave.number() - 1),
-                    battle.assets.earned(), bosses, bossVictories, researchPoints);
+                    battle.assets.earned(), bosses, bossVictories, researchPoints + GUARANTEED_POINTS);
+        }
+
+        History extraPoints() {
+            return new History(defeats, bestClearedWave, lastEarned, lastBosses, bossVictories, researchPoints + 2);
         }
 
         History cleared(Wave wave) {
@@ -271,7 +276,7 @@ public final class Siege {
 
     public record Target(Cell center, Cell clicked) {}
 
-    public enum Placement { PREVIEW, NEED_PREVIEW, LOADING, PLACED, ALREADY_PLACED, WRONG_WORLD, UNSUITABLE }
+    public enum Placement { PREVIEW, NEED_PREVIEW, LOADING, PLACED, ALREADY_PLACED, WRONG_WORLD, UNSUITABLE, REWARD_PENDING }
 
     public interface Site {
         boolean freeAndSupported(Cell pos);
@@ -310,7 +315,7 @@ public final class Siege {
     private final Map<UUID, Integer> returnDefeats = new HashMap<>();
     private final Map<UUID, ObserverOutcome> observerOutcomes = new HashMap<>();
     private final Map<UUID, Integer> lossesBeforeDeath = new HashMap<>();
-    private boolean repairDiscountUnlocked;
+    private PermanentRewards permanent = PermanentRewards.NONE;
     private final Set<Integer> defeatedBosses = new HashSet<>();
     private List<Participant> bossWitnessesDuringVolley;
     private History history = new History(0, 0);
@@ -1286,6 +1291,7 @@ public final class Siege {
     public Placement placeCore(Target target, Dimension dimension, boolean confirming, Target preview,
                                Site site, List<Participant> online) {
         if (current != null) return Placement.ALREADY_PLACED;
+        if (permanent.open()) return Placement.REWARD_PENDING;
         if (dimension != Dimension.OVERWORLD) return Placement.WRONG_WORLD;
         if (confirming && !target.equals(preview)) return Placement.NEED_PREVIEW;
         var center = target.center();
@@ -1335,6 +1341,7 @@ public final class Siege {
         if (pauseAfterFall) return false;
         boolean lostLivingPlayer = current != null && leaving.alive() && participant(leaving);
         if (pauseIfNeeded(remaining, lostLivingPlayer)) return true;
+        if (permanent.open()) advancePermanent(0, remaining, planner.rewardDraw());
         if (!paused) finishIfAllVoted(remaining);
         return false;
     }
@@ -1437,7 +1444,10 @@ public final class Siege {
         boolean admitted = admit(member);
         if (paused) member.paused(current);
         else if (current != null) announceAfterReturn(List.of(member), online);
-        else if (lastDefeat != null) member.send(lastDefeat, true);
+        else if (lastDefeat != null) {
+            member.send(lastDefeat, true);
+            if (permanent.open()) advancePermanent(0, online, planner.rewardDraw());
+        }
         return admitted;
     }
 
@@ -1841,6 +1851,7 @@ public final class Siege {
             rememberObservers(current, history.defeats + 1, battleId);
             current.defenders.forEach(id -> returnDefeats.put(id, observerOutcomes.get(id).sequence));
             history = history.lost(current, defeatedBosses.size());
+            permanent = permanent.offer(current.wave.number() - 1);
             defeatedBosses.clear();
             siegeMembers.forEach(id -> inventoryLosses.merge(id, 1L, Long::sum));
             siegeMembers.clear();
@@ -1975,19 +1986,59 @@ public final class Siege {
     }
 
     public boolean repairDiscountUnlocked() {
-        return repairDiscountUnlocked;
+        return permanent.unlocked().contains(PermanentRewards.Reward.DISCOUNT);
     }
 
     public void unlockRepairDiscount() {
-        repairDiscountUnlocked = true;
+        permanent = permanent.unlock(PermanentRewards.Reward.DISCOUNT);
+    }
+
+    public PermanentRewards permanent() {
+        return permanent;
+    }
+
+    public void restorePermanent(PermanentRewards saved) {
+        permanent = saved;
+    }
+
+    public boolean canChoosePermanent(Participant member) {
+        return permanent.open() && (!member.spectator() || pendingReturns.contains(member.id()));
+    }
+
+    public boolean votePermanent(long ballot, int wave, int round, UUID player, int option, int number,
+                                 List<Participant> online, IntUnaryOperator draw) {
+        if (!permanent.open() || ballot != battleId || lastDefeat == null
+                || wave != lastDefeat.wave.number() || round != 1) return false;
+        if (online.stream().noneMatch(p -> p.id().equals(player) && canChoosePermanent(p))) return false;
+        var voted = permanent.vote(player, option, number);
+        if (voted == permanent) return false;
+        settlePermanent(voted, 0, online, draw);
+        return true;
+    }
+
+    public void advancePermanent(int ticks, List<Participant> online, IntUnaryOperator draw) {
+        if (ticks < 0) throw new IllegalArgumentException("Negative time");
+        if (permanent.open()) settlePermanent(permanent, ticks, online, draw);
+    }
+
+    private void settlePermanent(PermanentRewards voted, int ticks, List<Participant> online, IntUnaryOperator draw) {
+        var eligible = online.stream().filter(this::canChoosePermanent).map(Participant::id).collect(Collectors.toSet());
+        if (eligible.isEmpty()) return;
+        boolean changed = voted != permanent;
+        permanent = voted.advance(ticks, eligible, draw);
+        if (permanent.result() == PermanentRewards.Reward.POINTS) history = history.extraPoints();
+        if (changed || !permanent.open() || ticks > 0 && permanent.ticksLeft() % 20 == 0) {
+            var notice = new Participant.Notice(lastDefeat, Participant.Event.PERMANENT);
+            online.forEach(member -> member.receive().accept(notice));
+        }
     }
 
     public boolean openVote(List<Participant> online) {
         if (paused || current == null || current.stage != Stage.RETURNING
                 || online.stream().anyMatch(member -> current.revivals.containsKey(member.id())
                         || current.defenders.contains(member.id()) && awaitingSafeReturn(member.id()))) return false;
-        var offer = current.rewards.offer(repairDiscountUnlocked, planner.rewardDraw());
-        current = new View(current.center, current.health, current.wave, 60 * 20, Stage.REWARD, current.defenders,
+        var offer = current.rewards.offer(repairDiscountUnlocked(), planner.rewardDraw());
+        current = new View(current.center, current.health, current.wave, RewardVote.DURATION, Stage.REWARD, current.defenders,
                 Set.of(), current.deployed, Map.of(), offer, current.assets, current.revivals);
         online.forEach(member -> member.send(current, true));
         return true;

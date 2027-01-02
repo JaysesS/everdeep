@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SiegeSaveTest {
@@ -332,7 +333,7 @@ class SiegeSaveTest {
         var saved = active.save(new CompoundTag(), null);
         var after = SiegeData.load(saved, ZOMBIES).siege();
         assertTrue(after.view().isEmpty());
-        assertEquals(new Siege.History(5, 15, 200), after.history());
+        assertEquals(new Siege.History(5, 15, 200, 0, Set.of(), 1), after.history());
         assertTrue(after.pendingReturns().contains(DEFENDER));
         assertFalse(saved.contains("coins"));
         assertEquals(0, after.lastDefeat().orElseThrow().assets().earned());
@@ -409,6 +410,7 @@ class SiegeSaveTest {
             public boolean freeAndSupported(Cell part) { return true; }
             public boolean install(List<Cell> parts) { return true; }
         };
+        finishRewards(data.siege(), List.of(player));
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(
                 target, Siege.Dimension.OVERWORLD, true, target, site, List.of(player)));
     }

@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.siege;
 
+import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
@@ -14,6 +15,10 @@ public final class TestWaves {
     public static Wave.Planner dryGround(IntUnaryOperator draw, Function<Cell, Cell> surface,
                                          BiPredicate<Integer, Integer> loaded) {
         return new Wave.Planner(draw, surface, loaded, column -> null, bound -> bound - 1, bound -> 0);
+    }
+
+    public static void finishRewards(Siege siege, List<Participant> present) {
+        siege.advancePermanent(60 * 20, present, bound -> bound - 1);
     }
 
     private TestWaves() {}

@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -53,6 +54,7 @@ class InventoryLossTest {
 
     private void place(SiegeData data, List<Participant> present) {
         var target = new Siege.Target(new Cell(0, 64, 0), new Cell(0, 63, 0));
+        finishRewards(data.siege(), present);
         assertEquals(Siege.Placement.PLACED, data.siege().placeCore(target, Siege.Dimension.OVERWORLD, true, target,
                 new Siege.Site() {
                     public boolean freeAndSupported(Cell part) { return true; }

@@ -90,6 +90,12 @@ public final class SiegeServer {
 
     private void advance(MinecraftServer server, SiegeData data) {
         var siege = data.siege();
+        if (siege.permanent().open()) {
+            var previous = siege.permanent();
+            siege.advancePermanent(1, SiegePlayers.online(server), server.overworld().random::nextInt);
+            if (previous != siege.permanent()) data.setDirty();
+            return;
+        }
         if (siege.view().isEmpty()) return;
         var online = SiegePlayers.online(server);
         var level = server.overworld();

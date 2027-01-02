@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
 import static dev.jayse.everdeep.siege.Siege.Outcome.*;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FirstBossTest {
@@ -128,6 +129,7 @@ class FirstBossTest {
         }
         renewMine();
         var target = new Siege.Target(core, new Cell(0, 67, 0));
+        finishRewards(siege, team);
         assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Siege.Site() {
             public boolean freeAndSupported(Cell part) { return true; }
             public boolean install(List<Cell> parts) { return true; }
@@ -156,18 +158,18 @@ class FirstBossTest {
         awards.add(left.getLast().award());
         lose();
         assertEquals(1, data.siege().history().lastBosses());
-        assertEquals(0, data.siege().history().researchPoints());
+        assertEquals(1, data.siege().history().researchPoints());
         assertTrue(data.siege().history().bossVictories().isEmpty());
         restart();
         reach(10);
         clear();
         reload();
-        assertEquals(2, data.siege().history().researchPoints());
+        assertEquals(3, data.siege().history().researchPoints());
         assertEquals(Set.of(10), data.siege().history().bossVictories());
         awards.add(left.getLast().award());
         var progress = new ArrayList<Component>();
         SiegeDisplay.progress(data.siege(), progress::add);
-        assertEquals(List.of(Component.translatable("everdeep.boss.progress", 1, 2L)), progress);
+        assertEquals(List.of(Component.translatable("everdeep.boss.progress", 1, 3L)), progress);
         start();
         lose();
         assertEquals(1, data.siege().history().lastBosses());
@@ -175,28 +177,28 @@ class FirstBossTest {
         reach(10);
         clear();
         awards.add(left.getLast().award());
-        assertEquals(2, data.siege().history().researchPoints());
+        assertEquals(4, data.siege().history().researchPoints());
         reach(20);
         clear();
         awards.add(left.getLast().award());
-        assertEquals(4, data.siege().history().researchPoints());
+        assertEquals(6, data.siege().history().researchPoints());
         start();
         lose();
         var history = data.siege().history();
         assertEquals(2, history.lastBosses());
         assertEquals(Set.of(10, 20), history.bossVictories());
-        assertEquals(4, history.researchPoints());
+        assertEquals(7, history.researchPoints());
         assertEquals(List.of(0L, 2L, 0L, 2L), awards);
         progress.clear();
         SiegeDisplay.progress(data.siege(), progress::add);
-        assertEquals(List.of(Component.translatable("everdeep.boss.progress", 2, 4L)), progress);
+        assertEquals(List.of(Component.translatable("everdeep.boss.progress", 2, 7L)), progress);
         assertEquals(List.of(1, 1, 1, 2), left.stream().filter(r -> !r.cleared())
                 .map(Participant.BossReport::defeated).toList());
         assertEquals(7, left.size());
         assertEquals(left, right);
         assertEquals(14, chat.size());
         assertEquals(Component.translatable("everdeep.boss.defeated", 10, 1, 0L, 0L), chat.getFirst());
-        assertEquals(Component.translatable("everdeep.boss.cleared", 20, 2, 2L, 4L), chat.getLast());
+        assertEquals(Component.translatable("everdeep.boss.cleared", 20, 2, 2L, 6L), chat.getLast());
         for (int i = 0; i < chat.size(); i += 2) assertEquals(chat.get(i), chat.get(i + 1));
     }
 
@@ -234,19 +236,19 @@ class FirstBossTest {
     }
 
     @Test
-    void teamProgressShowsZerosOnLossAndRejoiningBeforeTheFirstBoss() {
+    void teamProgressShowsZeroBossesAndTheGuaranteeOnLossAndRejoining() {
         start();
         var display = new SiegeDisplay(c -> {}, chat::add, c -> {}, c -> {});
         var member = new Participant(team.getFirst().id(), OVERWORLD, true, false, notice ->
                 display.deliver(data, notice, team::getFirst, () -> {}, () -> {}, () -> {}));
         team.forEach(player -> assertTrue(data.siege().defenderDied(player.id())));
         assertEquals(DEFEAT, data.siege().finishBattle(List.of(member)));
-        var empty = Component.translatable("everdeep.boss.progress", 0, 0L);
-        assertTrue(chat.contains(empty));
+        var summary = Component.translatable("everdeep.boss.progress", 0, 1L);
+        assertTrue(chat.contains(summary));
         chat.clear();
         reload();
         data.onJoin(member);
-        assertTrue(chat.contains(empty));
+        assertTrue(chat.contains(summary));
     }
 
     @ParameterizedTest
@@ -308,7 +310,7 @@ class FirstBossTest {
     }
 
     @Test
-    void bossAsLastEnemyAndADefenderFallingInTheSameTickOnlyEarnAChoice() {
+    void bossAndLastDefenderFallingInTheSameTickEarnNoFirstVictoryPoints() {
         start();
         var boss = boss();
         view().enemies().stream().filter(id -> !id.equals(boss)).forEach(this::kill);
@@ -317,7 +319,7 @@ class FirstBossTest {
         assertEquals(DEFEAT, finish());
         reload();
         assertEquals(1, data.siege().history().lastBosses());
-        assertEquals(0, data.siege().history().researchPoints());
+        assertEquals(1, data.siege().history().researchPoints());
         assertEquals(1, left.size());
         assertFalse(left.getFirst().cleared());
     }

@@ -1,4 +1,13 @@
 {
+  "everdeep.core.reward_pending": "Сначала завершите выбор постоянной награды",
+  "everdeep.permanent.title": "Постоянная награда",
+  "everdeep.permanent.duration": "Для всей команды в этом мире навсегда",
+  "everdeep.permanent.guaranteed": "За завершённую осаду · +1 очко исследований",
+  "everdeep.permanent.result": "Выбор команды · %s · Очков исследований %s",
+  "everdeep.permanent.points": "+2 очка исследований",
+  "everdeep.permanent.points.info": "Сразу добавить к общему запасу",
+  "everdeep.permanent.recipe.info": "Открыть рецепт для всей команды",
+  "everdeep.permanent.discount.info": "Добавить в награды за будущие волны",
   "everdeep.boss.defeated": "Босс волны %1$s повержен · Дополнительных выборов при поражении %2$s",
   "everdeep.boss.cleared": "Волна %1$s зачищена · Очки исследований +%3$s · Всего %4$s",
   "everdeep.boss.progress": "Боссов за осаду %s · Очков исследований у команды %s",

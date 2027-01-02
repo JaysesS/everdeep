@@ -70,15 +70,10 @@ public record WaveRewards(Map<Bonus, Integer> earned, Bonus last, Map<UUID, Vote
     }
 
     WaveRewards resolve(Set<UUID> eligible, IntUnaryOperator draw) {
-        var counts = new EnumMap<Bonus, Integer>(Bonus.class);
-        options().forEach(option -> counts.put(option, 0));
-        for (var id : eligible) {
+        var winner = RewardVote.winner(options, eligible, id -> {
             var vote = votes.get(id);
-            if (vote != null) counts.merge(vote.bonus(), 1, Integer::sum);
-        }
-        int max = java.util.Collections.max(counts.values());
-        var leaders = options().stream().filter(option -> counts.get(option) == max).toList();
-        var winner = leaders.get(leaders.size() == 1 ? 0 : draw.applyAsInt(leaders.size()));
+            return vote == null ? null : vote.bonus();
+        }, draw);
         var updated = new EnumMap<Bonus, Integer>(Bonus.class);
         updated.putAll(earned);
         updated.merge(winner, 1, Integer::sum);

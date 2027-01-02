@@ -3,6 +3,7 @@ package dev.jayse.everdeep.network;
 import com.google.gson.JsonParser;
 import dev.jayse.everdeep.network.RewardPackets.Choice;
 import dev.jayse.everdeep.network.RewardPackets.Vote;
+import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
 import io.netty.buffer.Unpooled;
 import java.io.IOException;
@@ -29,6 +30,35 @@ class RewardDeliveryTest {
         var closed = Choice.closed(2L, 1);
         assertEquals(new Choice(new Vote(2L, 1, -1, 0), 0, List.of(), false), closed);
         assertFalse(closed.shouldShow(true, false));
+    }
+
+    @Test
+    void permanentChoiceAndReplyKeepTheirRoundAndUseExistingRecipeNames() throws IOException {
+        var choice = new Choice(new Vote(3, 10, 0, 7, 1), 27,
+                java.util.Arrays.stream(Reward.values()).map(Enum::name).toList(), false);
+        var buffer = Unpooled.buffer();
+        try {
+            Choice.CODEC.encode(buffer, choice);
+            var decoded = Choice.CODEC.decode(buffer);
+            assertEquals(choice, decoded);
+            Vote.CODEC.encode(buffer, decoded.vote(3));
+            assertEquals(new Vote(3, 10, 3, 8, 1), Vote.CODEC.decode(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+        for (var language : List.of("ru_ru", "en_us")) {
+            try (var input = getClass().getResourceAsStream("/assets/everdeep/lang/" + language + ".json")) {
+                assertNotNull(input);
+                var texts = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                for (int i = 0; i < choice.options().size(); i++) {
+                    for (String key : List.of(choice.title(i), choice.description(i))) {
+                        assertTrue(texts.has(key), key);
+                        assertFalse(texts.get(key).getAsString().isBlank());
+                    }
+                }
+            }
+        }
     }
 
     @Test

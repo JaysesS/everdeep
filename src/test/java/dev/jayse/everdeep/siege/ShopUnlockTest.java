@@ -111,6 +111,7 @@ class ShopUnlockTest {
         assertTrue(siege.defenderDied(two));
         assertFalse(siege.produced(COPPER, team));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team));
+        TestWaves.finishRewards(siege, team);
         assertEquals(Siege.Placement.PLACED, siege.placeCore(target, Siege.Dimension.OVERWORLD, true, target, site, team));
         assertEquals(Shop.catalog(start), Shop.catalog(right.getLast().view()));
         assertEquals(BaseAssets.EMPTY, left.getLast().view().assets());
