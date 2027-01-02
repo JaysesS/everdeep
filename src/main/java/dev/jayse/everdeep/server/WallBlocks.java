@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.core.CoreBlock;
 import dev.jayse.everdeep.siege.Breach;
+import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,7 +47,7 @@ interface WallBlocks {
         return lower.is(state.getBlock()) && lower.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
     }
 
-    record Loaded(ServerLevel level) implements WallBlocks {
+    record Loaded(ServerLevel level, Siege siege) implements WallBlocks {
         public boolean upperDoor(BlockPos pos) {
             return level.isLoaded(pos) && WallBlocks.upperDoor(level, pos);
         }
@@ -54,8 +55,10 @@ interface WallBlocks {
         public Breach.Block material(BlockPos pos) {
             var state = level.getBlockState(pos);
             if (state.isAir() || state.getBlock() instanceof CoreBlock) return null;
-            return Breach.Block.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
+            var block = Breach.Block.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
                     state.getDestroySpeed(level, pos));
+            var part = SiegeData.cell(pos);
+            return siege.wallBlock(part, block, BaseConstruction.marked(level.getChunkAt(pos), part, block.id()));
         }
 
         public boolean isScaffold(BlockPos pos) {

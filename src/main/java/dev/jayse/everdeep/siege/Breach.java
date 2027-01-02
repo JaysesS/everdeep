@@ -101,6 +101,14 @@ public final class Breach {
             this(block, remaining, CoreAttack.NEVER_HIT, Set.of());
         }
 
+        // Older saves recorded the reward but still priced a marked wall at its base strength.
+        public Damage on(Block actual) {
+            if (block.equals(actual)) return this;
+            if (actual == null || !block.id.equals(actual.id) || actual.strength < block.strength) return null;
+            int lost = block.strength - remaining;
+            return new Damage(actual, actual.strength - lost, tick, attackers);
+        }
+
         private Damage combine(Damage other) {
             long latest = Math.max(tick, other.tick);
             var group = new HashSet<UUID>();
@@ -145,7 +153,8 @@ public final class Breach {
 
     int remaining(Cell part, Block block) {
         var previous = damaged.get(part);
-        return previous != null && previous.block.equals(block) ? previous.remaining : block.strength;
+        var current = previous == null ? null : previous.on(block);
+        return current != null ? current.remaining : block.strength;
     }
 
     boolean replaced(Cell part, World world) {
@@ -157,7 +166,7 @@ public final class Breach {
     boolean continuing(Blow blow, long tick, World world) {
         var previous = damaged.get(blow.part);
         return previous != null && previous.tick == tick - CoreAttack.INTERVAL
-                && previous.attackers.contains(blow.enemy) && previous.block.equals(world.block(blow.part));
+                && previous.attackers.contains(blow.enemy) && previous.on(world.block(blow.part)) != null;
     }
 
     void hit(Cell part, Block block, long tick, Set<UUID> attackers, World world) {

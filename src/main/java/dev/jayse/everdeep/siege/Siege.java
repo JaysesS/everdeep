@@ -1587,6 +1587,14 @@ public final class Siege {
         return Route.choose(tick, active, breach, world);
     }
 
+    public Breach.Block wallBlock(Cell part, Breach.Block block, boolean marked) {
+        if (!marked || current == null || !Construction.inside(current.center, part)) return block;
+        int bonuses = current.rewards.count(WaveRewards.Bonus.WALL);
+        if (bonuses == 0 || block.strength() <= 0) return block;
+        long strength = Math.ceilDiv(block.strength() * (10L + bonuses), 10L);
+        return new Breach.Block(block.id(), (int) Math.min(Integer.MAX_VALUE, strength));
+    }
+
     public Map<Cell, Breach.Damage> breaches() {
         return breach.snapshot();
     }

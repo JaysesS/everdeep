@@ -97,7 +97,8 @@ final class SiegeWalls implements Breach.World {
         if (data.siege().restoreDoors(this)) data.setDirty();
         data.siege().breaches().forEach((part, damage) -> {
             if (!level.isLoaded(SiegeData.pos(part))) return;
-            if (damage.block().equals(block(part))) damaged(part, damage);
+            var current = damage.on(block(part));
+            if (current != null) damaged(part, current);
             else changed(data, part);
         });
     }

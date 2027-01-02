@@ -112,7 +112,7 @@ public final class SiegeData extends SavedData {
     }
 
     SiegeWalls walls(ServerLevel overworld) {
-        return walls(() -> new SiegeWalls(overworld, new WallBlocks.Loaded(overworld), () -> overworld.players().stream()
+        return walls(() -> new SiegeWalls(overworld, new WallBlocks.Loaded(overworld, siege), () -> overworld.players().stream()
                 .map(player -> new SiegeWalls.Viewer(player.position(), player.connection::send)).toList()));
     }
 
