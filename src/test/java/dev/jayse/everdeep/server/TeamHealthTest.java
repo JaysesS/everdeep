@@ -14,6 +14,8 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
@@ -129,8 +131,11 @@ class TeamHealthTest {
             assertEquals(new Health(13.5 + extra, extra), one.health);
             assertEquals(new Health(6 + extra, extra), two.health);
         }
-        start();
-        earn(CORE, team());
+        for (int maximum : new int[]{1100, 1200}) {
+            start();
+            earn(CORE, team());
+            assertEquals(maximum, data.siege().view().orElseThrow().maxHealth());
+        }
         start();
         var siege = data.siege();
         assertTrue(siege.defenderDied(one.member()));
@@ -155,6 +160,12 @@ class TeamHealthTest {
         assertEquals(0, two.health.extra());
     }
 
+    private void assertGuestHasAllHearts() {
+        int extra = data.siege().view().orElseThrow().rewards().extraHealth();
+        assertTrue(extra > 0);
+        assertEquals(new Health(18 + extra, extra), guest.health);
+    }
+
     @Test
     void theFirstAdmissionAfterSpectatingGrantsAllHeartsExactlyOnce() {
         start();
@@ -169,10 +180,10 @@ class TeamHealthTest {
         guest.spectator = false;
         data.preparationAccessChanged(guest.member());
         assertTrue(data.siege().siegeMembers().contains(guest.id));
-        assertEquals(new Health(22, 4), guest.health);
+        assertGuestHasAllHearts();
         data.preparationAccessChanged(guest.member());
         data.onJoin(guest.member());
-        assertEquals(new Health(22, 4), guest.health);
+        assertGuestHasAllHearts();
     }
 
     @Test
@@ -186,9 +197,9 @@ class TeamHealthTest {
         start();
         data.onJoin(guest.member());
         assertEquals(Siege.Admission.WAITING, data.siege().view().orElseThrow().admission(guest.id));
-        assertEquals(new Health(20, 2), guest.health);
+        assertGuestHasAllHearts();
         data.onJoin(guest.member());
-        assertEquals(new Health(20, 2), guest.health);
+        assertGuestHasAllHearts();
     }
 
     @Test
@@ -201,7 +212,7 @@ class TeamHealthTest {
         earn(HEART, List.of(one.member(), two.member(), guest.member()));
         assertEquals(2, data.siege().view().orElseThrow().wave().participants());
         assertTrue(data.siege().siegeMembers().contains(guest.id));
-        assertEquals(new Health(20, 2), guest.health);
+        assertGuestHasAllHearts();
         assertEquals(1, guest.chat.stream().filter(SiegeMessages.result(data.siege().view().orElseThrow())::equals).count());
     }
 
@@ -221,8 +232,63 @@ class TeamHealthTest {
                 p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
         data.afterReturn(guest.member(), List.of(one.member(), two.member(), guest.member()));
         assertTrue(siege.siegeMembers().contains(guest.id));
-        assertEquals(new Health(20, 2), guest.health);
+        assertGuestHasAllHearts();
         data.onJoin(guest.member());
-        assertEquals(new Health(20, 2), guest.health);
+        assertGuestHasAllHearts();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void returningOnPauseRestoresAllMissedHeartsBeforeManualResume(boolean battle) {
+        data.onJoin(guest.member());
+        data.siege().disconnected(guest.member(), team());
+        for (int i = 0; i < 2; i++) {
+            start();
+            earn(HEART, team());
+        }
+        if (battle) start();
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        var siege = data.siege();
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        data.onJoin(guest.member());
+        assertTrue(siege.paused());
+        assertEquals(!battle, siege.canResume(guest.member()));
+        assertGuestHasAllHearts();
+        data.onJoin(one.member());
+        assertTrue(siege.resume(one.id, siege.battleId(), List.of(guest.member(), one.member())));
+        assertGuestHasAllHearts();
+    }
+
+    @Test
+    void missedHeartsCannotHealASurvivorAfterTheLastDefenderFalls() {
+        guest.health = new Health(10, 0);
+        data.onJoin(guest.member());
+        var siege = data.siege();
+        siege.disconnected(guest.member(), team());
+        start();
+        earn(HEART, team());
+        start();
+        assertTrue(siege.defenderDied(one.member()));
+        assertTrue(siege.defenderDied(two.member()));
+        assertTrue(siege.view().orElseThrow().defeatPending());
+        var online = List.of(one.member(), two.member(), guest.member());
+        data.onJoin(guest.member(), online);
+        var onJoin = guest.health;
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(online));
+        assertAll(() -> assertEquals(new Health(10, 0), onJoin),
+                () -> assertEquals(new Health(10, 0), guest.health));
+    }
+
+    @Test
+    void oldBonusForASpectatorWithoutAdmissionIsRemovedOnLogin() {
+        start();
+        earn(HEART, team());
+        guest.spectator = true;
+        guest.health = new Health(18, data.siege().view().orElseThrow().rewards().extraHealth());
+        assertTrue(guest.health.extra() > 0);
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        data.onJoin(guest.member());
+        assertFalse(data.siege().siegeMembers().contains(guest.id));
+        assertEquals(new Health(18, 0), guest.health);
     }
 }

@@ -698,8 +698,8 @@ public final class Siege {
 
     public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
                                                     double equippedExtra, boolean entityAlive) {
-        if (current != null && !siegeMembers.contains(id)) return Optional.empty();
-        var rewards = current == null ? WaveRewards.NONE : current.rewards;
+        var rewards = current != null && !current.defeatPending() && siegeMembers.contains(id)
+                ? current.rewards : WaveRewards.NONE;
         return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive)
                 .map(next -> observing(id) ? new WaveRewards.Health(OBSERVER_HEALTH, next.extra()) : next);
     }

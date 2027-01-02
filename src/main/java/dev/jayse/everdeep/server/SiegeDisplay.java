@@ -27,6 +27,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (notice.paused()) {
             if (golemWave(view)) alert.accept(GolemSignal.CLEAR);
             if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
+            hearts.run();
             var member = current.get();
             var stage = SiegePause.phase(data, view, member);
             chat.accept(Component.translatable("everdeep.pause.status", stage, view.health(), view.maxHealth(), view.assets().coins()));
