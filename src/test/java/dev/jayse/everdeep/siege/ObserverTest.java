@@ -62,7 +62,7 @@ class ObserverTest {
         assertEquals(restored, right.getLast().view());
         assertEquals(860, restored.health());
         assertEquals(new BaseAssets(coins, Set.of(), Map.of()), restored.assets());
-        assertEquals(4, restored.rewards().extraHealth());
+        assertEquals(rewards.extraHealth(), restored.rewards().extraHealth());
         assertEquals(VOTER, restored.admission(first));
         assertEquals(VOTER, restored.admission(second));
         assertFalse(restored.watchOnly(first));
@@ -109,7 +109,10 @@ class ObserverTest {
         siege.onJoin(builder);
         var status = left.getLast().view();
         assertEquals(RETURNING, status.admission(first));
-        assertEquals(6, siege.applyHearts(first, 1, 4, 4, true).orElseThrow().extra());
+        int previous = rewards.extraHealth();
+        assertTrue(status.rewards().extraHealth() > previous);
+        assertEquals(status.rewards().extraHealth(),
+                siege.applyHearts(first, 1, previous, previous, true).orElseThrow().extra());
         assertTrue(siege.revive(first, core, p -> new ReturnPoint.Landing(true, 0, true, false), origin -> fail(), p -> true));
         siege.onJoin(builder);
         assertEquals(WAITING, left.getLast().view().admission(first));
@@ -287,7 +290,7 @@ class ObserverTest {
         var view = left.getLast().view();
         assertTrue(view.watchOnly(first));
         var restoredHearts = siege.applyHearts(first, 1, 0, 0, true).orElseThrow();
-        assertEquals(4, restoredHearts.extra());
+        assertEquals(rewards.extraHealth(), restoredHearts.extra());
         assertEquals(1, restoredHearts.health());
         assertFalse(view.watchOnly(second));
         assertFalse(siege.openStorage(builder, core, first));

@@ -35,10 +35,12 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
             actionBar.accept(SiegePause.overlay(stage, data.siege(), member));
             return;
         }
-        if (data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
+        if (!view.defeatPending() && data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
         if (notice.announcement()) {
             SiegePlayers.beforeAnnouncement(view, current.get().id(), syncMode, hearts, settleLoss);
-        } else if (notice.rewardResult() || notice.event() == Participant.Event.ACCESS) hearts.run();
+        } else if (view.defeatPending() || notice.rewardResult() || notice.event() == Participant.Event.ACCESS) {
+            hearts.run();
+        }
         send(data.siege(), current.get(), notice);
     }
 

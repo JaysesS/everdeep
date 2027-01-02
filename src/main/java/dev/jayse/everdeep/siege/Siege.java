@@ -137,10 +137,14 @@ public final class Siege {
                 revivals.keySet().removeAll(fallen);
             }
             revivals = Map.copyOf(revivals);
+            if (stage == Stage.BATTLE && (health <= 0 || fallen.containsAll(defenders))) {
+                health = 0;
+                rewards = WaveRewards.NONE;
+            }
         }
 
         public boolean defeatPending() {
-            return stage == Stage.BATTLE && (health <= 0 || fallen.containsAll(defenders));
+            return stage == Stage.BATTLE && health == 0;
         }
 
         public boolean awaitingPortal() {
@@ -696,10 +700,13 @@ public final class Siege {
         return current == null || awardedAfterDefeats != history.defeats;
     }
 
+    public boolean reconcileHeartGrant(UUID id, int awardedAfterDefeats) {
+        return !clearPreviousHearts(awardedAfterDefeats) && siegeMembers.add(id);
+    }
+
     public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,
                                                     double equippedExtra, boolean entityAlive) {
-        var rewards = current != null && !current.defeatPending() && siegeMembers.contains(id)
-                ? current.rewards : WaveRewards.NONE;
+        var rewards = current != null && siegeMembers.contains(id) ? current.rewards : WaveRewards.NONE;
         return rewards.applyHearts(health, previousExtra, equippedExtra, entityAlive)
                 .map(next -> observing(id) ? new WaveRewards.Health(OBSERVER_HEALTH, next.extra()) : next);
     }

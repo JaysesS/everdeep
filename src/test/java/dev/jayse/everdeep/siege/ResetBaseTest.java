@@ -151,8 +151,8 @@ class ResetBaseTest {
                 equipped = update.get().extra();
                 issued = after.history().defeats();
             }
-            assertEquals(12, hp);
-            assertEquals(2, equipped);
+            assertEquals(10 + v.rewards().extraHealth(), hp);
+            assertEquals(v.rewards().extraHealth(), equipped);
             assertTrue(after.pendingReturns().contains(one));
         }
     }

@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -55,11 +56,15 @@ public final class SiegeData extends SavedData {
     private static final String OBSERVER_LOSS = "everdeep_settled_observer_loss";
     private static final String LOSS_BATTLE = "everdeep_settled_loss_battle";
     private static final String REVIVED_HEALTH = "everdeep_health_after_revival";
+    private static final String HEARTS_SIEGE = "everdeep_hearts_siege";
+    private static final String HEARTS_ADMISSION = "everdeep_hearts_admission";
+    private static final String REMOVED_HEARTS = "everdeep_removed_hearts";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private static final String RETURN_PENDING = "everdeep_pending_after_defeat";
     private static final String INVENTORY_LOSS = "everdeep_inventory_loss";
     private static final String INVENTORY_AT_FALL = "everdeep_inventory_at_fall";
     private boolean awaitingEnemies;
+    private long notifiedLoss = Siege.NO_BATTLE;
     private final Set<UUID> deathsDuringRecount = new HashSet<>();
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
@@ -124,6 +129,20 @@ public final class SiegeData extends SavedData {
 
     Siege.Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore,
                                BiConsumer<Cell, BaseAssets> loseBase) {
+        return finishBattle(battle, online, removeCore, loseBase, true);
+    }
+
+    Siege.Outcome finishBattle(long battle, List<Participant> online, Consumer<Cell> removeCore,
+                               BiConsumer<Cell, BaseAssets> loseBase, boolean baseReady) {
+        if (!baseReady) {
+            if (battle == siege.battleId() && battle != notifiedLoss) {
+                siege.view().filter(Siege.View::defeatPending).ifPresent(view -> {
+                    notifiedLoss = battle;
+                    online.forEach(member -> member.send(view, false));
+                });
+            }
+            return Siege.Outcome.UNDECIDED;
+        }
         // A builder may have placed the last span on the very tick the core fell.
         var assets = siege.view().map(Siege.View::assets).orElse(BaseAssets.EMPTY);
         var outcome = siege.finishBattle(battle, online, removeCore, center -> loseBase.accept(center, assets));
@@ -435,8 +454,41 @@ public final class SiegeData extends SavedData {
         }
     }
 
+    boolean clearPreviousHearts(CompoundTag player) {
+        return siege.clearPreviousHearts(player.getCompound(Player.PERSISTED_NBT_TAG).getInt(HEARTS_SIEGE));
+    }
+
+    static void forgetRemovedHearts(CompoundTag player) {
+        player.getCompound(Player.PERSISTED_NBT_TAG).remove(REMOVED_HEARTS);
+    }
+
+    static Optional<WaveRewards.Health> applyHearts(Siege siege, UUID id, CompoundTag player, double health,
+                                                   double previous, double equipped, boolean alive) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        // A legacy modifier alone proves a health increase, but not admission.
+        if (!siege.clearPreviousHearts(saved.getInt(HEARTS_SIEGE))) {
+            previous = Math.max(previous, saved.getDouble(REMOVED_HEARTS));
+        }
+        var change = siege.applyHearts(id, health, previous, equipped, alive);
+        if (change.isEmpty()) return change;
+        if (change.get().extra() > 0) {
+            saved.putInt(HEARTS_SIEGE, siege.history().defeats());
+            saved.putInt(HEARTS_ADMISSION, siege.history().defeats());
+            saved.remove(REMOVED_HEARTS);
+        } else {
+            // A save with this removal can reach disk before the world records the defeat.
+            saved.putDouble(REMOVED_HEARTS, previous);
+        }
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+        return change;
+    }
+
     void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth,
                           Runnable respawn, Runnable discardInventory) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (saved.contains(HEARTS_ADMISSION) && siege.reconcileHeartGrant(id, saved.getInt(HEARTS_ADMISSION))) {
+            setDirty();
+        }
         // A replay can finish with the player still online, without another login.
         applyInventoryLoss(id, player, discardInventory);
         reconcileReturn(id, player);
