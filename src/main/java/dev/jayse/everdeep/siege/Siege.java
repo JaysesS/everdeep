@@ -525,29 +525,29 @@ public final class Siege {
 
     public InventoryLoss reconcileInventoryLoss(UUID id, long received, long atFall, Observation player,
                                                 HeartGrant grant) {
-        boolean admitted = current != null && grant.admitted && grant.afterDefeats == history.defeats
-                && siegeMembers.add(id);
-        long last = inventoryLosses.getOrDefault(id, 0L);
+        boolean thisSiege = grant.admitted && !clearPreviousHearts(grant.afterDefeats);
+        boolean admitted = thisSiege && siegeMembers.add(id);
+        long recorded = inventoryLosses.getOrDefault(id, 0L);
+        // A grant in this siege can already account for a missing loss in an earlier one.
+        long last = thisSiege ? Math.max(recorded, grant.atGrant) : recorded;
         // The fall and the heart can both prove the same participation missing from the world.
         long beforeLoss = player.lost(history) ? atFall : -1;
         if (grant.admitted && grant.afterDefeats < history.defeats) {
             beforeLoss = Math.max(beforeLoss, grant.atGrant);
         }
-        boolean recovered = beforeLoss >= last;
-        if (recovered) {
-            last = beforeLoss + 1;
-            inventoryLosses.put(id, last);
-        }
+        if (beforeLoss >= last) last = beforeLoss + 1;
+        if (last > recorded) inventoryLosses.put(id, last);
+        boolean changed = admitted || last > recorded;
         boolean pending = losingInventory(id);
         long due = pending ? last + 1 : last;
-        if (received <= due) return new InventoryLoss(due, received < due, admitted || recovered);
+        if (received <= due) return new InventoryLoss(due, received < due, changed);
         // A second player's saved fall can still end a paused battle without a replay.
         boolean pausedBattle = paused && current.stage == Stage.BATTLE && siegeMembers.contains(id);
         boolean deferred = pausedBattle && received > receiptsOnPause.getOrDefault(id, 0L);
         if (deferred) receiptsOnPause.put(id, received);
         long prior = pending || pausedBattle ? received - 1 : received;
         if (prior > last) inventoryLosses.put(id, prior);
-        return new InventoryLoss(received, false, admitted || deferred || recovered || prior > last);
+        return new InventoryLoss(received, false, changed || deferred || prior > last);
     }
 
     public boolean watchOnly(UUID id) {
@@ -705,6 +705,10 @@ public final class Siege {
 
     public boolean clearPreviousHearts(int awardedAfterDefeats) {
         return current == null || awardedAfterDefeats != history.defeats;
+    }
+
+    public boolean beforeHeartSiege(HeartGrant grant) {
+        return grant.afterDefeats > history.defeats || current == null && grant.afterDefeats == history.defeats;
     }
 
     public record HeartGrant(int afterDefeats, double credited, boolean admitted, long atGrant) {

@@ -438,9 +438,16 @@ public final class SiegeData extends SavedData {
 
     boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        var grant = heartGrant(saved);
+        if (siege.beforeHeartSiege(grant)) {
+            // Until login removes the attribute we still need its original siege number.
+            saved.remove(HEARTS_ADMISSION);
+            saved.remove(INVENTORY_AT_GRANT);
+            saved.remove(CREDITED_HEARTS);
+        }
         var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS),
                 saved.contains(INVENTORY_AT_FALL) ? saved.getLong(INVENTORY_AT_FALL) : -1, observation(saved),
-                heartGrant(saved));
+                grant);
         if (loss.worldChanged()) setDirty();
         if (!loss.discard() || !discardingInventory.add(id)) return false;
         try {
@@ -476,7 +483,7 @@ public final class SiegeData extends SavedData {
     boolean clearPreviousHearts(CompoundTag player, double equipped) {
         var grant = heartGrant(player.getCompound(Player.PERSISTED_NBT_TAG));
         if (!siege.clearPreviousHearts(grant.afterDefeats())) return false;
-        writeHeartGrant(player, grant.including(equipped));
+        if (!siege.beforeHeartSiege(grant)) writeHeartGrant(player, grant.including(equipped));
         return true;
     }
 
