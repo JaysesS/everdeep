@@ -24,6 +24,12 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
     void deliver(SiegeData data, Participant.Notice notice, Supplier<Participant> current,
                  Runnable syncMode, Runnable hearts, Runnable settleLoss) {
         var view = notice.view();
+        if (notice.boss() != null) {
+            var report = notice.boss();
+            String key = report.cleared() ? "everdeep.boss.cleared" : "everdeep.boss.defeated";
+            chat.accept(Component.translatable(key, view.wave().number(), report.defeated(), report.award(), report.balance()));
+            return;
+        }
         if (notice.paused()) {
             if (golemWave(view)) alert.accept(GolemSignal.CLEAR);
             if (view.stage() != Siege.Stage.BATTLE) syncMode.run();
@@ -50,6 +56,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         boolean result = notice.rewardResult();
         if (result) chat.accept(SiegeMessages.result(view));
         if (notice.announcement()) announce(view, phase);
+        if (notice.announcement() && view.stage() == Siege.Stage.DEFEAT) progress(siege, chat);
         if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
         if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {
             chat.accept(ReadyCommands.controls(siege.battleId()));
@@ -63,6 +70,14 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (result || view.stage() == Siege.Stage.REWARD && notice.event() != Participant.Event.ACCESS
                 && !siege.awaitingSafeReturn(member.id())) {
             RewardPackets.update(member.id(), siege.battleId(), view, notice.announcement(), reward);
+        }
+    }
+
+    static void progress(Siege siege, Consumer<Component> chat) {
+        var history = siege.history();
+        int defeated = siege.view().isPresent() ? siege.defeatedBosses().size() : history.lastBosses();
+        if (defeated > 0 || !history.bossVictories().isEmpty()) {
+            chat.accept(Component.translatable("everdeep.boss.progress", defeated, history.researchPoints()));
         }
     }
 

@@ -1,4 +1,7 @@
 {
+  "everdeep.boss.defeated": "Wave %1$s boss defeated · Extra reward choices on defeat %2$s",
+  "everdeep.boss.cleared": "Wave %1$s cleared · Research points +%3$s · Total %4$s",
+  "everdeep.boss.progress": "Bosses defeated this siege %s · Team research points %s",
   "block.everdeep.piston_pusher": "Piston Pusher",
   "everdeep.pusher.use": "Faces you when placed · no ammo needed",
   "everdeep.pusher.stats": "Pushes up to %s blocks · every %s s",

@@ -47,7 +47,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 24;
+    static final int FORMAT = 25;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -71,6 +71,7 @@ public final class SiegeData extends SavedData {
     private final Set<UUID> discardingInventory = new HashSet<>();
     private final Siege siege;
     private WaveRewards recordedRewards;
+    private Participant.BossReport recordedBoss;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
     private CompoundTag unsupported;
     private SiegeWalls walls;
@@ -122,8 +123,13 @@ public final class SiegeData extends SavedData {
     }
 
     boolean enemyDied(long battle, UUID id, Wave.Rank legacyRank, List<Participant> online) {
-        if (!readable() || !siege.enemyDied(battle, id, legacyRank, online)) return false;
-        if (awaitingEnemies()) deathsDuringRecount.add(id);
+        if (!readable()) return false;
+        // A boss report can checkpoint the world inside enemyDied, before the next chunk loads.
+        boolean recorded = awaitingEnemies() && deathsDuringRecount.add(id);
+        if (!siege.enemyDied(battle, id, legacyRank, online)) {
+            if (recorded) deathsDuringRecount.remove(id);
+            return false;
+        }
         missing.forget(id);
         setDirty();
         return true;
@@ -165,6 +171,12 @@ public final class SiegeData extends SavedData {
     }
 
     void beforeRewardNotice(Participant.Notice notice, Runnable checkpoint) {
+        if (notice.boss() != null) {
+            if (recordedBoss == notice.boss()) return;
+            checkpoint.run();
+            recordedBoss = notice.boss();
+            return;
+        }
         if (!notice.paused() && (notice.rewardResult() || notice.view().stage() == Siege.Stage.REWARD)) {
             recordRewards(notice.view().rewards(), checkpoint);
         }
@@ -210,7 +222,8 @@ public final class SiegeData extends SavedData {
             return data;
         }
         var awaitingReturn = readIds(tag, "returns");
-        var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"), tag.getLong("lastEarned"));
+        var history = new Siege.History(tag.getInt("defeats"), tag.getInt("bestClearedWave"), tag.getLong("lastEarned"),
+                tag.getInt("lastBosses"), waveNumbers(tag, "bossVictories"), tag.getLong("researchPoints"));
         var returns = new HashMap<UUID, Integer>();
         boolean legacy = !tag.contains("returnDefeats");
         var records = tag.getList(legacy ? "completedReturns" : "returnDefeats", Tag.TAG_COMPOUND);
@@ -239,6 +252,7 @@ public final class SiegeData extends SavedData {
                     lastHits(enemies, tag.getCompound("hits"), worldTime), readRewards(tag), readAssets(tag),
                     readRevivals(tag, "revivals"), ranks);
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
+            data.siege.restoreDefeatedBosses(waveNumbers(tag, "defeatedBosses"));
             ShopDelivery.load(data.siege, tag);
             data.missing.load(data.siege, tag);
             for (var item : tag.getList("breaches", Tag.TAG_COMPOUND)) {
@@ -338,6 +352,12 @@ public final class SiegeData extends SavedData {
         if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
+    }
+
+    private static Set<Integer> waveNumbers(CompoundTag tag, String key) {
+        var numbers = new HashSet<Integer>();
+        for (int wave : tag.getIntArray(key)) numbers.add(wave);
+        return numbers;
     }
 
     private static Projectile.Vector readDirection(Cell origin, CompoundTag entry) {
@@ -961,6 +981,9 @@ public final class SiegeData extends SavedData {
         tag.putInt("defeats", siege.history().defeats());
         tag.putInt("bestClearedWave", siege.history().bestClearedWave());
         tag.putLong("lastEarned", siege.history().lastEarned());
+        tag.putInt("lastBosses", siege.history().lastBosses());
+        tag.putLong("researchPoints", siege.history().researchPoints());
+        tag.putIntArray("bossVictories", siege.history().bossVictories().stream().mapToInt(Integer::intValue).sorted().toArray());
         siege.lastDefeat().ifPresent(view -> {
             var defeat = new CompoundTag();
             writeBattle(defeat, view);
@@ -969,6 +992,7 @@ public final class SiegeData extends SavedData {
         tag.put("completedRevivals", writeRevivals(siege.completedRevivals()));
         siege.view().ifPresent(view -> {
             writeBattle(tag, view);
+            tag.putIntArray("defeatedBosses", siege.defeatedBosses().stream().mapToInt(Integer::intValue).sorted().toArray());
             tag.put("revivals", writeRevivals(view.revivals()));
             tag.putDouble("health", view.health());
             tag.putString("stage", view.stage().name());

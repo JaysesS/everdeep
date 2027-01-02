@@ -89,7 +89,10 @@ class IncomeSaveTest {
         assertEquals(Siege.Outcome.DEFEAT, after.siege().finishBattle(team));
         assertEquals(0, left.getLast().view().assets().coins());
         assertEquals(left.getLast(), right.getLast());
-        assertEquals(20 + payment, reload(after).siege().history().lastEarned());
+        var history = reload(after).siege().history();
+        assertEquals(20 + payment, history.lastEarned());
+        assertEquals(rank == Wave.Rank.BOSS ? 1 : 0, history.lastBosses());
+        assertEquals(0, history.researchPoints());
     }
 
     private void repair(Siege siege) {

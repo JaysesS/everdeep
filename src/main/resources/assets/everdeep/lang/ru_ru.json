@@ -1,4 +1,7 @@
 {
+  "everdeep.boss.defeated": "Босс волны %1$s повержен · Дополнительных выборов при поражении %2$s",
+  "everdeep.boss.cleared": "Волна %1$s зачищена · Очки исследований +%3$s · Всего %4$s",
+  "everdeep.boss.progress": "Боссов за осаду %s · Очков исследований у команды %s",
   "block.everdeep.piston_pusher": "Поршневой отбойник",
   "everdeep.pusher.use": "При установке направлен к вам · работает без зарядов",
   "everdeep.pusher.stats": "Толчок до %s блоков · раз в %s с",

@@ -173,7 +173,7 @@
 
 ### 12 · [Постоянные награды и очки исследований](../permanent-rewards/spec.md)
 
-- [ ] [12.01 · Различить гибель босса и первую победу мира](../permanent-rewards/issues/01-first-boss.md) · [№19](../permanent-rewards/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md), [03.03](../siege-cycle/issues/03-clear.md)
+- [x] [12.01 · Различить гибель босса и первую победу мира](../permanent-rewards/issues/01-first-boss.md) · [№19](../permanent-rewards/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md), [03.03](../siege-cycle/issues/03-clear.md)
 - [ ] [12.02 · Выбрать постоянную награду даже при раннем поражении](../permanent-rewards/issues/02-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [11.01](../wave-rewards/issues/01-vote.md)
 - [ ] [12.03 · Получить отдельный выбор за каждого босса](../permanent-rewards/issues/03-consecutive.md) · [№18, 19](../permanent-rewards/spec.md#testing-decisions) · после [12.01](../permanent-rewards/issues/01-first-boss.md), [12.02](../permanent-rewards/issues/02-choice.md)
 - [ ] [12.04 · Довести до конца прерванную выдачу](../permanent-rewards/issues/04-resume-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.03](../permanent-rewards/issues/03-consecutive.md)
@@ -369,6 +369,8 @@
 - [11.05](../wave-rewards/issues/05-damage.md) · Бонус к урону защитников, отмеченных ловушек и орудий применяется по одному разу на цель волны. Полёт сохраняет урон, оба клиента получают здоровье поражённых орудием целей. При цепном подрыве отметка сохраняется до удаления блока, а UUID поджигателя доступен и после загрузки. Поджог стрелой учитывает выход стрелка, а ранее зажжённая ловушка срабатывает и после его гибели. Облако туманного зелья сохраняет происхождение при выходе метателя и после загрузки. Для старого облака достаточно сохранённого игрой UUID игрока вне уровня. Заряд из раздатчика не получает отметку стоящего рядом динамита.
 
 - [11.06](../wave-rewards/issues/06-discount.md) · Цена ремонта за монеты учитывает только выбранные скидки, округляется вверх с минимумом 1 и совпадает с меню. Поражение снимает скидку, сохраняя открытие.
+
+- [12.01](../permanent-rewards/issues/01-first-boss.md) · Гибель обязательного босса даёт дополнительный выбор даже при поражении до зачистки. Только первая победа мира на каждом таком номере сразу приносит 2 очка по первой модели. Сценарий 19 проверен с загрузкой и повтором событий.
 
 ### История обсуждений
 

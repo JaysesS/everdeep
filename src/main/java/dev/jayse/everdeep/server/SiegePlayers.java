@@ -99,6 +99,7 @@ public final class SiegePlayers {
         data.waitingMode.login(player);
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player), online(player.server));
+        if (data.siege().view().isPresent()) SiegeDisplay.progress(data.siege(), player::sendSystemMessage);
     }
 
     private static void restoreCondition(ServerPlayer player, SiegeData data) {
@@ -133,7 +134,7 @@ public final class SiegePlayers {
                     display.deliver(data, notice, () -> member(player),
                             () -> data.waitingMode.apply(player),
                             () -> applyHearts(player, player, data.siege()), () -> restoreCondition(player, data));
-                    if (data.awaitingEnemies() && !notice.paused()) return;
+                    if (notice.boss() != null || data.awaitingEnemies() && !notice.paused()) return;
                     if (!notice.paused()) CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());
                 });

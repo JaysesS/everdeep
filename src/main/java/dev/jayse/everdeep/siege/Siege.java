@@ -54,9 +54,35 @@ public final class Siege {
 
     public enum Stage { PREPARATION, BATTLE, REWARD, DEFEAT, RETURNING }
     public enum Admission { PREPARING, DEFENDER, OBSERVER, WAITING, VOTER, DEFEATED, RETURNING, VICTOR }
-    public record History(int defeats, int bestClearedWave, long lastEarned) {
+    public record History(int defeats, int bestClearedWave, long lastEarned, int lastBosses,
+                          Set<Integer> bossVictories, long researchPoints) {
+        private static final int FIRST_BOSS_POINTS = 2;
+
+        public History {
+            bossVictories = Set.copyOf(bossVictories);
+        }
+
         public History(int defeats, int bestClearedWave) {
             this(defeats, bestClearedWave, 0);
+        }
+
+        public History(int defeats, int bestClearedWave, long lastEarned) {
+            this(defeats, bestClearedWave, lastEarned, 0, Set.of(), 0);
+        }
+
+        History lost(View battle, int bosses) {
+            return new History(defeats + 1, Math.max(bestClearedWave, battle.wave.number() - 1),
+                    battle.assets.earned(), bosses, bossVictories, researchPoints);
+        }
+
+        History cleared(Wave wave) {
+            int best = Math.max(bestClearedWave, wave.number());
+            if (!wave.hasBoss() || bossVictories.contains(wave.number())) {
+                return new History(defeats, best, lastEarned, lastBosses, bossVictories, researchPoints);
+            }
+            var victories = new HashSet<>(bossVictories);
+            victories.add(wave.number());
+            return new History(defeats, best, lastEarned, lastBosses, victories, researchPoints + FIRST_BOSS_POINTS);
         }
     }
     public record Revival(long battle, boolean rollback, long sequence) {
@@ -222,13 +248,12 @@ public final class Siege {
                     rewards, assets, revivals, ranks);
         }
 
-        private View payForDeath(UUID enemy, Wave.Rank legacyRank, int coinsPerPoint) {
+        private View payForDeath(UUID enemy, Wave.Rank rank, int coinsPerPoint) {
             var hits = new HashMap<>(lastCoreHits);
             hits.remove(enemy);
             var ranks = new HashMap<>(enemyRanks);
-            var rank = ranks.remove(enemy);
-            int cost = (rank == null ? legacyRank : rank).cost();
-            var paid = assets.earn((long) cost * coinsPerPoint);
+            ranks.remove(enemy);
+            var paid = assets.earn((long) rank.cost() * coinsPerPoint);
             return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits,
                     rewards, paid, revivals, ranks);
         }
@@ -286,6 +311,7 @@ public final class Siege {
     private final Map<UUID, ObserverOutcome> observerOutcomes = new HashMap<>();
     private final Map<UUID, Integer> lossesBeforeDeath = new HashMap<>();
     private boolean repairDiscountUnlocked;
+    private final Set<Integer> defeatedBosses = new HashSet<>();
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
@@ -794,6 +820,14 @@ public final class Siege {
 
     public History history() {
         return history;
+    }
+
+    public Set<Integer> defeatedBosses() {
+        return Set.copyOf(defeatedBosses);
+    }
+
+    public void restoreDefeatedBosses(Set<Integer> waves) {
+        if (current != null) defeatedBosses.addAll(waves);
     }
 
     public long battleId() {
@@ -1728,9 +1762,19 @@ public final class Siege {
         pushers.forget(id);
         if (golem != null && golem.boss().equals(id)) golem = null;
         if (builder != null && builder.enemy().equals(id)) builder = null;
-        current = current.payForDeath(id, legacyRank, coinsPerPoint);
+        var rank = current.enemyRanks.getOrDefault(id, legacyRank);
+        current = current.payForDeath(id, rank, coinsPerPoint);
+        if (rank == Wave.Rank.BOSS && current.wave.hasBoss() && defeatedBosses.add(current.wave.number())) {
+            reportBoss(online, false, 0);
+        }
         if (current.remaining() > 0) online.forEach(member -> member.send(current, false));
         return true;
+    }
+
+    private void reportBoss(List<Participant> online, boolean cleared, long award) {
+        var report = new Participant.BossReport(cleared, defeatedBosses.size(), award, history.researchPoints);
+        var notice = new Participant.Notice(current, Participant.Event.BOSS, report);
+        online.forEach(member -> member.receive().accept(notice));
     }
 
     public boolean defenderDied(Participant member) {
@@ -1779,8 +1823,8 @@ public final class Siege {
             pendingReturns.addAll(current.defenders);
             rememberObservers(current, history.defeats + 1, battleId);
             current.defenders.forEach(id -> returnDefeats.put(id, observerOutcomes.get(id).sequence));
-            history = new History(history.defeats + 1, Math.max(history.bestClearedWave, current.wave.number() - 1),
-                    current.assets.earned());
+            history = history.lost(current, defeatedBosses.size());
+            defeatedBosses.clear();
             siegeMembers.forEach(id -> inventoryLosses.merge(id, 1L, Long::sum));
             siegeMembers.clear();
             receiptsOnPause.clear();
@@ -1805,7 +1849,8 @@ public final class Siege {
         breach.clear();
         offlineDefenders.clear();
         storage.clear();
-        history = new History(history.defeats, Math.max(history.bestClearedWave, current.wave.number()), history.lastEarned);
+        long previousPoints = history.researchPoints;
+        history = history.cleared(current.wave);
         pushers.clear();
         projectiles.clear();
         weaponTick = -1;
@@ -1814,6 +1859,7 @@ public final class Siege {
         expeditions.closeAfter(battleId++);
         current = new View(current.center, current.health, current.wave, 0, Stage.RETURNING, current.defenders,
                 Set.of(), current.deployed, Map.of(), current.rewards, current.assets, revivals);
+        if (current.wave.hasBoss()) reportBoss(online, true, history.researchPoints - previousPoints);
         if (!openVote(online)) online.forEach(member -> member.send(current, true));
         return Outcome.VICTORY;
     }

@@ -10,6 +10,11 @@ import java.util.function.IntUnaryOperator;
 public record Wave(int number, int participants, List<Group> groups, Cell portal, int rushPercent) {
     private static final int RUSH_PERCENT = 20;
     public enum Enemy { ZOMBIE, SKELETON, SPIDER, FIRE_ZOMBIE, BREACH_GOLEM }
+
+    public boolean hasBoss() {
+        return groups.stream().anyMatch(group -> group.rank() == Rank.BOSS);
+    }
+
     private static final List<Enemy> REGULARS = List.of(Enemy.ZOMBIE, Enemy.SKELETON, Enemy.SPIDER, Enemy.FIRE_ZOMBIE);
 
     public enum Rank {
