@@ -237,21 +237,20 @@ final class WaveAttack {
         }
         var source = event.getSource();
         var player = source.getEntity() instanceof ServerPlayer owner ? owner : null;
-        boolean restricted = player != null && SiegePause.restricted(player);
         if (!target.getTags().contains(WAVE)) {
-            if (restricted) event.setCanceled(true);
+            if (player != null && SiegePause.restricted(player)) event.setCanceled(true);
             return;
         }
         var data = SiegeData.get(level.getServer());
         if (!data.readable()) return;
         var attack = TrapDamage.source(level, target, source);
-        applyDamage(event, data.siege(), battleOf(target), target.getUUID(), restricted, attack);
+        boolean returning = player != null && MiningWorlds.mustReturn(player, data);
+        applyDamage(event, data.siege(), battleOf(target), target.getUUID(), returning, attack);
     }
 
     static void applyDamage(LivingIncomingDamageEvent event, Siege siege, long battle, UUID target,
-                            boolean restricted, TrapDamage.Attack attack) {
-        // A shot in flight or an armed charge is no longer an action by the player.
-        if (siege.paused() || restricted && !attack.launched()) {
+                            boolean returning, TrapDamage.Attack attack) {
+        if (!siege.permitsHit(attack.attacker(), attack.launched(), returning)) {
             event.setCanceled(true);
             return;
         }

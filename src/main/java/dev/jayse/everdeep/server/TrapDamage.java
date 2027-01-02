@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 public final class TrapDamage {
     private static final String TRAP = "everdeep_trap";
     private static final String IGNITER = "everdeep_igniter";
+    private static final String THROWER = "everdeep_thrower";
     private static final ThreadLocal<Chain> CHAIN = new ThreadLocal<>();
     private static final ThreadLocal<BlockSource> DISPENSER = new ThreadLocal<>();
 
@@ -50,6 +52,19 @@ public final class TrapDamage {
 
     static Attack projectile(ProjectileAccess arrow, CompoundTag saved) {
         return new Attack(arrow.everdeep$ownerId(), saved.getBoolean(TRAP), true);
+    }
+
+    public static void spill(Projectile potion, Entity cloud) {
+        spill(launchSource(potion), cloud.getPersistentData());
+    }
+
+    static void spill(Attack potion, CompoundTag saved) {
+        if (potion.attacker() != null) saved.putUUID(THROWER, potion.attacker());
+        if (potion.trap()) saved.putBoolean(TRAP, true);
+    }
+
+    static Attack cloud(CompoundTag saved, UUID owner) {
+        return new Attack(saved.hasUUID(THROWER) ? saved.getUUID(THROWER) : owner, saved.getBoolean(TRAP), true);
     }
 
     static Attack tnt(CompoundTag saved) {
@@ -124,6 +139,8 @@ public final class TrapDamage {
         return switch (direct) {
             case Projectile shot -> projectile((ProjectileAccess) shot, shot.getPersistentData());
             case PrimedTnt tnt -> tnt(tnt.getPersistentData());
+            case AreaEffectCloud mist -> cloud(mist.getPersistentData(),
+                    mist.getOwner() instanceof ServerPlayer player ? player.getUUID() : null);
             case null, default -> null;
         };
     }

@@ -141,13 +141,9 @@ class DamageRewardTest {
         assertEquals(4, siege.incomingDamage(battle, enemy, 4, null, false));
     }
 
-    private double hit(UUID target, TrapDamage.Attack source) {
-        return hit(target, source, false);
-    }
-
-    private float hit(UUID target, TrapDamage.Attack source, boolean restricted) {
+    private float hit(UUID target, TrapDamage.Attack source) {
         var event = new LivingIncomingDamageEvent(null, new DamageContainer(mock(DamageSource.class), 4));
-        WaveAttack.applyDamage(event, siege, siege.battleId(), target, restricted, source);
+        WaveAttack.applyDamage(event, siege, siege.battleId(), target, false, source);
         return event.isCanceled() ? 0 : event.getAmount();
     }
 
@@ -165,15 +161,15 @@ class DamageRewardTest {
         assertTrue(boosted > 4);
         assertTrue(siege.defenderDied(team.getFirst()));
         assertTrue(siege.watchOnly(one));
-        assertEquals(0, hit(enemy, TrapDamage.direct(one, false), true));
-        assertEquals(boosted, hit(enemy, armed, true));
-        assertEquals(4, hit(enemy, TrapDamage.tnt(ordinary), true));
+        assertEquals(0, hit(enemy, TrapDamage.direct(one, false)));
+        assertEquals(boosted, hit(enemy, armed));
+        assertEquals(4, hit(enemy, TrapDamage.tnt(ordinary)));
         reloadAndResumeAs(two);
         assertTrue(siege.watchOnly(one));
         assertEquals(boosted, hit(enemy, TrapDamage.tnt(charge.copy())));
         assertEquals(4, hit(enemy, TrapDamage.tnt(ordinary.copy())));
         assertTrue(siege.pauseIfNeeded(List.of()));
-        assertEquals(0, hit(enemy, armed, true));
+        assertEquals(0, hit(enemy, armed));
     }
 
     @Test
@@ -200,6 +196,38 @@ class DamageRewardTest {
         TrapDamage.ignite(null, pos, false, TrapDamage.projectile(() -> null, saved.copy()), () ->
                 TrapDamage.prime(null, pos, false, null, next));
         assertEquals(arrowDamage, hit(enemy, TrapDamage.tnt(next.copy())));
+    }
+
+    @Test
+    void theFirstInstantDamageFromAMistRemembersItsDispenserOrShooterAcrossReload() {
+        earnDamage(fight());
+        var enemies = fight();
+        var pos = new BlockPos(2, 68, 0);
+        var saved = new CompoundTag();
+        var dispenser = new BlockSource(null, pos.west(), null, null);
+        TrapDamage.dispense(dispenser, () -> {
+            TrapDamage.markLaunch(null, pos, dispenser.pos()::equals, saved);
+            return true;
+        });
+        var playerPotion = TrapDamage.projectile(() -> one, new CompoundTag());
+        float boosted = hit(enemies.getFirst(), playerPotion);
+        assertTrue(boosted > 4);
+        assertFalse(siege.disconnected(team.getFirst(), List.of(team.getLast())));
+        var fromPlayer = new CompoundTag();
+        var fromTrap = new CompoundTag();
+        TrapDamage.spill(playerPotion, fromPlayer);
+        TrapDamage.spill(TrapDamage.projectile(() -> null, saved.copy()), fromTrap);
+        for (var enemy : enemies) {
+            assertEquals(boosted, hit(enemy, TrapDamage.cloud(fromTrap, null)));
+            assertEquals(boosted, hit(enemy, TrapDamage.cloud(fromPlayer, null)));
+            assertEquals(4, hit(enemy, TrapDamage.cloud(new CompoundTag(), null)));
+        }
+        reloadAndResumeAs(two);
+        assertEquals(boosted, hit(enemies.getFirst(), TrapDamage.cloud(fromPlayer.copy(), null)));
+        assertTrue(siege.defenderDied(team.getFirst()));
+        assertEquals(4, hit(enemies.getFirst(), TrapDamage.cloud(fromPlayer, one)));
+        assertEquals(4, hit(enemies.getFirst(), TrapDamage.cloud(fromPlayer.copy(), null)));
+        assertEquals(boosted, hit(enemies.getFirst(), TrapDamage.cloud(fromTrap.copy(), null)));
     }
 
     @Test

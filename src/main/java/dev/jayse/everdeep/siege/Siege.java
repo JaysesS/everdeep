@@ -1690,6 +1690,10 @@ public final class Siege {
         return hits;
     }
 
+    public boolean permitsHit(UUID attacker, boolean launched, boolean awaitingMineReturn) {
+        return !paused && (launched || attacker == null || !awaitingMineReturn && !watchOnly(attacker));
+    }
+
     public double incomingDamage(long battle, UUID enemy, double damage, UUID attacker, boolean trap) {
         if (!tracksEnemy(battle, enemy)) return damage;
         if (!trap && (attacker == null || !current.livingDefender(attacker))) return damage;
