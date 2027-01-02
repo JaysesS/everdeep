@@ -186,7 +186,7 @@
 ### 13 · [Дерево исследований](../research/spec.md)
 
 - [x] [13.01 · Изучить технологию большинством голосов](../research/issues/01-study.md) · [№20](../research/spec.md#testing-decisions), [№24](../wave-rewards/spec.md#testing-decisions) · после [11.01](../wave-rewards/issues/01-vote.md)
-- [ ] [13.02 · Открыть вторую технологию по всем предпосылкам](../research/issues/02-branches.md) · [№20](../research/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md)
+- [x] [13.02 · Открыть вторую технологию по всем предпосылкам](../research/issues/02-branches.md) · [№20](../research/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md)
 - [ ] [13.03 · Достать дальнюю цель турелью](../research/issues/03-range.md) · [№40](../weapons/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md), [09.01](../weapons/issues/01-turret.md)
 - [ ] [13.04 · Назначить приоритет босса отдельной турели](../research/issues/04-targeting.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
 - [ ] [13.05 · Подать стрелы из соседней воронки](../research/issues/05-hopper.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
@@ -385,6 +385,8 @@
 - [12.07](../permanent-rewards/issues/07-unlock-discount.md) · Постоянное открытие добавляет скидку в будущие тройки. Цена снижается только при выборе за волну и сбрасывается при новом старте.
 
 - [13.01](../research/issues/01-study.md) · Команда предлагает и изучает технологию по K в любом мире. Нужна поддержка больше половины присутствующих к последнему ответу или за 60 секунд. Установка ядра сохраняет выбор, начало боя отменяет без списания. При смене живого состава досрочный старт также имеет приоритет перед истечением срока. Зритель видит дерево и таймер.
+
+- [13.02](../research/issues/02-branches.md) · Все пять ветвей доступны за 15 очков первой модели. Обе связи между ветвями проверяются при предложении и перед списанием. Изученное сохраняется без выдачи рецептов.
 
 ### История обсуждений
 

@@ -100,7 +100,10 @@ class ResearchPacketsTest {
         assertFalse(menu.available(LONG_SHOT));
         assertTrue(receive(one, true).propose(LONG_SHOT).apply(siege, one.id(), online));
         assertFalse(receive(viewer, true).canVote());
-        assertTrue(receive(viewer, true).showTree());
+        var watching = receive(viewer, true);
+        assertTrue(watching.showTree());
+        assertEquals(60, watching.ballot().seconds());
+        assertEquals(LONG_SHOT.name(), watching.ballot().target());
         assertFalse(receive(one, true).showTree());
         assertFalse(receive(one, false).vote(true, 0).apply(siege, two.id(), List.of(one, viewer)));
     }
@@ -112,6 +115,9 @@ class ResearchPacketsTest {
                 assertNotNull(input);
                 var texts = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
                 for (var tech : Research.Technology.values()) assertTrue(texts.has(ResearchPackets.title(tech)));
+                for (var branch : Research.Branch.values()) assertTrue(texts.has(ResearchPackets.branchTitle(branch)));
+                assertTrue(texts.has("everdeep.research.missing"));
+                assertTrue(texts.has("everdeep.research.pending"));
                 for (var access : Research.Access.values()) assertTrue(texts.has(ResearchPackets.accessKey(access.name())));
                 for (String key : List.of("proposed", "learned", "rejected", "cancelled", "yes", "no", "points", "title")) {
                     assertTrue(texts.has("everdeep.research." + key), key);

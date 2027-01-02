@@ -74,7 +74,11 @@ public final class ResearchPackets {
 
         public boolean available(Technology technology) {
             return ballot.seconds == 0 && access.equals(Research.Access.ALLOWED.name())
-                    && points >= technology.price() && !learned.contains(technology.name());
+                    && technology.available(points, tech -> learned.contains(tech.name()));
+        }
+
+        public List<Technology> missing(Technology technology) {
+            return technology.requires().stream().filter(tech -> !learned.contains(tech.name())).toList();
         }
 
         public Request propose(Technology technology) { return new Request(revision, technology.ordinal(), 0, 0); }
@@ -94,8 +98,12 @@ public final class ResearchPackets {
         return "everdeep.research." + access.toLowerCase(Locale.ROOT);
     }
 
+    public static String branchTitle(Research.Branch branch) {
+        return "everdeep.research.branch." + branch.name().toLowerCase(Locale.ROOT);
+    }
+
     public static void register(RegisterPayloadHandlersEvent event, Consumer<Menu> display) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
         registrar.playToClient(Menu.TYPE, Menu.CODEC, (menu, context) -> display.accept(menu));
         registrar.playToServer(Request.TYPE, Request.CODEC, (request, context) -> {
             var player = (ServerPlayer) context.player();

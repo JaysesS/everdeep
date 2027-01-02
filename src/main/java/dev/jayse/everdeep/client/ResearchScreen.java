@@ -6,11 +6,13 @@ import dev.jayse.everdeep.network.ResearchPackets;
 import dev.jayse.everdeep.network.ResearchPackets.Menu;
 import dev.jayse.everdeep.network.ResearchPackets.Request;
 import dev.jayse.everdeep.siege.Research;
+import dev.jayse.everdeep.siege.Research.Branch;
 import dev.jayse.everdeep.siege.Research.Technology;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -69,15 +71,32 @@ public final class ResearchScreen extends Screen {
                     .bounds(x + 5, height / 2 + 23, 104, 20).build());
             return;
         }
-        int y = height / 2 - 30;
-        for (var technology : Technology.values()) {
-            var label = menu.learned().contains(technology.name())
-                    ? Component.translatable("everdeep.research.known", Component.translatable(ResearchPackets.title(technology)))
-                    : cost(technology);
-            addRenderableWidget(Button.builder(label, b -> PacketDistributor.sendToServer(menu.propose(technology)))
-                    .bounds(x - 109, y, 218, 20).build()).active = menu.available(technology);
-            y += 24;
+        for (var branch : Branch.values()) {
+            technology(branch.first(), x - 151, row(branch));
+            technology(branch.second(), x + 3, row(branch));
         }
+    }
+
+    private int row(Branch branch) {
+        return height / 2 - 54 + branch.ordinal() * 35;
+    }
+
+    private void technology(Technology technology, int x, int y) {
+        var price = cost(technology);
+        var label = menu.learned().contains(technology.name())
+                ? Component.translatable("everdeep.research.known", price) : price;
+        var button = Button.builder(label, b -> PacketDistributor.sendToServer(menu.propose(technology)))
+                .bounds(x, y, 148, 20);
+        var missing = menu.missing(technology);
+        if (!missing.isEmpty()) {
+            var names = Component.empty();
+            for (var requirement : missing) {
+                if (!names.getSiblings().isEmpty()) names.append(", ");
+                names.append(Component.translatable(ResearchPackets.title(requirement)));
+            }
+            button.tooltip(Tooltip.create(Component.translatable("everdeep.research.missing", names)));
+        } else button.tooltip(Tooltip.create(label));
+        addRenderableWidget(button.build()).active = menu.available(technology);
     }
 
     private Component cost(Technology technology) {
@@ -95,18 +114,22 @@ public final class ResearchScreen extends Screen {
     public void render(GuiGraphics graphics, int x, int y, float partialTick) {
         super.render(graphics, x, y, partialTick);
         int middle = width / 2;
-        int top = height / 2 - 85;
+        int top = height / 2 - (menu.showTree() ? 110 : 85);
         var heading = menu.showTree() && menu.ballot().seconds() > 0
                 ? Component.translatable("everdeep.research.pending",
                         Component.translatable(ResearchPackets.title(Technology.valueOf(menu.ballot().target()))),
                         menu.ballot().seconds()) : title;
         graphics.drawCenteredString(font, heading, middle, top, 0xffdf91);
         graphics.drawCenteredString(font, Component.translatable("everdeep.research.points", menu.points()),
-                middle, top + 16, 0x65edc5);
+                middle, top + 13, 0x65edc5);
         var ballot = menu.ballot();
         if (menu.showTree()) {
             graphics.drawCenteredString(font, Component.translatable(ResearchPackets.accessKey(menu.access())),
-                    middle, top + 33, menu.access().equals(Research.Access.ALLOWED.name()) ? 0xeeeeee : 0xffb981);
+                    middle, top + 26, menu.access().equals(Research.Access.ALLOWED.name()) ? 0xeeeeee : 0xffb981);
+            for (var branch : Branch.values()) {
+                graphics.drawCenteredString(font, Component.translatable(ResearchPackets.branchTitle(branch)),
+                        middle, row(branch) - 11, 0xffdf91);
+            }
         } else {
             graphics.drawCenteredString(font, cost(Technology.valueOf(ballot.target())), middle, top + 51, 0xffdf91);
             graphics.drawCenteredString(font, Component.translatable("everdeep.research.majority"), middle, top + 69, 0xeeeeee);
