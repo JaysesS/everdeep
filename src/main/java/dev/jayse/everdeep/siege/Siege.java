@@ -711,6 +711,11 @@ public final class Siege {
         return grant.afterDefeats > history.defeats || current == null && grant.afterDefeats == history.defeats;
     }
 
+    public boolean returnedBeforeCore(Observation player) {
+        return current == null && player.defeats >= history.defeats
+                && !player.fallen && !player.event.equals(Revival.NONE);
+    }
+
     public record HeartGrant(int afterDefeats, double credited, boolean admitted, long atGrant) {
         public HeartGrant including(double extra) {
             return new HeartGrant(afterDefeats, Math.max(credited, extra), admitted, atGrant);
@@ -1328,7 +1333,7 @@ public final class Siege {
     /** Returns true on first admission to the current siege. Online includes the arriving player. */
     public boolean onJoin(Participant member, List<Participant> online) {
         offlineDefenders.remove(member.id());
-        if (pauseAfterFall) return false;
+        if (pauseAfterFall && !current.defeatPending()) return false;
         boolean admitted = admit(member);
         if (paused) member.paused(current);
         else if (current != null) announceAfterReturn(List.of(member), online);

@@ -622,4 +622,82 @@ class TeamHealthTest {
         assertTrue(guest.health.extra() > 0);
         assertEquals(health + guest.health.extra(), guest.health.health());
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aReturnCompletedBeforeRollbackCannotAdmitASpectatorOrRemoveItems(boolean watchBattle) {
+        data = new SiegeData(ZOMBIES);
+        var beforeCore = data.save(new CompoundTag(), null);
+        placeCore();
+        start();
+        earn(HEART, team());
+        guest.login();
+        var siege = data.siege();
+        var defenders = List.of(one.member(), two.member(), guest.member());
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), defenders));
+        assertTrue(siege.defenderDied(guest.member()));
+        data.recordObserver(guest.id, guest.saved);
+        for (var enemy : deploy()) assertTrue(siege.enemyDied(enemy, defenders));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(defenders));
+        var revival = siege.view().orElseThrow().revivals().get(guest.id);
+        assertTrue(siege.revive(guest.id, core, p -> new ReturnPoint.Landing(true, 0, true, false),
+                p -> fail(), p -> true));
+        data.recordRevival(guest.id, revival, guest.saved);
+        guest.health = new Health(20 + guest.health.extra(), guest.health.extra());
+        assertTrue(siege.openVote(defenders));
+
+        data = SiegeData.load(beforeCore, ZOMBIES);
+        guest.login();
+        assertEquals(new Health(20, 0), guest.health);
+        assertFalse(data.siege().awaitingSafeReturn(guest.id));
+        data.onLogout(guest.member(), List.of(), () -> {});
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        placeCore();
+        start();
+        earn(HEART, team());
+        start();
+        siege = data.siege();
+        if (watchBattle) {
+            guest.spectator = true;
+            guest.login();
+            assertFalse(siege.siegeMembers().contains(guest.id));
+            assertEquals(new Health(20, 0), guest.health);
+        }
+        assertTrue(siege.defenderDied(one.member()));
+        assertTrue(siege.defenderDied(two.member()));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        guest.login();
+        assertEquals(0, guest.lossesBeforeSync);
+        assertEquals(0, guest.losses);
+        assertEquals(new Health(20, 0), guest.health);
+    }
+
+    @Test
+    void theFinalHitInsteadOfAPauseAlsoEndsHeartsForTheReconnectingDefender() {
+        data = new SiegeData(new Siege(ZOMBIES, Siege.View.preparation(core, 1, wave)));
+        var siege = data.siege();
+        var baseMax = siege.view().orElseThrow().maxHealth();
+        start();
+        earn(HEART, team());
+        start();
+        var strike = new CoreAttack(deploy().getFirst(), core.x(), core.y(), core.z(), cell -> true);
+        var present = List.of(one.member());
+        assertFalse(data.onLogout(two.member(), present, () -> {}));
+        assertTrue(siege.defenderDied(one.member()));
+        data.recordObserver(one.id, one.saved);
+        assertFalse(siege.pauseAfterCombat(present, () -> siege.strikeCore(0, List.of(strike), present)));
+        assertTrue(siege.view().orElseThrow().defeatPending());
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(siege.battleId(), present,
+                part -> fail(), (center, assets) -> fail(), false));
+        assertEquals(0, one.health.extra());
+        assertTrue(two.health.extra() > 0);
+        two.bars.clear();
+        two.login();
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(siege.battleId(), team(),
+                part -> fail(), (center, assets) -> fail(), false));
+        assertEquals(0, two.health.extra());
+        assertEquals(1, two.lossesBeforeSync);
+        assertTrue(two.bars.getLast().getSiblings().contains(Component.literal(" · ♥ 0.0/" + baseMax)));
+    }
 }

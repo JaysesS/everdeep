@@ -558,6 +558,11 @@ public final class SiegeData extends SavedData {
 
     void reconcileRevival(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        if (siege.returnedBeforeCore(observation(saved))) {
+            // The player already returned. Keep the receipt without admitting them to a future siege.
+            saved.putBoolean(ROLLBACK, true);
+            saved.remove(INVENTORY_AT_FALL);
+        }
         if (siege.reconcileRevival(id, observation(saved))) setDirty();
     }
 
