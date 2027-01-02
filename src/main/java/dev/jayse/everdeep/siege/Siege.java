@@ -737,21 +737,28 @@ public final class Siege {
         if (pending.size() != current.revivals.size()) current = current.withRevivals(pending);
     }
 
-    public record AdmissionReset(long sequence, boolean clear, boolean worldChanged) {}
+    public record AdmissionReset(long sequence, boolean clear, boolean worldChanged, boolean settleReturn) {}
 
     public AdmissionReset reconcileAdmission(UUID id, long received, HeartGrant grant, Observation player) {
         long last = admissionResets.getOrDefault(id, 0L);
         // A world saved first must still reject the old admission after a new core has been placed.
-        if (last > received) return new AdmissionReset(last, true, false);
+        if (last > received) return new AdmissionReset(last, true, false, false);
         boolean oldReturn = current == null && player.defeats >= history.defeats
                 && !player.fallen && !player.event.equals(Revival.NONE);
-        // A safe return settles only the old fall. A later heart can prove a new admission.
-        boolean recovered = received > 0 && !grant.admitted && !siegeMembers.contains(id)
-                && player.event.rollback && !player.fallen;
         boolean clear = oldReturn || beforeHeartSiege(grant) && (grant.admitted || grant.credited > 0);
         long next = clear ? received + 1 : received;
         if (next > last) admissionResets.put(id, next);
-        return new AdmissionReset(next, clear || recovered, next > last);
+        if (received > 0 && !grant.admitted && player.event.rollback && !player.fallen) {
+            // Early format 24 could attach the completed transfer to another team's defeat.
+            // A real member's inventory loss is accounted for separately.
+            var outcome = observerOutcomes.get(id);
+            if (outcome != null && outcome.defeat == player.defeats + 1 && outcome.lastReturn.equals(player.event)) {
+                boolean settled = !outcome.fallen && returnDefeats.getOrDefault(id, 0) < outcome.sequence;
+                return new AdmissionReset(next, clear || settled, next > last, settled);
+            }
+            if (!siegeMembers.contains(id)) clear = true;
+        }
+        return new AdmissionReset(next, clear, next > last, false);
     }
 
     public record HeartGrant(int afterDefeats, double credited, boolean admitted, long atGrant) {

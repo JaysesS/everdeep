@@ -860,4 +860,49 @@ class TeamHealthTest {
         });
         assertEquals(List.of(diamond), received);
     }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false", "false,false,true", "true,false,false", "true,true,false"})
+    void earlyFormat24DefeatAfterLandingOnlyChargesActualParticipants(
+            boolean admitted, boolean defender, boolean nextCore) {
+        var diamond = restoreBeforePlacement(true, true);
+        guest.spectator = !admitted;
+        guest.login(() -> guest.health = new Health(20, 0));
+        finishGuestTransfer();
+        var siege = data.siege();
+        assertEquals(admitted, siege.siegeMembers().contains(guest.id));
+        var defenders = defender ? List.of(one.member(), two.member(), guest.member()) : team();
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), defenders));
+        // Recreate 3a6b769 where the rollback return also appeared in the other team's results.
+        var oldReturn = new Siege.Revival(siege.battleId() + 1, true, 1);
+        data.recordRevival(guest.id, oldReturn, guest.saved);
+        siege.restoreRevivals(java.util.Map.of(guest.id, oldReturn));
+        data.onLogout(guest.member(), team(), () -> {});
+        var strike = new CoreAttack(deploy().getFirst(), core.x(), core.y(), core.z(), cell -> true);
+        for (long tick = 0; !siege.view().orElseThrow().defeatPending(); tick += CoreAttack.INTERVAL) {
+            assertFalse(siege.strikeCore(tick, List.of(strike), team()).isEmpty());
+        }
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        var outcome = siege.observerOutcomes().get(guest.id);
+        assertEquals(oldReturn, outcome.lastReturn());
+
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        if (nextCore) placeNextCore();
+        guest.health = new Health(14, 0);
+        guest.login();
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        guest.login();
+        assertEquals(new Health(14, 0), guest.health);
+        assertEquals(defender, data.siege().awaitingSafeReturn(guest.id));
+        assertEquals(admitted ? 1 : 0, guest.losses);
+        assertEquals(outcome, data.siege().observerOutcomes().get(guest.id));
+        if (defender) finishGuestTransfer();
+        var received = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(data, guest.saved, item -> {
+            received.add(item);
+            return null;
+        });
+        ObserverItems.deliver(data, guest.saved, item -> fail());
+        assertEquals(admitted ? List.of() : List.of(diamond), received);
+    }
 }

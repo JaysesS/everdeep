@@ -444,6 +444,7 @@ public final class SiegeData extends SavedData {
         var reset = siege.reconcileAdmission(id, saved.getLong(ADMISSION_RESET), heartGrant(saved), previous);
         if (reset.worldChanged()) setDirty();
         if (!reset.clear()) return saved;
+        if (reset.settleReturn()) recordObserverSettlement(id, saved, previous);
         saved.putLong(ADMISSION_RESET, reset.sequence());
         saved.putInt(HEARTS_SIEGE, -1);
         saved.remove(HEARTS_ADMISSION);
@@ -547,14 +548,18 @@ public final class SiegeData extends SavedData {
         saved.remove(ROLLBACK);
         saved.remove(REVIVAL_SEQUENCE);
         ObserverItems.discard(saved);
-        saved.putInt(OBSERVER_LOSS, siege.settledLosses(id, previous));
-        saved.putLong(LOSS_BATTLE, siege.settledBattle(id));
+        recordObserverSettlement(id, saved, previous);
         if (siege.awaitingSafeReturn(id)) saved.putBoolean(RETURN_PENDING, true);
         player.put(Player.PERSISTED_NBT_TAG, saved);
         if (loss == Siege.ObserverLoss.RESPAWN) {
             saved.remove(REVIVED_HEALTH);
             respawn.run();
         }
+    }
+
+    private void recordObserverSettlement(UUID id, CompoundTag saved, Siege.Observation previous) {
+        saved.putInt(OBSERVER_LOSS, siege.settledLosses(id, previous));
+        saved.putLong(LOSS_BATTLE, siege.settledBattle(id));
     }
 
     boolean canClaimItems(CompoundTag saved) {
