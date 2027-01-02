@@ -32,3 +32,14 @@ Blocked by: 01, [Орудия 01](../../weapons/issues/01-turret.md)
 - `./gradlew -q build` — проверено 1608, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 229 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены вызовы осмотра, расчёта выстрела, загрузки технологий и снарядов. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
 Minecraft не запускался. Фактический осмотр, полёт, звук и строка попадания в игре ожидают 00.27–00.28.
+
+**После приёмки 126644f.** Повторили выстрел с изученной технологией до появления прибавки в 13.03. Ошибка воспроизведена для 12 и 14 блоков. Валидация теперь допускает исходную нижнюю границу, верхняя по-прежнему зависит от технологии. В отдельной проверке через `javac -proc:none` и `java -ea` записали пять NBT старым JAR из ee7d9f6 после голосования и первого шага полёта. Загрузили их текущим JAR. Для каждой редкости получено одно попадание с прежней дальностью от 12 до 20, повторного расхода и потери стрелы нет.
+
+- `./gradlew -q test --tests '*LongShotTest' --tests '*Turret*Test' --tests '*Weapon*Test' --tests '*ProjectileTest'` — 220.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest' --tests '*Research*Test'` — 388.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest' --tests '*Repair*Test' --tests '*Ready*Test' --tests '*Return*Test' --tests '*Launcher*Test' --tests '*Pusher*Test' --tests '*Golem*Test'` — 525.
+- `./gradlew -q build` — проверено 1613, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 229 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены границы дальности при восстановлении снаряда. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+## Comments
+
+Приёмка 126644f обнаружила потерю стрел обычной и необычной турелей при загрузке из ee7d9f6 с уже изученной технологией. 13.04 отложена до исправления и повторной проверки.

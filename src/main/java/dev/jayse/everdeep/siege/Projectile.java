@@ -262,7 +262,8 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         var length = vector.squared();
         return length.signum() > 0 && length.compareTo(BigDecimal.valueOf(range).pow(2)) <= 0
                 && age >= 0 && (long) age * kind.speed < range
-                && range >= kind.range(GearRarity.COMMON, longShot) && range <= kind.range(GearRarity.LEGENDARY, longShot)
+                // A saved arrow may predate the range bonus even in a world that studied Long shot.
+                && range >= kind.range(GearRarity.COMMON, false) && range <= kind.range(GearRarity.LEGENDARY, longShot)
                 && remaining >= 0 && remaining < Weapon.CAPACITY && damage > 0 && Double.isFinite(damage);
     }
 

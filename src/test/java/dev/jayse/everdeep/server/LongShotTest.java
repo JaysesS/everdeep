@@ -6,11 +6,13 @@ import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Projectile;
 import dev.jayse.everdeep.siege.ProjectileTest;
+import dev.jayse.everdeep.siege.Research;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.Weapon;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -149,5 +151,27 @@ class LongShotTest implements Weapon.Field {
         enemy = new Weapon.Target(enemy.id(), west.x() + .5 + launcher.range() + 1, 70.5, .5);
         assertFalse(siege.fireWeapon(west, 1, this));
         assertEquals(1, weapon(west).ammo());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"COMMON,12", "UNCOMMON,14", "RARE,16", "EPIC,18", "LEGENDARY,20"})
+    void arrowsAlreadyInFlightBeforeLongShotTookEffectKeepTheirOriginalRange(GearRarity rarity, int range) {
+        install(west, TURRET, rarity);
+        start();
+        enemy = new Weapon.Target(enemy.id(), west.x() + 10.5, 70.5, .5);
+        assertTrue(siege.fireWeapon(west, 1, this));
+        assertTrue(siege.advanceProjectiles(2, this));
+        // In 13.02 the world knew the technology but fired at the base range.
+        siege.restoreResearch(new Research(2, Set.of(LONG_SHOT), LONG_SHOT, 0, Map.of()));
+        var saved = new SiegeData(siege).save(new CompoundTag(), null);
+        siege = SiegeData.load(saved, ZOMBIES).siege();
+        assertEquals(1, siege.projectiles().size());
+        assertEquals(range, siege.projectiles().getFirst().range());
+        assertEquals(range + 4, siege.weaponRange(weapon(west)));
+        ProjectileTest.land(siege, 2, this);
+        assertEquals(0, weapon(west).ammo());
+        assertEquals(List.of(Component.translatable("everdeep.turret.shot", Component.literal("A"), 14f,
+                Component.translatable("everdeep.turret.ammo", 0, Weapon.CAPACITY), range)), left);
+        assertEquals(left, right);
     }
 }
