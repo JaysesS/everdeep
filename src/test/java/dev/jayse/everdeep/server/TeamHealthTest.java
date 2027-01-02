@@ -60,6 +60,9 @@ class TeamHealthTest {
                 health = new Health(Math.min(health.health(), 20), 0);
             }
             data.restoreCondition(id, saved, () -> (float) health.health(), hp -> fail(), respawn, () -> losses++);
+            if (data.siege().view().filter(v -> v.revivals().containsKey(id)).isEmpty()) {
+                ObserverItems.deliver(data, saved, item -> item);
+            }
             data.onJoin(member());
         }
 
@@ -73,7 +76,8 @@ class TeamHealthTest {
                     }, () -> {
                         health = SiegeData.applyHearts(data.siege(), id, saved, health.health(),
                                 health.extra(), health.extra(), true).orElse(health);
-                    }, () -> {}));
+                    }, () -> data.restoreCondition(id, saved, () -> (float) health.health(), hp -> fail(),
+                            () -> health = new Health(20, 0), () -> losses++)));
         }
     }
 
@@ -539,9 +543,7 @@ class TeamHealthTest {
         return beforeCore;
     }
 
-    @ParameterizedTest
-    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
-    void returningBeforeTheCoreWasPlacedCannotCarryProofIntoAnotherSiege(boolean fallen, boolean worldFirst) {
+    private CompoundTag restoreBeforePlacement(boolean fallen, boolean worldFirst) {
         var beforeCore = grantAfterPlacement();
         assertGuestHasAllHearts();
         var diamond = MiningRecoveryTest.inventory("diamond", 1).getCompound(0);
@@ -560,10 +562,7 @@ class TeamHealthTest {
         data = SiegeData.load(beforeCore, ZOMBIES);
         if (fallen) {
             guest.login(() -> guest.health = new Health(20, 0));
-            assertTrue(data.siege().returnAfterDefeat(guest.id, null, core,
-                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
-            data.recordReturn(guest.id, guest.saved);
-            data.afterReturn(guest.member(), List.of(guest.member()));
+            finishGuestTransfer();
         } else guest.login();
         assertEquals(0, guest.losses);
         assertEquals(0, guest.health.extra());
@@ -574,23 +573,55 @@ class TeamHealthTest {
             guest.health = originalHealth;
         }
         placeCore();
-        loseWithoutGuest();
+        return diamond;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,0,false", "true,false,0,false", "false,true,0,false", "true,true,0,false",
+            "true,true,1,false", "true,true,1,true", "true,true,2,false", "true,true,2,true"})
+    void returningBeforeTheCoreWasPlacedCannotCarryProofIntoAnotherSiege(
+            boolean fallen, boolean worldFirst, int watchWave, boolean landed) {
+        var diamond = restoreBeforePlacement(fallen, worldFirst);
+        if (watchWave == 0) {
+            loseWithoutGuest();
+        } else {
+            start();
+            if (watchWave == 2) {
+                earn(HEART, team());
+                start();
+            }
+            guest.spectator = true;
+            guest.login(() -> guest.health = new Health(20, 0));
+            assertFalse(data.siege().view().orElseThrow().revivals().containsKey(guest.id));
+            assertTrue(data.siege().awaitingSafeReturn(guest.id));
+            ObserverItems.deliver(data, guest.saved, item -> fail());
+            if (landed) {
+                finishGuestTransfer();
+                var held = new ArrayList<CompoundTag>();
+                ObserverItems.deliver(data, guest.saved, item -> {
+                    held.add(item);
+                    return item;
+                });
+                assertEquals(List.of(diamond), held);
+            }
+            assertEquals(0, guest.health.extra());
+            data.onLogout(guest.member(), team(), () -> {});
+            assertTrue(data.siege().defenderDied(one.member()));
+            assertTrue(data.siege().defenderDied(two.member()));
+        }
         assertFalse(data.siege().siegeMembers().contains(guest.id));
         assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team()));
         guest.login(() -> guest.health = new Health(20, 0));
         assertEquals(0, guest.lossesBeforeSync);
         assertEquals(0, guest.losses);
         if (fallen) {
-            if (data.siege().awaitingSafeReturn(guest.id)) {
-                assertTrue(data.siege().returnAfterDefeat(guest.id, null, core,
-                        p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
-                data.recordReturn(guest.id, guest.saved);
-            }
+            if (data.siege().awaitingSafeReturn(guest.id)) finishGuestTransfer();
             var delivered = new ArrayList<CompoundTag>();
             ObserverItems.deliver(data, guest.saved, item -> {
                 delivered.add(item);
                 return null;
             });
+            ObserverItems.deliver(data, guest.saved, item -> fail());
             assertEquals(List.of(diamond), delivered);
         }
     }
@@ -761,5 +792,72 @@ class TeamHealthTest {
         assertEquals(6 + paid.extra(), paid.health());
         guest.login();
         assertEquals(paid, guest.health);
+    }
+
+    private void finishGuestTransfer() {
+        var siege = data.siege();
+        assertTrue(siege.awaitingSafeReturn(guest.id));
+        assertTrue(siege.returnAfterDefeat(guest.id, null, core,
+                p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        data.recordReturn(guest.id, guest.saved);
+        DefeatReturn.arrived(data, () -> {}, guest::member, () -> List.of(one.member(), two.member(), guest.member()));
+    }
+
+    @Test
+    void admissionAfterSafeReturnDuringPreparationGrantsTheNewHeartAndTheNextLoss() {
+        restoreBeforePlacement(true, true);
+        start();
+        earn(HEART, team());
+        var siege = data.siege();
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        guest.login(() -> guest.health = new Health(20, 0));
+        assertFalse(siege.returnAfterDefeat(guest.id, null, core, p -> fail(), () -> fail(), p -> fail()));
+        assertTrue(siege.resume(one.id, siege.battleId(), team()));
+        assertFalse(siege.siegeMembers().contains(guest.id));
+        assertEquals(0, guest.health.extra());
+        finishGuestTransfer();
+        assertTrue(siege.siegeMembers().contains(guest.id));
+        assertTrue(guest.health.extra() > 0);
+        data.onLogout(guest.member(), team(), () -> {});
+        loseWithoutGuest();
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        guest.login();
+        assertEquals(1, guest.lossesBeforeSync);
+        assertEquals(1, guest.losses);
+        ObserverItems.deliver(data, guest.saved, item -> fail());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void earlyFormat24SpectatorReturnCannotCountTowardsAnotherTeamsDefeat(boolean completed) {
+        var diamond = restoreBeforePlacement(true, true);
+        start();
+        var checkpoint = data.save(new CompoundTag(), null);
+        var misplaced = new CompoundTag();
+        misplaced.putUUID("player", guest.id);
+        misplaced.putLong("battle", data.siege().battleId() + 1);
+        misplaced.putLong("sequence", 1);
+        misplaced.putBoolean("rollback", true);
+        var returns = new net.minecraft.nbt.ListTag();
+        returns.add(misplaced);
+        checkpoint.put(completed ? "completedRevivals" : "revivals", returns);
+        data = SiegeData.load(checkpoint, ZOMBIES);
+        var siege = data.siege();
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        assertTrue(siege.resume(one.id, siege.battleId(), team()));
+        assertFalse(siege.view().orElseThrow().revivals().containsKey(guest.id));
+        assertFalse(siege.completedRevivals().containsKey(guest.id));
+        assertTrue(siege.defenderDied(one.member()));
+        assertTrue(siege.defenderDied(two.member()));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        guest.login(() -> guest.health = new Health(20, 0));
+        finishGuestTransfer();
+        assertEquals(0, guest.losses);
+        var received = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(data, guest.saved, item -> {
+            received.add(item);
+            return null;
+        });
+        assertEquals(List.of(diamond), received);
     }
 }

@@ -630,11 +630,16 @@ public final class Siege {
         });
     }
 
+    private boolean returnOutsideSiege(UUID id, Observation player) {
+        return player.fallen && player.event.rollback
+                && (!siegeMembers.contains(id) || player.defeats != history.defeats);
+    }
+
     public ObserverLoss observerLoss(UUID id, Observation saved) {
         // A logout can save the fall before the world records it. Only settlement
         // clears the player's observation, so an outstanding fall still needs a respawn.
         if (saved.fallen && saved.lost(history)) return ObserverLoss.RESPAWN;
-        if (saved.fallen && (current == null || saved.event.rollback && saved.defeats != history.defeats)) {
+        if ((saved.fallen && current == null) || returnOutsideSiege(id, saved)) {
             return ObserverLoss.RECOVER_BEFORE_CORE;
         }
         var outcome = observerOutcomes.get(id);
@@ -721,6 +726,15 @@ public final class Siege {
 
     public void restoreAdmissionResets(Map<UUID, Long> saved) {
         admissionResets.putAll(saved);
+        // Early format 24 could attach a spectator's recovery to another team's battle.
+        if (current == null || saved.isEmpty()) return;
+        var pending = new HashMap<>(current.revivals);
+        for (var id : saved.keySet()) {
+            if (siegeMembers.contains(id)) continue;
+            if (pending.getOrDefault(id, Revival.NONE).rollback) pending.remove(id);
+            if (completedRevivals.getOrDefault(id, Revival.NONE).rollback) completedRevivals.remove(id);
+        }
+        if (pending.size() != current.revivals.size()) current = current.withRevivals(pending);
     }
 
     public record AdmissionReset(long sequence, boolean clear, boolean worldChanged) {}
@@ -731,10 +745,13 @@ public final class Siege {
         if (last > received) return new AdmissionReset(last, true, false);
         boolean oldReturn = current == null && player.defeats >= history.defeats
                 && !player.fallen && !player.event.equals(Revival.NONE);
+        // A safe return settles only the old fall. A later heart can prove a new admission.
+        boolean recovered = received > 0 && !grant.admitted && !siegeMembers.contains(id)
+                && player.event.rollback && !player.fallen;
         boolean clear = oldReturn || beforeHeartSiege(grant) && (grant.admitted || grant.credited > 0);
         long next = clear ? received + 1 : received;
         if (next > last) admissionResets.put(id, next);
-        return new AdmissionReset(next, clear, next > last);
+        return new AdmissionReset(next, clear || recovered, next > last);
     }
 
     public record HeartGrant(int afterDefeats, double credited, boolean admitted, long atGrant) {
@@ -1797,6 +1814,7 @@ public final class Siege {
     }
 
     public boolean reconcileRevival(UUID id, Observation player) {
+        if (returnOutsideSiege(id, player)) return false;
         boolean sameSiege = player.defeats == history.defeats;
         boolean participated = !player.event.rollback && !player.event.equals(Revival.NONE);
         boolean recorded = current != null && sameSiege && participated && siegeMembers.add(id);
