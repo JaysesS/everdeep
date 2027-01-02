@@ -83,11 +83,12 @@ public final class Siege {
         }
 
         public boolean lost(History history) {
-            return event.battle != NO_BATTLE && defeats < history.defeats;
+            return event.battle != NO_BATTLE && defeats < history.defeats && !(fallen && event.rollback);
         }
 
-        public boolean canClaimItems(History history) {
-            return event.battle != NO_BATTLE && !fallen && !receipt.waiting && defeats == history.defeats;
+        public boolean canClaimItems(History history, boolean recoveredBeforePlacement) {
+            if (fallen || receipt.waiting) return false;
+            return event.battle == NO_BATTLE ? recoveredBeforePlacement : defeats == history.defeats;
         }
 
         boolean returned(int previousDefeats, Revival expected) {
@@ -261,6 +262,7 @@ public final class Siege {
     private final Set<UUID> siegeMembers = new HashSet<>();
     private final Map<UUID, Long> inventoryLosses = new HashMap<>();
     private final Map<UUID, Long> receiptsOnPause = new HashMap<>();
+    private final Map<UUID, Long> admissionResets = new HashMap<>();
     private View lastDefeat;
     private final Map<UUID, StorageAccess> storage = new HashMap<>();
     private final Map<Cell, AutoDrill> machines = new LinkedHashMap<>();
@@ -632,7 +634,9 @@ public final class Siege {
         // A logout can save the fall before the world records it. Only settlement
         // clears the player's observation, so an outstanding fall still needs a respawn.
         if (saved.fallen && saved.lost(history)) return ObserverLoss.RESPAWN;
-        if (saved.fallen && current == null) return ObserverLoss.RECOVER_BEFORE_CORE;
+        if (saved.fallen && (current == null || saved.event.rollback && saved.defeats != history.defeats)) {
+            return ObserverLoss.RECOVER_BEFORE_CORE;
+        }
         var outcome = observerOutcomes.get(id);
         if (outcome != null && outcome.sequence > saved.receipt.settled) return outcome.apply(saved);
         return saved.lost(history) ? ObserverLoss.DISCARD : ObserverLoss.NONE;
@@ -711,9 +715,26 @@ public final class Siege {
         return grant.afterDefeats > history.defeats || current == null && grant.afterDefeats == history.defeats;
     }
 
-    public boolean returnedBeforeCore(Observation player) {
-        return current == null && player.defeats >= history.defeats
+    public Map<UUID, Long> admissionResets() {
+        return Map.copyOf(admissionResets);
+    }
+
+    public void restoreAdmissionResets(Map<UUID, Long> saved) {
+        admissionResets.putAll(saved);
+    }
+
+    public record AdmissionReset(long sequence, boolean clear, boolean worldChanged) {}
+
+    public AdmissionReset reconcileAdmission(UUID id, long received, HeartGrant grant, Observation player) {
+        long last = admissionResets.getOrDefault(id, 0L);
+        // A world saved first must still reject the old admission after a new core has been placed.
+        if (last > received) return new AdmissionReset(last, true, false);
+        boolean oldReturn = current == null && player.defeats >= history.defeats
                 && !player.fallen && !player.event.equals(Revival.NONE);
+        boolean clear = oldReturn || beforeHeartSiege(grant) && (grant.admitted || grant.credited > 0);
+        long next = clear ? received + 1 : received;
+        if (next > last) admissionResets.put(id, next);
+        return new AdmissionReset(next, clear, next > last);
     }
 
     public record HeartGrant(int afterDefeats, double credited, boolean admitted, long atGrant) {
@@ -1777,7 +1798,7 @@ public final class Siege {
 
     public boolean reconcileRevival(UUID id, Observation player) {
         boolean sameSiege = player.defeats == history.defeats;
-        boolean participated = player.fallen || !player.event.rollback && !player.event.equals(Revival.NONE);
+        boolean participated = !player.event.rollback && !player.event.equals(Revival.NONE);
         boolean recorded = current != null && sameSiege && participated && siegeMembers.add(id);
         if (current != null && current.defeatPending()) return recorded;
         if (sameSiege && !player.event.equals(Revival.NONE) && player.receipt.settled > lossSequence(id)) {
@@ -1795,7 +1816,7 @@ public final class Siege {
         }
         var pending = current.revivals.getOrDefault(id, completed);
         if (sameSiege && player.fallen && !pending.includesDeath(event)) {
-            if (current.stage == Stage.BATTLE && event.battle == battleId && current.livingDefender(id)) {
+            if (!event.rollback && current.stage == Stage.BATTLE && event.battle == battleId && current.livingDefender(id)) {
                 markFallen(id);
                 if (current.defeatPending()) paused = false;
                 return true;

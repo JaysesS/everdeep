@@ -529,16 +529,22 @@ class TeamHealthTest {
         assertEquals(both, guest.health);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void returningBeforeTheCoreWasPlacedCannotCarryProofIntoAnotherSiege(boolean fallen) {
+    private CompoundTag grantAfterPlacement() {
         data = new SiegeData(ZOMBIES);
         var beforeCore = data.save(new CompoundTag(), null);
         placeCore();
         start();
         earn(HEART, team());
         guest.login();
+        return beforeCore;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    void returningBeforeTheCoreWasPlacedCannotCarryProofIntoAnotherSiege(boolean fallen, boolean worldFirst) {
+        var beforeCore = grantAfterPlacement();
         assertGuestHasAllHearts();
+        var diamond = MiningRecoveryTest.inventory("diamond", 1).getCompound(0);
         if (fallen) {
             var siege = data.siege();
             assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
@@ -547,7 +553,10 @@ class TeamHealthTest {
             assertTrue(siege.defenderDied(guest.member()));
             data.recordObserver(guest.id, guest.saved);
             guest.health = new Health(Siege.OBSERVER_HEALTH, guest.health.extra());
+            ObserverItems.hold(guest.saved.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG), diamond);
         }
+        var original = guest.saved.copy();
+        var originalHealth = guest.health;
         data = SiegeData.load(beforeCore, ZOMBIES);
         if (fallen) {
             guest.login(() -> guest.health = new Health(20, 0));
@@ -560,13 +569,30 @@ class TeamHealthTest {
         assertEquals(0, guest.health.extra());
         data.onLogout(guest.member(), List.of(), () -> {});
         data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        if (worldFirst) {
+            guest.saved = original;
+            guest.health = originalHealth;
+        }
         placeCore();
         loseWithoutGuest();
         assertFalse(data.siege().siegeMembers().contains(guest.id));
         assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team()));
-        guest.login();
+        guest.login(() -> guest.health = new Health(20, 0));
         assertEquals(0, guest.lossesBeforeSync);
         assertEquals(0, guest.losses);
+        if (fallen) {
+            if (data.siege().awaitingSafeReturn(guest.id)) {
+                assertTrue(data.siege().returnAfterDefeat(guest.id, null, core,
+                        p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+                data.recordReturn(guest.id, guest.saved);
+            }
+            var delivered = new ArrayList<CompoundTag>();
+            ObserverItems.deliver(data, guest.saved, item -> {
+                delivered.add(item);
+                return null;
+            });
+            assertEquals(List.of(diamond), delivered);
+        }
     }
 
     @ParameterizedTest
@@ -599,12 +625,7 @@ class TeamHealthTest {
     @Test
     void returningBeforePlacementClosesBothTheAdmissionAndThePreviousIncrease() {
         guest.health = new Health(6, 0);
-        data = new SiegeData(ZOMBIES);
-        var beforeCore = data.save(new CompoundTag(), null);
-        placeCore();
-        start();
-        earn(HEART, team());
-        guest.login();
+        var beforeCore = grantAfterPlacement();
         double health = guest.health.health();
         data = SiegeData.load(beforeCore, ZOMBIES);
         guest.login();
@@ -624,20 +645,17 @@ class TeamHealthTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void aReturnCompletedBeforeRollbackCannotAdmitASpectatorOrRemoveItems(boolean watchBattle) {
-        data = new SiegeData(ZOMBIES);
-        var beforeCore = data.save(new CompoundTag(), null);
-        placeCore();
-        start();
-        earn(HEART, team());
-        guest.login();
+    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    void aReturnCompletedBeforeRollbackCannotAdmitASpectatorOrRemoveItems(boolean watchBattle, boolean worldFirst) {
+        var beforeCore = grantAfterPlacement();
         var siege = data.siege();
         var defenders = List.of(one.member(), two.member(), guest.member());
         assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), defenders));
         assertTrue(siege.defenderDied(guest.member()));
         data.recordObserver(guest.id, guest.saved);
+        var diamond = MiningRecoveryTest.inventory("diamond", 1).getCompound(0);
+        ObserverItems.hold(guest.saved.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG), diamond);
         for (var enemy : deploy()) assertTrue(siege.enemyDied(enemy, defenders));
         assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(defenders));
         var revival = siege.view().orElseThrow().revivals().get(guest.id);
@@ -646,6 +664,14 @@ class TeamHealthTest {
         data.recordRevival(guest.id, revival, guest.saved);
         guest.health = new Health(20 + guest.health.extra(), guest.health.extra());
         assertTrue(siege.openVote(defenders));
+        var original = guest.saved.copy();
+        var originalHealth = guest.health;
+        var pending = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(data, guest.saved, item -> {
+            pending.add(item);
+            return item;
+        });
+        assertEquals(List.of(diamond), pending);
 
         data = SiegeData.load(beforeCore, ZOMBIES);
         guest.login();
@@ -653,6 +679,10 @@ class TeamHealthTest {
         assertFalse(data.siege().awaitingSafeReturn(guest.id));
         data.onLogout(guest.member(), List.of(), () -> {});
         data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        if (worldFirst) {
+            guest.saved = original;
+            guest.health = originalHealth;
+        }
         placeCore();
         start();
         earn(HEART, team());
@@ -671,6 +701,14 @@ class TeamHealthTest {
         assertEquals(0, guest.lossesBeforeSync);
         assertEquals(0, guest.losses);
         assertEquals(new Health(20, 0), guest.health);
+        var delivered = new ArrayList<CompoundTag>();
+        ObserverItems.deliver(data, guest.saved, item -> {
+            delivered.add(item);
+            return null;
+        });
+        assertEquals(List.of(diamond), delivered);
+        guest.login();
+        ObserverItems.deliver(data, guest.saved, item -> fail("duplicate cursor"));
     }
 
     @Test
@@ -693,11 +731,35 @@ class TeamHealthTest {
         assertEquals(0, one.health.extra());
         assertTrue(two.health.extra() > 0);
         two.bars.clear();
+        double health = two.health.health();
         two.login();
+        assertEquals(new Health(health, 0), two.health);
+        assertTrue(two.bars.getLast().getSiblings().contains(Component.literal(" · ♥ 0.0/" + baseMax)));
         assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(siege.battleId(), team(),
                 part -> fail(), (center, assets) -> fail(), false));
         assertEquals(0, two.health.extra());
         assertEquals(1, two.lossesBeforeSync);
         assertTrue(two.bars.getLast().getSiblings().contains(Component.literal(" · ♥ 0.0/" + baseMax)));
+    }
+
+    @Test
+    void aPlayerFileFromBeforeTheFirstVisitCanEarnTheNewSiegesHeartOnce() {
+        guest.health = new Health(6, 0);
+        var beforeCore = grantAfterPlacement();
+        data = SiegeData.load(beforeCore, ZOMBIES);
+        guest.login();
+        data.onLogout(guest.member(), List.of(), () -> {});
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        placeCore();
+        start();
+        earn(HEART, team());
+        guest.saved = new CompoundTag();
+        guest.health = new Health(6, 0);
+        guest.login();
+        var paid = guest.health;
+        assertTrue(paid.extra() > 0);
+        assertEquals(6 + paid.extra(), paid.health());
+        guest.login();
+        assertEquals(paid, guest.health);
     }
 }

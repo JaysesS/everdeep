@@ -47,7 +47,8 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 23;
+    static final int FORMAT = 24;
+    private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
     private static final String REVIVED = "everdeep_revived_after_battle";
@@ -278,6 +279,7 @@ public final class SiegeData extends SavedData {
         }
         data.siege.restoreInventoryLosses(members, readSequences(tag, "inventoryLosses"),
                 readSequences(tag, "receiptsOnPause"));
+        data.siege.restoreAdmissionResets(readSequences(tag, "admissionResets"));
         data.siege.restoreObserverOutcomes(readObserverOutcomes(tag, returns));
         for (var item : tag.getList("lossesBeforeDeath", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
@@ -436,18 +438,36 @@ public final class SiegeData extends SavedData {
         return discardingInventory.contains(id) || siege.losingInventory(id);
     }
 
-    boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
+    private CompoundTag reconcileAdmission(UUID id, CompoundTag player) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        var grant = heartGrant(saved);
-        if (siege.beforeHeartSiege(grant)) {
-            // Until login removes the attribute we still need its original siege number.
-            saved.remove(HEARTS_ADMISSION);
-            saved.remove(INVENTORY_AT_GRANT);
-            saved.remove(CREDITED_HEARTS);
+        var previous = observation(saved);
+        var reset = siege.reconcileAdmission(id, saved.getLong(ADMISSION_RESET), heartGrant(saved), previous);
+        if (reset.worldChanged()) setDirty();
+        if (!reset.clear()) return saved;
+        saved.putLong(ADMISSION_RESET, reset.sequence());
+        saved.putInt(HEARTS_SIEGE, -1);
+        saved.remove(HEARTS_ADMISSION);
+        saved.remove(INVENTORY_AT_GRANT);
+        saved.remove(CREDITED_HEARTS);
+        saved.remove(INVENTORY_AT_FALL);
+        if (previous.fallen()) {
+            saved.putBoolean(ROLLBACK, true);
+        } else {
+            // A completed return leaves the cursor with its owner, outside the next siege.
+            saved.remove(OBSERVED);
+            saved.remove(REVIVED);
+            saved.remove(ROLLBACK);
+            saved.remove(REVIVAL_SEQUENCE);
         }
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+        return saved;
+    }
+
+    boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
+        var saved = reconcileAdmission(id, player);
         var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS),
                 saved.contains(INVENTORY_AT_FALL) ? saved.getLong(INVENTORY_AT_FALL) : -1, observation(saved),
-                grant);
+                heartGrant(saved));
         if (loss.worldChanged()) setDirty();
         if (!loss.discard() || !discardingInventory.add(id)) return false;
         try {
@@ -483,7 +503,7 @@ public final class SiegeData extends SavedData {
     boolean clearPreviousHearts(CompoundTag player, double equipped) {
         var grant = heartGrant(player.getCompound(Player.PERSISTED_NBT_TAG));
         if (!siege.clearPreviousHearts(grant.afterDefeats())) return false;
-        if (!siege.beforeHeartSiege(grant)) writeHeartGrant(player, grant.including(equipped));
+        if (grant.afterDefeats() >= 0 && !siege.beforeHeartSiege(grant)) writeHeartGrant(player, grant.including(equipped));
         return true;
     }
 
@@ -538,7 +558,7 @@ public final class SiegeData extends SavedData {
     }
 
     boolean canClaimItems(CompoundTag saved) {
-        return observation(saved).canClaimItems(siege.history());
+        return observation(saved).canClaimItems(siege.history(), saved.contains(ADMISSION_RESET));
     }
 
     private static Siege.Observation observation(CompoundTag saved) {
@@ -557,12 +577,7 @@ public final class SiegeData extends SavedData {
     }
 
     void reconcileRevival(UUID id, CompoundTag player) {
-        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        if (siege.returnedBeforeCore(observation(saved))) {
-            // The player already returned. Keep the receipt without admitting them to a future siege.
-            saved.putBoolean(ROLLBACK, true);
-            saved.remove(INVENTORY_AT_FALL);
-        }
+        var saved = reconcileAdmission(id, player);
         if (siege.reconcileRevival(id, observation(saved))) setDirty();
     }
 
@@ -910,6 +925,7 @@ public final class SiegeData extends SavedData {
         tag.put("siegeMembers", writeIds(siege.siegeMembers()));
         tag.put("inventoryLosses", writeSequences(siege.inventoryLosses()));
         tag.put("receiptsOnPause", writeSequences(siege.receiptsOnPause()));
+        tag.put("admissionResets", writeSequences(siege.admissionResets()));
         var outcomes = new ListTag();
         siege.observerOutcomes().forEach((id, outcome) -> {
             var entry = writeRevival(id, outcome.lastReturn());
