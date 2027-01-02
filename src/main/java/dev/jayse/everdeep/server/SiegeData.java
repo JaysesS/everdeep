@@ -51,7 +51,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 29;
+    static final int FORMAT = 30;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -263,6 +263,7 @@ public final class SiegeData extends SavedData {
         }
         if (legacy) awaitingReturn.forEach(id -> returns.put(id, history.defeats()));
         long battleId = Math.max(Siege.FIRST_BATTLE, tag.getLong("battleId"));
+        var research = readResearch(tag.getCompound("research"));
         SiegeData data;
         if (tag.contains("center")) {
             var center = cell(BlockPos.of(tag.getLong("center")));
@@ -278,7 +279,9 @@ public final class SiegeData extends SavedData {
             var current = new Siege.View(center, tag.getDouble("health"), wave,
                     tag.getInt("ticks"), stage, defenders, readIds(tag, "fallen"), tag.getInt("deployed"),
                     lastHits(enemies, tag.getCompound("hits"), worldTime), readRewards(tag), readAssets(tag),
-                    readRevivals(tag, "revivals"), ranks);
+                    readRevivals(tag, "revivals"), ranks,
+                    // Formats 28 and 29 stored the studies but had no bonus in the saved core health.
+                    format == 28 || format == 29 ? Set.of() : research.learned());
             data = new SiegeData(new Siege(planner, current, battleId, history, awaitingReturn, returns));
             data.siege.restoreDefeatedBosses(waveNumbers(tag, "defeatedBosses"));
             ShopDelivery.load(data.siege, tag);
@@ -353,7 +356,7 @@ public final class SiegeData extends SavedData {
             data.siege.restoreDrill(cell(BlockPos.of(entry.getLong("pos"))), saved);
         }
         // Validate targeting and projectile ranges against the technologies of the saved world.
-        if (tag.contains("research")) data.siege.restoreResearch(readResearch(tag.getCompound("research")));
+        data.siege.restoreResearch(research);
         for (var item : tag.getList(tag.contains("weapons") ? "weapons" : "turrets", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             var kind = entry.contains("kind") ? Weapon.Kind.valueOf(entry.getString("kind")) : Weapon.Kind.TURRET;

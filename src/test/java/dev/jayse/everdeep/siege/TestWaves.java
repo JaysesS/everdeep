@@ -5,6 +5,8 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 public final class TestWaves {
     public static final Wave.Planner ZOMBIES = onFlatGround(bound -> 0);
 
@@ -20,6 +22,13 @@ public final class TestWaves {
     public static void finishRewards(Siege siege, List<Participant> present) {
         int pending = siege.permanent().total() - siege.permanent().granted().size();
         for (int i = 0; i < pending; i++) siege.advancePermanent(60 * 20, present, bound -> bound - 1);
+    }
+
+    public static void study(Siege siege, List<Participant> team, Research.Technology technology) {
+        assertTrue(siege.propose(siege.research().revision(), team.getFirst().id(), technology, team));
+        long ballot = siege.research().revision();
+        for (var player : team) assertTrue(siege.voteResearch(ballot, player.id(), true, 1, team));
+        assertTrue(siege.research().learned().contains(technology));
     }
 
     private TestWaves() {}

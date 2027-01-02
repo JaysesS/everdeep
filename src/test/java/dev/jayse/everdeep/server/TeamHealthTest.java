@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.Breach;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.ReturnPoint;
@@ -20,6 +21,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
+import static dev.jayse.everdeep.siege.Research.Technology.*;
+import static dev.jayse.everdeep.siege.TestWaves.study;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static dev.jayse.everdeep.siege.WaveRewards.Bonus.*;
 import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
@@ -181,6 +184,49 @@ class TeamHealthTest {
         assertEquals(0, two.health.extra());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void firstModelStrongShellAndOneWaveRewardAddInEitherOrder(boolean studyFirst) {
+        data = new SiegeData(new Siege(ZOMBIES, Siege.View.preparation(core, 862.5, wave), 2,
+                new Siege.History(1, 0, 0, 0, Set.of(), 2), Set.of()));
+        var wall = new Cell(4, 73, 8);
+        var stone = Breach.Block.of("minecraft:stone", 1.5F);
+        for (int step = 1; step <= 2; step++) {
+            if (studyFirst == (step == 1)) study(data.siege(), team(), STRONG_SHELL);
+            else {
+                start();
+                earn(CORE, team());
+            }
+            double maximum = 1000 + step * 100;
+            var view = data.siege().view().orElseThrow();
+            assertEquals(maximum, view.maxHealth());
+            assertEquals(maximum - 137.5, view.health());
+            for (var player : List.of(one, two)) {
+                assertTrue(player.bars.getLast().getSiblings()
+                        .contains(Component.literal(" · ♥ " + view.health() + "/" + maximum)));
+            }
+            assertEquals(stone, data.siege().wallBlock(wall, stone, true));
+            restart();
+            assertEquals(view, data.siege().view().orElseThrow());
+        }
+        study(data.siege(), team(), FORTIFICATION);
+        start();
+        var siege = data.siege();
+        assertEquals(33, siege.wallBlock(wall, stone, true).strength());
+        assertEquals(1200, siege.view().orElseThrow().maxHealth());
+        for (var member : team()) assertTrue(siege.defenderDied(member));
+        assertEquals(0, siege.view().orElseThrow().health());
+        assertEquals(1100, siege.view().orElseThrow().maxHealth());
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        placeNextCore();
+        restart();
+        var next = data.siege().view().orElseThrow();
+        assertEquals(1100, next.maxHealth());
+        assertEquals(1100, next.health());
+        assertEquals(33, data.siege().wallBlock(wall, stone, true).strength());
+        assertTrue(next.rewards().earned().isEmpty());
+    }
+
     private void placeNextCore() {
         var siege = data.siege();
         for (var player : team()) {
@@ -188,6 +234,44 @@ class TeamHealthTest {
                     p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
         }
         placeCore();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"28,false", "29,false", "28,true", "29,true"})
+    void anOldShellInBattleAddsItsBonusOnceAndCannotReviveADefeatedCore(int format, boolean defeated) {
+        data = new SiegeData(new Siege(ZOMBIES, Siege.View.preparation(core, 862.5, wave), 2,
+                new Siege.History(1, 0, 0, 0, Set.of(), 1), Set.of()));
+        study(data.siege(), team(), STRONG_SHELL);
+        start();
+        earn(CORE, team());
+        start();
+        if (defeated) for (var member : team()) assertTrue(data.siege().defenderDied(member));
+        var saved = data.save(new CompoundTag(), null);
+        saved.putInt("format", format);
+        saved.putDouble("health", defeated ? 0 : 962.5);
+        for (int load = 0; load < 2; load++) {
+            data = SiegeData.load(saved, ZOMBIES);
+            var view = data.siege().view().orElseThrow();
+            assertEquals(defeated, view.defeatPending());
+            assertEquals(defeated ? 1100 : 1200, view.maxHealth());
+            assertEquals(defeated ? 0 : 1062.5, view.health());
+            saved = data.save(new CompoundTag(), null);
+        }
+    }
+
+    @Test
+    void knowledgeLearnedBetweenSiegesAppliesOnPlacementAfterRestart() {
+        data = new SiegeData(new Siege(ZOMBIES, null, 2, new Siege.History(1, 0, 0, 0, Set.of(), 2), Set.of()));
+        study(data.siege(), team(), STRONG_SHELL);
+        study(data.siege(), team(), FORTIFICATION);
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        placeCore();
+        var view = data.siege().view().orElseThrow();
+        assertEquals(1100, view.health());
+        assertEquals(1100, view.maxHealth());
+        assertEquals(33, data.siege().wallBlock(new Cell(4, 73, 8), new Breach.Block("stone", 30), true).strength());
+        for (var player : List.of(one, two)) assertTrue(player.chat.contains(Component.translatable(
+                "everdeep.core.status", core.x(), core.y(), core.z(), 1100.0, 1100.0)));
     }
 
     private void placeCore() {

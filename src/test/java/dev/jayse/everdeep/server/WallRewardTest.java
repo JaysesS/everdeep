@@ -7,6 +7,7 @@ import dev.jayse.everdeep.siege.Construction;
 import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Route;
+import dev.jayse.everdeep.siege.Research.Technology;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards.Bonus;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import static dev.jayse.everdeep.siege.TestWaves.study;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -264,6 +266,35 @@ class WallRewardTest {
         assertEquals(13, data.siege().remaining(original, walls().block(original)));
         assertEquals(6, left.get(original));
         assertEquals(left, right);
+    }
+
+    @Test
+    void firstModelFortificationStacksWithWallRewardAndBothPlayersSeeTheSameCracks() {
+        data = new SiegeData(new Siege(planner, Siege.View.preparation(core, 1000, Wave.announce(1, 2, core, planner)),
+                2, new Siege.History(1, 0, 0, 0, Set.of(), 2), Set.of()));
+        marks.placed(original, stone.id());
+        assertEquals(30, wall(original, stone).strength());
+        study(data.siege(), team, Technology.FORTIFICATION);
+        assertEquals(1000, data.siege().view().orElseThrow().maxHealth());
+        assertEquals(33, wall(original, stone).strength());
+        assertEquals(30, wall(natural, stone).strength());
+        reinforce(fight());
+        study(data.siege(), team, Technology.STRONG_SHELL);
+        restart();
+        assertEquals(1100, data.siege().view().orElseThrow().maxHealth());
+        assertEquals(36, wall(original, stone).strength());
+        var panel = new Breach.Block("test:panel", 21);
+        marks.placed(added, panel.id());
+        assertEquals(26, wall(added, panel).strength());
+        var blows = List.of(new Breach.Blow(fight().getFirst(), original));
+        for (int hit = 1; hit <= 8; hit++) {
+            long tick = (long) hit * CoreAttack.INTERVAL;
+            assertTrue(data.siege().breach(tick, blows, walls()));
+            if (hit == 4) restart();
+            assertEquals(hit < 8, standing.contains(original));
+            assertEquals(hit < 8 ? hit * 50 / 36 : -1, left.get(original));
+            assertEquals(left, right);
+        }
     }
 
     @Test

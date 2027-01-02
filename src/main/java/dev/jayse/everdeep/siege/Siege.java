@@ -3,6 +3,7 @@ package dev.jayse.everdeep.siege;
 import dev.jayse.everdeep.siege.CoreRepair.Offer;
 import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.CoreRepair.Result;
+import dev.jayse.everdeep.siege.Research.Technology;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -33,6 +34,7 @@ public final class Siege {
     public static final long FIRST_BATTLE = 1;
     public static final float OBSERVER_HEALTH = 1;
     private static final int CORE_HEALTH = 1000;
+    private static final double CORE_INCREASE = CORE_HEALTH / 10.0;
     private static final int LIVE_ENEMY_LIMIT = 100;
     private static final int COINS_PER_POINT = 2;
 
@@ -148,11 +150,12 @@ public final class Siege {
     public record View(Cell center, double health, Wave wave, int ticksLeft, Stage stage,
                        Set<UUID> defenders, Set<UUID> fallen, int deployed,
                        Map<UUID, Long> lastCoreHits, WaveRewards rewards, BaseAssets assets, Map<UUID, Revival> revivals,
-                       Map<UUID, Wave.Rank> enemyRanks) {
+                       Map<UUID, Wave.Rank> enemyRanks, Set<Technology> learned) {
         public View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders,
                     Set<UUID> fallen, int deployed, Map<UUID, Long> hits, WaveRewards rewards, BaseAssets assets,
                     Map<UUID, Revival> revivals) {
-            this(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, hits, rewards, assets, revivals, Map.of());
+            this(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, hits, rewards, assets, revivals,
+                    Map.of(), Set.of());
         }
 
         public View(Cell center, double health, Wave wave, int ticksLeft, Stage stage, Set<UUID> defenders,
@@ -161,6 +164,7 @@ public final class Siege {
         }
 
         public View {
+            learned = Set.copyOf(learned);
             defenders = Set.copyOf(defenders);
             fallen = Set.copyOf(fallen);
             lastCoreHits = Map.copyOf(lastCoreHits);
@@ -207,17 +211,25 @@ public final class Siege {
 
         private View combat(double health, Set<UUID> fallen, int deployed, Map<UUID, Long> hits) {
             return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits,
-                    rewards, assets, revivals, enemyRanks);
+                    rewards, assets, revivals, enemyRanks, learned);
         }
 
         private View withRevivals(Map<UUID, Revival> pending) {
             return new View(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
-                    rewards, assets, pending, enemyRanks);
+                    rewards, assets, pending, enemyRanks, learned);
         }
 
         private View withCore(double health, BaseAssets assets) {
             return new View(center, health, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
-                    rewards, assets, revivals, enemyRanks);
+                    rewards, assets, revivals, enemyRanks, learned);
+        }
+
+        private View withTechnologies(Set<Technology> technologies) {
+            if (learned.equals(technologies)) return this;
+            boolean stronger = technologies.contains(Technology.STRONG_SHELL) && !learned.contains(Technology.STRONG_SHELL);
+            double next = stronger && !defeatPending() ? health + CORE_INCREASE : health;
+            return new View(center, next, wave, ticksLeft, stage, defenders, fallen, deployed, lastCoreHits,
+                    rewards, assets, revivals, enemyRanks, technologies);
         }
 
         public Set<UUID> enemies() {
@@ -230,7 +242,8 @@ public final class Siege {
         }
 
         public double maxHealth() {
-            return CORE_HEALTH + rewards.count(WaveRewards.Bonus.CORE) * (CORE_HEALTH / 10.0);
+            int shell = learned.contains(Technology.STRONG_SHELL) ? 1 : 0;
+            return CORE_HEALTH + (shell + (long) rewards.count(WaveRewards.Bonus.CORE)) * CORE_INCREASE;
         }
 
         public int repairPrice() {
@@ -251,7 +264,7 @@ public final class Siege {
             var ranks = new HashMap<>(enemyRanks);
             ranks.put(enemy, rank);
             return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed + 1, hits,
-                    rewards, assets, revivals, ranks);
+                    rewards, assets, revivals, ranks, learned);
         }
 
         private View payForDeath(UUID enemy, Wave.Rank rank, int coinsPerPoint) {
@@ -261,7 +274,7 @@ public final class Siege {
             ranks.remove(enemy);
             var paid = assets.earn((long) rank.cost() * coinsPerPoint);
             return new View(center, health, wave, 0, Stage.BATTLE, defenders, fallen, deployed, hits,
-                    rewards, paid, revivals, ranks);
+                    rewards, paid, revivals, ranks, learned);
         }
 
         public DefenceArea defenceArea() {
@@ -1336,7 +1349,8 @@ public final class Siege {
         if (!site.install(parts)) return Placement.UNSUITABLE;
         var admitted = livingPlayers(online);
         lastDefeat = null;
-        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), portal, planner));
+        current = View.preparation(center, CORE_HEALTH, Wave.announce(1, admitted.size(), portal, planner))
+                .withTechnologies(research.learned());
         siegeMembers.addAll(admitted);
         online.forEach(member -> member.send(current, true));
         return Placement.PLACED;
@@ -1568,7 +1582,7 @@ public final class Siege {
         }
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(),
-                current.rewards, current.assets, current.revivals);
+                current.rewards, current.assets, current.revivals, Map.of(), current.learned);
         if ((start || remaining == 0) && research.open()) {
             research = research.close();
             reportResearch(online, Participant.Event.RESEARCH_CANCELLED);
@@ -1713,7 +1727,8 @@ public final class Siege {
 
     public Breach.Block wallBlock(Cell part, Breach.Block block, boolean marked) {
         if (!marked || current == null || !Construction.inside(current.center, part)) return block;
-        int bonuses = current.rewards.count(WaveRewards.Bonus.WALL);
+        long bonuses = current.rewards.count(WaveRewards.Bonus.WALL);
+        if (current.learned.contains(Technology.FORTIFICATION)) bonuses++;
         if (bonuses == 0 || block.strength() <= 0) return block;
         long strength = Math.ceilDiv(block.strength() * (10L + bonuses), 10L);
         return new Breach.Block(block.id(), (int) Math.min(Integer.MAX_VALUE, strength));
@@ -1946,7 +1961,7 @@ public final class Siege {
         current.fallen.forEach(id -> revivals.put(id, nextRevival(id)));
         expeditions.closeAfter(battleId++);
         current = new View(current.center, current.health, current.wave, 0, Stage.RETURNING, current.defenders,
-                Set.of(), current.deployed, Map.of(), current.rewards, current.assets, revivals);
+                Set.of(), current.deployed, Map.of(), current.rewards, current.assets, revivals, Map.of(), current.learned);
         if (current.wave.hasBoss()) reportBoss(online, true, history.researchPoints - previousPoints);
         if (!openVote(online)) online.forEach(member -> member.send(current, true));
         return Outcome.VICTORY;
@@ -2064,6 +2079,7 @@ public final class Siege {
 
     public void restoreResearch(Research saved) {
         research = saved;
+        if (current != null) current = current.withTechnologies(saved.learned());
     }
 
     public Research.Access researchAccess(Participant member) {
@@ -2101,10 +2117,15 @@ public final class Siege {
         var previous = research;
         research = research.advance(ticks, researchers(online), history.researchPoints);
         if (!research.open()) {
-            if (!previous.learned().equals(research.learned())) {
+            boolean learned = !previous.learned().equals(research.learned());
+            if (learned) {
                 history = history.extraPoints(-research.technology().price());
+                if (current != null) current = current.withTechnologies(research.learned());
             }
             reportResearch(online, Participant.Event.RESEARCH_RESULT);
+            if (learned && current != null && research.technology() == Technology.STRONG_SHELL) {
+                notifyPlayers(online, false);
+            }
         } else if (ticks == 0 || previous.ticksLeft() != research.ticksLeft() && research.ticksLeft() % 20 == 0) {
             reportResearch(online, Participant.Event.RESEARCH);
         }
@@ -2178,7 +2199,7 @@ public final class Siege {
                         || current.defenders.contains(member.id()) && awaitingSafeReturn(member.id()))) return false;
         var offer = current.rewards.offer(repairDiscountUnlocked(), planner.rewardDraw());
         current = new View(current.center, current.health, current.wave, RewardVote.DURATION, Stage.REWARD, current.defenders,
-                Set.of(), current.deployed, Map.of(), offer, current.assets, current.revivals);
+                Set.of(), current.deployed, Map.of(), offer, current.assets, current.revivals, Map.of(), current.learned);
         online.forEach(member -> member.send(current, true));
         return true;
     }
@@ -2230,7 +2251,8 @@ public final class Siege {
         var eligible = voters(online);
         if (remaining > 0 && !rewards.allVoted(eligible)) {
             current = new View(current.center, current.health, current.wave, remaining, Stage.REWARD,
-                    current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets, current.revivals);
+                    current.defenders, Set.of(), current.deployed, Map.of(), rewards, current.assets, current.revivals,
+                    Map.of(), current.learned);
             if (remaining % 20 == 0) online.forEach(member -> member.send(current, false));
             return;
         }
@@ -2239,10 +2261,10 @@ public final class Siege {
 
     private void finishVote(WaveRewards rewards, Set<UUID> eligible, List<Participant> online, IntUnaryOperator draw) {
         var result = rewards.resolve(eligible, draw);
-        double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_HEALTH / 10.0 : 0);
+        double health = current.health + (result.last() == WaveRewards.Bonus.CORE ? CORE_INCREASE : 0);
         // A closed vote survives a restart even when the approaches are still loading.
         current = new View(current.center, health, current.wave, 0, Stage.REWARD, current.defenders,
-                Set.of(), current.deployed, Map.of(), result, current.assets, current.revivals);
+                Set.of(), current.deployed, Map.of(), result, current.assets, current.revivals, Map.of(), current.learned);
         prepareNextWave(online);
         online.forEach(member -> member.rewardResult(current));
     }
@@ -2252,7 +2274,7 @@ public final class Siege {
         var next = Wave.announce(current.wave.number() + 1, admitted.size(), current.center, planner);
         if (next == null) return;
         current = new View(current.center, current.health, next, next.preparationTicks(), Stage.PREPARATION,
-                Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets, current.revivals);
+                Set.of(), Set.of(), 0, Map.of(), current.rewards, current.assets, current.revivals, Map.of(), current.learned);
         siegeMembers.addAll(admitted);
     }
 }
