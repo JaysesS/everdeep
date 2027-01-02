@@ -65,7 +65,7 @@ class ArtifactResourcesTest {
 
     private List<String> ingredients(Artifacts.Kind kind) throws IOException {
         var recipe = json("data/everdeep/recipe/" + kind.path());
-        assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
+        assertEquals("everdeep:permanent_shapeless", recipe.get("type").getAsString());
         var parts = new ArrayList<String>();
         recipe.getAsJsonArray("ingredients").forEach(i -> parts.add(i.getAsJsonObject().get("item").getAsString()));
         parts.sort(null);

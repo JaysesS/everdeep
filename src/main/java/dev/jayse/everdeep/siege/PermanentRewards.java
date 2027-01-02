@@ -1,13 +1,16 @@
 package dev.jayse.everdeep.siege;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.Collectors;
 
 public record PermanentRewards(Set<Reward> unlocked, List<Reward> options, int ticksLeft,
                                Map<UUID, Vote> votes, List<Reward> granted, int total) {
@@ -18,10 +21,10 @@ public record PermanentRewards(Set<Reward> unlocked, List<Reward> options, int t
 
     public record Vote(Reward reward, int number) {}
 
-    public static final Map<String, Reward> RECIPES = Map.of(
-            "everdeep:crossbow_turret", Reward.CROSSBOW_TURRET,
-            "everdeep:stone_launcher", Reward.STONE_LAUNCHER,
-            "everdeep:piston_pusher", Reward.PISTON_PUSHER);
+    public static final Map<String, Reward> RECIPES = Arrays.stream(Reward.values())
+            .filter(reward -> reward != Reward.POINTS && reward != Reward.DISCOUNT)
+            .collect(Collectors.toUnmodifiableMap(reward -> "everdeep:" + reward.name().toLowerCase(Locale.ROOT),
+                    reward -> reward));
 
     static final PermanentRewards NONE = new PermanentRewards(Set.of(), List.of(), 0, Map.of(), List.of(), 0);
 

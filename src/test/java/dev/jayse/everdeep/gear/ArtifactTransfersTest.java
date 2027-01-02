@@ -4,9 +4,13 @@ import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.Bag;
 import dev.jayse.everdeep.siege.CreativeTransfer;
 import dev.jayse.everdeep.siege.GearRarity;
+import dev.jayse.everdeep.siege.PermanentRewards;
+import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.Siege;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.Artifacts.Return.*;
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static net.minecraft.world.inventory.ClickType.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -126,6 +131,34 @@ class ArtifactTransfersTest implements Artifacts.Inventory<ArtifactTransfersTest
         inputs.removeFirst();
         assertEquals(MOVED, Siege.returnInputs(this, inputs, space, inputs::clear));
         assertTrue(inputs.isEmpty());
+    }
+
+    @Test
+    void survivalCraftingCanTakeOneOfEachUnlockedArtifactWithoutPayingForDuplicates() throws IOException {
+        var siege = new Siege(ZOMBIES);
+        var known = EnumSet.of(Reward.CROSSBOW_TURRET);
+        for (var kind : Artifacts.Kind.values()) {
+            var recipe = GearResources.json("data/everdeep/recipe/" + kind.path());
+            var output = recipe.getAsJsonObject("result");
+            var id = output.get("id").getAsString();
+            assertFalse(siege.canCraft(id));
+            known.add(Reward.valueOf(kind.name()));
+            siege.restorePermanent(new PermanentRewards(known, List.of(), 0, Map.of(), List.of(), 0));
+            assertTrue(siege.canCraft(id));
+            var item = new Item(kind, GearRarity.COMMON, null, output.get("count").getAsInt());
+            var ingredients = recipe.getAsJsonArray("ingredients");
+            var materials = new ArrayList<>(ingredients.asList());
+            materials.addAll(ingredients.asList());
+            var craft = (java.util.function.Supplier<Item>) () -> {
+                for (var ingredient : ingredients) assertTrue(materials.remove(ingredient));
+                inventory.put(inventory.size(), item);
+                return item;
+            };
+            assertSame(item, ArtifactTransfers.quickMove(this, item, false, craft, () -> ore));
+            assertSame(ore, ArtifactTransfers.quickMove(this, item, false, craft, () -> ore));
+            assertEquals(ingredients.asList(), materials);
+        }
+        assertEquals(7, inventory.size());
     }
 
     @Test

@@ -3,11 +3,13 @@ package dev.jayse.everdeep.gear;
 import dev.jayse.everdeep.siege.AutoDrill;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GearRarity;
+import dev.jayse.everdeep.siege.PermanentRewards;
 import dev.jayse.everdeep.siege.Siege;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
@@ -47,7 +49,7 @@ class AutoDrillResourcesTest {
     @Test
     void firstModelAnUnlockedTableRecipeBuildsOneOrdinaryDrill() throws IOException {
         var recipe = json("data/everdeep/recipe/auto_drill");
-        assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
+        assertEquals("everdeep:permanent_shapeless", recipe.get("type").getAsString());
         var items = new ArrayList<String>();
         recipe.getAsJsonArray("ingredients").forEach(i -> items.add(i.getAsJsonObject().get("item").getAsString()));
         assertEquals(8, items.size());
@@ -104,7 +106,12 @@ class AutoDrillResourcesTest {
         var ingredient = new CompoundTag();
         var materials = List.of("copper_ingot", "gold_ingot", "diamond", "netherite_ingot");
         var siege = new Siege(ZOMBIES);
+        var closed = new Siege(ZOMBIES);
+        siege.restorePermanent(new PermanentRewards(Set.of(PermanentRewards.Reward.CROSSBOW_TURRET,
+                PermanentRewards.Reward.AUTO_DRILL), List.of(), 0, Map.of(), List.of(), 0));
         for (var level : GearRarity.values()) {
+            assertFalse(closed.canCraft(table.id(item)));
+            assertTrue(siege.canCraft(table.id(item)));
             assertEquals(level, table.rarity(item));
             var pos = new Cell(16 * level.ordinal(), 70, 0);
             assertTrue(siege.installDrill(Siege.Dimension.MINING, pos, table.rarity(item), () -> true));

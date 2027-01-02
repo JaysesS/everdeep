@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "everdeep:permanent_shapeless",
   "category": "equipment",
   "ingredients": [
     {"item": "minecraft:raw_gold"},

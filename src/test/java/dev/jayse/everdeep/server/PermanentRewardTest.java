@@ -800,4 +800,58 @@ class PermanentRewardTest {
         assertEquals(one.recipes, two.recipes);
         RecipeAccess.sync(data.siege(), two.recipes::contains, r -> fail(), r -> fail());
     }
+
+    @Test
+    void firstModelExpeditionGearAndEveryArtifactUnlockForTheEntireWorld() {
+        var starter = List.of("everdeep:miners_bag", "everdeep:backpack", "everdeep:hand_drill", "everdeep:lava_cooler");
+        var rewards = List.of(AUTO_DRILL, FEATHER, ARCHER_WARD, FIRE_WARD, WIND_RING,
+                MINER_RING, PROSPECTOR_RING, MASTER_TALISMAN);
+        var fresh = new Siege(ZOMBIES);
+        assertTrue(starter.stream().allMatch(fresh::canCraft));
+        for (var reward : rewards) assertFalse(fresh.canCraft(recipeId(reward).toString()));
+
+        var siege = lose(90, Set.of(10, 20, 30, 40, 50, 60, 70, 80, 90), Set.of());
+        assertFalse(one.choice().options().contains(AUTO_DRILL.name()));
+        assertFalse(one.choice().options().contains(FEATHER.name()));
+        choose(CROSSBOW_TURRET);
+        choose(DISCOUNT);
+        var known = new HashSet<>(Set.of(recipeId(CROSSBOW_TURRET)));
+        assertEquals(known, one.recipes);
+        for (var reward : rewards) {
+            var id = recipeId(reward);
+            assertFalse(siege.canCraft(id.toString()));
+            choose(reward);
+            known.add(id);
+            assertTrue(siege.canCraft(id.toString()));
+            assertEquals(known, one.recipes);
+            assertEquals(known, two.recipes);
+            for (var offered : siege.permanent().options()) assertFalse(known.contains(recipeId(offered)));
+        }
+        assertFalse(siege.permanent().open());
+        var restored = reload();
+        var newcomer = new Player(3, OVERWORLD);
+        data.onJoin(newcomer.member, List.of(newcomer.member));
+        newcomer.refreshRecipes();
+        assertEquals(known, newcomer.recipes);
+        assertTrue(known.stream().allMatch(key -> restored.canCraft(key.toString())));
+        assertTrue(starter.stream().allMatch(restored::canCraft));
+        assertFalse(restored.canCraft("everdeep:stone_launcher"));
+        assertFalse(restored.canCraft("everdeep:piston_pusher"));
+    }
+
+    private static ResourceLocation recipeId(Reward reward) {
+        return ResourceLocation.fromNamespaceAndPath("everdeep", reward.name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    @Test
+    void anotherWeaponAllowsArtifactsButOnlyTheTurretAllowsTheAutoDrill() {
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        choose(STONE_LAUNCHER);
+        choose(DISCOUNT);
+        assertTrue(siege.permanent().options().contains(FEATHER));
+        assertFalse(siege.permanent().options().contains(AUTO_DRILL));
+        choose(FEATHER);
+        assertTrue(siege.canCraft("everdeep:feather"));
+        assertFalse(siege.canCraft("everdeep:auto_drill"));
+    }
 }
