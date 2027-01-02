@@ -1,6 +1,8 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.mixin.ProjectileAccess;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Projectile;
@@ -24,7 +26,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
@@ -60,6 +62,10 @@ class DamageRewardTest {
         for (var member : team) {
             assertTrue(siege.vote(wave, member.id(), WaveRewards.Bonus.DAMAGE, team, n -> fail()));
         }
+        reloadAndResume();
+    }
+
+    private void reloadAndResume() {
         var saved = new SiegeData(siege).save(new CompoundTag(), null);
         siege = SiegeData.load(saved, ZOMBIES).siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
@@ -77,12 +83,21 @@ class DamageRewardTest {
                 assertEquals(hit * multiplier, siege.incomingDamage(battle, enemy, hit, defender.id(), false), 1e-8);
             }
             assertEquals(hit * multiplier, siege.incomingDamage(battle, enemy, hit, null, true), 1e-8);
-            assertEquals(hit, siege.incomingDamage(battle, enemy, hit, null, false));
-            assertEquals(hit, siege.incomingDamage(battle, enemy, hit, new UUID(42, 0), false));
-            assertEquals(hit, siege.incomingDamage(battle - 1, enemy, hit, one, false));
-            assertEquals(hit, siege.incomingDamage(battle, new UUID(42, 1), hit, null, true));
             if (multiplier < 1.2) earnDamage(enemies);
         }
+    }
+
+    @Test
+    void theBonusRequiresBothATeamSourceAndACurrentWaveTarget() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        long battle = siege.battleId();
+        double hit = 7.25;
+        assertTrue(siege.incomingDamage(battle, enemy, hit, one, false) > hit);
+        assertEquals(hit, siege.incomingDamage(battle, enemy, hit, null, false));
+        assertEquals(hit, siege.incomingDamage(battle, enemy, hit, new UUID(42, 0), false));
+        assertEquals(hit, siege.incomingDamage(battle - 1, enemy, hit, one, false));
+        assertEquals(hit, siege.incomingDamage(battle, new UUID(42, 1), hit, null, true));
     }
 
     @Test
@@ -114,9 +129,58 @@ class DamageRewardTest {
         double before = siege.incomingDamage(battle, enemy, 4, one, false);
         assertTrue(before > 4);
         assertFalse(siege.disconnected(team.getFirst(), List.of(team.getLast())));
-        assertEquals(before, siege.incomingDamage(battle, enemy, 4, one, false));
+        ProjectileAccess arrow = () -> one;
+        assertEquals(before, hit(enemy, TrapDamage.projectile(arrow, new CompoundTag())));
         assertEquals(before, siege.incomingDamage(battle, enemy, 4, two, true));
         assertEquals(4, siege.incomingDamage(battle, enemy, 4, null, false));
+    }
+
+    private double hit(UUID target, TrapDamage.Attack source) {
+        return siege.incomingDamage(siege.battleId(), target, 4, source.attacker(), source.trap());
+    }
+
+    @Test
+    void aMarkedChargeKeepsItsOwnBonusAcrossRemovalDuringAChainAndReload() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        var pos = new BlockPos(2, 68, 0);
+        var second = new CompoundTag();
+        var other = new CompoundTag();
+        TrapDamage.chain(null, pos, true, null, () -> {
+            // The game has already removed both the block and the construction mark.
+            TrapDamage.prime(null, pos.above(), false, null, other);
+            TrapDamage.prime(null, pos, false, null, second);
+        });
+        double player = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
+        assertTrue(player > 4);
+        assertEquals(player, hit(enemy, TrapDamage.tnt(second.copy())));
+        assertEquals(4, hit(enemy, TrapDamage.tnt(other)));
+        var later = new CompoundTag();
+        TrapDamage.prime(null, pos, false, null, later);
+        assertEquals(4, hit(enemy, TrapDamage.tnt(later)));
+    }
+
+    @Test
+    void aReloadedUnmarkedChargeAndItsChainRememberTheDefenderWhoLitIt() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        var pos = new BlockPos(2, 68, 0);
+        var first = new CompoundTag();
+        TrapDamage.prime(null, pos, false, one, first);
+        var loaded = TrapDamage.tnt(first.copy());
+        double player = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
+        assertTrue(player > 4);
+        assertEquals(player, hit(enemy, loaded));
+        var second = new CompoundTag();
+        TrapDamage.chain(null, pos.above(), false, loaded.attacker(), () ->
+                TrapDamage.prime(null, pos.above(), false, null, second));
+        assertEquals(player, hit(enemy, TrapDamage.tnt(second.copy())));
+        assertTrue(siege.defenderDied(team.getFirst()));
+        assertEquals(4, hit(enemy, loaded));
+        assertEquals(4, hit(enemy, TrapDamage.tnt(second)));
+        var marked = new CompoundTag();
+        TrapDamage.prime(null, pos, true, one, marked);
+        assertEquals(player, hit(enemy, TrapDamage.tnt(marked.copy())));
     }
 
     @Test
@@ -125,18 +189,37 @@ class DamageRewardTest {
                 DamageTypes.CAMPFIRE, DamageTypes.SWEET_BERRY_BUSH, DamageTypes.ON_FIRE)) {
             var source = mock(DamageSource.class);
             when(source.is(type)).thenReturn(true);
-            assertFalse(TrapDamage.causedByTrap(null, null, source));
+            assertFalse(TrapDamage.source(null, null, source).trap());
         }
-        assertFalse(TrapDamage.causedByTrap(null, null, mock(DamageSource.class)));
+        assertFalse(TrapDamage.source(null, null, mock(DamageSource.class)).trap());
+    }
+
+    private void beginAgain() {
+        for (var member : team) assertTrue(siege.defenderDied(member));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team));
+        siege = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), ZOMBIES).siege();
+        for (var member : team) {
+            assertTrue(siege.returnAfterDefeat(member.id(), null, core,
+                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        }
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
+        var target = new Siege.Target(core, new Cell(0, 67, 0));
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Siege.Site() {
+            public boolean freeAndSupported(Cell part) { return true; }
+            public boolean install(List<Cell> parts) { return true; }
+        }, team));
     }
 
     @ParameterizedTest
-    @CsvSource({"TURRET,6", "LAUNCHER,5"})
-    void firstModelAnImpactAfterReloadHasOneBonusPerWaveTargetAndBothPlayersSeeItsHealth(
-            Weapon.Kind kind, double base) {
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
+    void eachWaveTargetAndBothViewersSeeOneBonusUntilTheNextSiege(Weapon.Kind kind) {
         var gun = new Cell(4, 68, 0);
-        assertTrue(siege.installWeapon(team.getFirst(), gun, kind, GearRarity.COMMON, 0, () -> true));
-        for (int reward = 0; reward <= 2; reward++) {
+        float base = 0;
+        for (int round = 0; round <= 3; round++) {
+            int reward = round == 3 ? 0 : round;
+            if (reward == 0) {
+                assertTrue(siege.installWeapon(team.getFirst(), gun, kind, GearRarity.COMMON, 0, () -> true));
+            }
             assertEquals(1, siege.loadWeapon(team.getLast(), gun, kind, 1));
             var enemies = fight();
             var first = enemies.get(0);
@@ -157,7 +240,7 @@ class DamageRewardTest {
                 public void hit(Weapon.Shot shot) {
                     WeaponFire.apply(shot, (id, amount) -> {
                         var impact = mock(DamageSource.class);
-                        boolean trap = TrapDamage.causedByTrap(null, null, impact);
+                        boolean trap = TrapDamage.source(null, null, impact).trap();
                         float incoming = (float) siege.incomingDamage(siege.battleId(), id, amount, null, trap);
                         float remaining = health.compute(id, (ignored, hp) -> hp - incoming);
                         return new WeaponFire.Health(Component.literal(id.toString()), remaining);
@@ -167,12 +250,17 @@ class DamageRewardTest {
             assertTrue(siege.fireWeapon(gun, 1, field));
             assertTrue(siege.advanceProjectiles(2, field));
             assertTrue(left.isEmpty());
-            var saved = new SiegeData(siege).save(new CompoundTag(), null);
-            siege = SiegeData.load(saved, ZOMBIES).siege();
-            assertTrue(siege.pauseIfNeeded(List.of()));
-            assertTrue(siege.resume(one, siege.battleId(), team));
+            reloadAndResume();
             ProjectileTest.land(siege, 2, field);
-            float hit = (float) (base * (1 + reward * .1));
+            if (base == 0) {
+                base = 20 - health.get(first);
+                assertTrue(base > 0);
+            }
+            float hit = (float) siege.incomingDamage(siege.battleId(), first, base, one, false);
+            if (reward == 0) assertEquals(base, hit);
+            else assertTrue(hit > base);
+            assertEquals(hit, siege.incomingDamage(siege.battleId(), first, base, two, false), 1e-5);
+            assertEquals(hit, siege.incomingDamage(siege.battleId(), first, base, null, true), 1e-5);
             assertEquals(20 - hit, health.get(first), 1e-5);
             assertEquals(kind == Weapon.Kind.LAUNCHER ? 16 - hit : 16, health.get(second), 1e-5);
             assertEquals(20, health.get(ordinary));
@@ -192,7 +280,8 @@ class DamageRewardTest {
                         Component.translatable("everdeep.launcher.ammo", 0, Weapon.CAPACITY), range);
             }
             assertEquals(expected, left.getFirst());
-            if (reward < 2) earnDamage(enemies);
+            if (reward == 2) beginAgain();
+            else if (round < 2) earnDamage(enemies);
         }
     }
 
@@ -217,11 +306,11 @@ class DamageRewardTest {
             throw new IllegalStateException();
         }));
         TrapDamage.markLaunch(null, shot, pos::equals, ordinary);
-        assertFalse(TrapDamage.launchedByTeam(ordinary));
+        assertEquals(4, hit(enemy, TrapDamage.projectile(() -> null, ordinary)));
         double base = 4;
         double player = siege.incomingDamage(siege.battleId(), enemy, base, one, false);
         assertTrue(player > base);
-        assertEquals(player, siege.incomingDamage(siege.battleId(), enemy, base, null,
-                TrapDamage.launchedByTeam(arrow.copy())));
+        assertEquals(player, hit(enemy, TrapDamage.projectile(() -> null, arrow.copy())));
+        assertEquals(player, hit(enemy, TrapDamage.projectile(() -> new UUID(42, 0), arrow.copy())));
     }
 }

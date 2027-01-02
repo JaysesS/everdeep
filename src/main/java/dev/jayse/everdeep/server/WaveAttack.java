@@ -1,7 +1,6 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.Everdeep;
-import dev.jayse.everdeep.mixin.ProjectileAccess;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Siege;
@@ -243,15 +242,11 @@ final class WaveAttack {
             return;
         }
         if (!target.getTags().contains(WAVE)) return;
-        UUID attacker = player == null ? null : player.getUUID();
-        // An arrow retains the shooter's UUID even when the shooter has logged out.
-        if (attacker == null && source.getDirectEntity() instanceof Projectile projectile) {
-            attacker = ((ProjectileAccess) projectile).everdeep$ownerId();
-        }
-        // WeaponFire and direct block contact already carry the team bonus.
-        boolean trap = attacker == null && TrapDamage.causedByTrap(level, target, source);
-        if (attacker == null && !trap) return;
-        event.setAmount(incoming(level, target, event.getAmount(), attacker, trap));
+        // A trap can still belong to the team after its igniter dies.
+        var attack = TrapDamage.source(level, target, source);
+        UUID attacker = player == null ? attack.attacker() : player.getUUID();
+        if (attacker == null && !attack.trap()) return;
+        event.setAmount(incoming(level, target, event.getAmount(), attacker, attack.trap()));
     }
 
     static float incoming(ServerLevel level, Entity target, float amount, UUID attacker, boolean trap) {
