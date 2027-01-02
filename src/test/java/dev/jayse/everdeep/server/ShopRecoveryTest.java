@@ -18,6 +18,8 @@ import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.study;
+import static dev.jayse.everdeep.siege.Research.Technology.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShopRecoveryTest {
@@ -86,6 +88,45 @@ class ShopRecoveryTest {
         assertEquals(0, recover(one, player.copy()));
         assertTrue(items.isEmpty());
         assertEquals(26, data.siege().view().orElseThrow().assets().coins());
+    }
+
+    @Test
+    void firstModelReloadPreservesThePurchasedSizeOnBothSidesOfEachStudy() {
+        var view = data.siege().view().orElseThrow();
+        data = new SiegeData(new Siege(ZOMBIES, view, 2, new Siege.History(1, 0, 0, 0, Set.of(), 3), Set.of()));
+        data.siege().offerRepair(one, core, token).orElseThrow();
+        var arrows = new Shop.Lot("minecraft:arrow", 16, 8);
+        var moreBread = new Shop.Lot(BREAD.item(), 5, 6);
+        var moreArrows = new Shop.Lot(arrows.item(), 20, 8);
+        var before = player.copy();
+        buy(0, BREAD);
+        buy(1, arrows);
+        var halfway = player.copy();
+        study(data.siege(), team, RESERVES);
+        buy(2, moreBread);
+        study(data.siege(), team, SUPPLY);
+        buy(3, moreArrows);
+
+        data = SiegeData.load(world, ZOMBIES);
+        items.clear();
+        room = 4;
+        assertEquals(1, recover(one, before));
+        assertEquals(List.of(BREAD), items);
+        room = 16;
+        assertEquals(1, recover(one, before));
+        assertEquals(List.of(BREAD, arrows), items);
+        room = 25;
+        assertEquals(2, recover(one, before));
+        assertEquals(List.of(BREAD, arrows, moreBread, moreArrows), items);
+        items.clear();
+        room = 64;
+        assertEquals(0, recover(one, before));
+        assertEquals(0, recover(one, player.copy()));
+        assertEquals(2, recover(one, halfway));
+        assertEquals(List.of(moreBread, moreArrows), items);
+        var loaded = data.siege().view().orElseThrow();
+        assertEquals(8, loaded.assets().coins());
+        assertTrue(Shop.catalog(loaded).containsAll(List.of(moreBread, moreArrows)));
     }
 
     @Test

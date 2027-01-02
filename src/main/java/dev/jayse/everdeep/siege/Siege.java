@@ -2124,8 +2124,10 @@ public final class Siege {
                 if (current != null) current = current.withTechnologies(research.learned());
             }
             reportResearch(online, Participant.Event.RESEARCH_RESULT);
-            if (learned && current != null && research.technology() == Technology.STRONG_SHELL) {
-                notifyPlayers(online, false);
+            if (learned && current != null) {
+                switch (research.technology()) {
+                    case STRONG_SHELL, RESERVES, SUPPLY -> notifyPlayers(online, false);
+                }
             }
         } else if (ticks == 0 || previous.ticksLeft() != research.ticksLeft() && research.ticksLeft() % 20 == 0) {
             reportResearch(online, Participant.Event.RESEARCH);

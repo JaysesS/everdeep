@@ -36,11 +36,14 @@ public final class Shop {
         }
     }
 
-    private static final List<Lot> SUPPLIES = List.of(
-            new Lot("minecraft:cobblestone", 64, 10),
-            new Lot("minecraft:oak_log", 8, 12),
-            new Lot("minecraft:bread", 4, 6),
-            new Lot("minecraft:arrow", 16, 8));
+    private static List<Lot> supplies(Siege.View view) {
+        int extraBread = view.learned().contains(Research.Technology.RESERVES) ? 1 : 0;
+        int extraArrows = view.learned().contains(Research.Technology.SUPPLY) ? 4 : 0;
+        return List.of(new Lot("minecraft:cobblestone", 64, 10),
+                new Lot("minecraft:oak_log", 8, 12),
+                new Lot("minecraft:bread", 4 + extraBread, 6),
+                new Lot("minecraft:arrow", 16 + extraArrows, 8));
+    }
 
     private static final List<Lot> ADDITIONAL = List.of(
             new Lot("minecraft:iron_ingot", 1, 10),
@@ -55,8 +58,8 @@ public final class Shop {
     public static List<Lot> catalog(Siege.View view) {
         if (view.stage() != Siege.Stage.PREPARATION || view.ticksLeft() <= 0) return List.of();
         var unlocked = view.assets().shop();
-        if (unlocked.isEmpty()) return SUPPLIES;
-        var goods = new ArrayList<>(SUPPLIES);
+        if (unlocked.isEmpty()) return supplies(view);
+        var goods = new ArrayList<>(supplies(view));
         for (var lot : ADDITIONAL) if (unlocked.contains(lot.item())) goods.add(lot);
         return List.copyOf(goods);
     }
