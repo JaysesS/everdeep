@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.network.RewardPackets.Choice;
 import dev.jayse.everdeep.network.RewardPackets.Vote;
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.PermanentRewards;
@@ -589,6 +590,127 @@ class PermanentRewardTest {
             assertEquals(Choice.closed(data.siege().battleId(), player.choice().wave()), player.choice());
             assertEquals(Component.translatable("everdeep.permanent.result",
                     Component.translatable(title), balance), player.chat.getLast());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theLastLogoutPersistsTheExactRemainingTimeAfterASecondRoundVote(boolean spectatorStays) {
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        one.arrive(false);
+        two.arrive(false);
+        choose(CROSSBOW_TURRET);
+        assertTrue(vote(one, one.choice().vote(0), n -> fail()));
+        siege.advancePermanent(317, team, n -> fail());
+        var paused = siege.permanent();
+        Runnable save = () -> checkpoints.add(data.save(new CompoundTag(), null));
+        var watcher = new Player(3, END);
+        watcher.spectator = true;
+        List<Participant> remaining = spectatorStays ? List.of(watcher.current()) : List.of();
+        data.onLogout(one.member, spectatorStays ? List.of(two.member, watcher.current()) : List.of(two.member), save);
+        data.onLogout(two.member, remaining, save);
+        siege.advancePermanent(paused.ticksLeft(), remaining, n -> fail());
+        assertEquals(paused, siege.permanent());
+        data = SiegeData.load(checkpoints.getLast(), ZOMBIES);
+        assertEquals(paused, data.siege().permanent());
+    }
+
+    @Test
+    void scenario18ResumeTheSecondChoiceReplayTheDefeatAndBuildOnlyAfterTheLastResult() {
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        long oldBattle = siege.battleId() - 1;
+        one.arrive(false);
+        two.arrive(false);
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
+        long generation = siege.expeditions().generation();
+        var losses = siege.inventoryLosses();
+        choose(CROSSBOW_TURRET);
+        var vote = one.choice().vote(0);
+        assertTrue(vote(one, vote, n -> fail()));
+        siege.advancePermanent(419, team, n -> fail());
+        var saved = siege.permanent();
+        Runnable save = () -> checkpoints.add(data.save(new CompoundTag(), null));
+        data.onLogout(one.member, List.of(two.member), save);
+        data.onLogout(two.member, List.of(), save);
+        data = SiegeData.load(checkpoints.getLast(), ZOMBIES);
+        siege = data.siege();
+        siege.advancePermanent(saved.ticksLeft() + 1, List.of(), n -> fail());
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(oldBattle, List.of(), p -> fail(), (p, a) -> fail()));
+        assertEquals(saved, siege.permanent());
+        assertEquals(1, siege.history().defeats());
+        assertEquals(1, siege.history().researchPoints());
+        assertEquals(generation, siege.expeditions().generation());
+        assertFalse(siege.expeditions().changing());
+        assertEquals(losses, siege.inventoryLosses());
+        assertTrue(siege.pendingReturns().isEmpty());
+
+        one.chat.clear();
+        two.chat.clear();
+        one.ballots.clear();
+        two.ballots.clear();
+        data.onJoin(two.member, List.of(two.member));
+        data.onJoin(one.member, team);
+        for (var player : List.of(one, two)) {
+            assertEquals(1, player.ballots.size());
+            assertEquals(2, player.choice().round());
+            assertEquals(3, player.choice().total());
+            assertEquals(saved.options().stream().map(Enum::name).toList(), player.choice().options());
+            assertEquals(Math.ceilDiv(saved.ticksLeft(), 20), player.choice().seconds());
+            assertEquals(Component.translatable("everdeep.permanent.result",
+                    Component.translatable("block.everdeep.crossbow_turret"), 1L), player.chat.getLast());
+        }
+        assertEquals(vote, one.choice().lastVote());
+        assertEquals(-1, two.choice().selected());
+        assertFalse(vote(one, vote, n -> fail()));
+
+        var target = new Siege.Target(core, new Cell(0, 67, 0));
+        var site = new Site();
+        assertEquals(Siege.Placement.REWARD_PENDING, siege.placeCore(target, OVERWORLD, true, target, site, team));
+        assertEquals(1, site.items);
+        assertTrue(vote(two, two.choice().vote(0), n -> fail()));
+        assertEquals(3, two.choice().round());
+        assertEquals(Siege.Placement.REWARD_PENDING, siege.placeCore(target, OVERWORLD, false, null, site, team));
+        assertEquals(1, site.items);
+        assertTrue(vote(one, one.choice().vote(0), n -> fail()));
+        var last = two.choice().vote(1);
+        assertTrue(vote(two, last, bound -> {
+            assertEquals(2, bound);
+            return 1;
+        }));
+        assertEquals(one.chat.getLast(), two.chat.getLast());
+        assertTrue(one.choice().options().isEmpty());
+        assertEquals(one.choice(), two.choice());
+        assertFalse(vote(two, last, n -> fail()));
+
+        data = SiegeData.load(checkpoints.getLast(), ZOMBIES);
+        siege = data.siege();
+        var granted = List.of(CROSSBOW_TURRET, POINTS, DISCOUNT);
+        assertEquals(granted, siege.permanent().granted());
+        assertEquals(3, siege.history().researchPoints());
+        siege.advancePermanent(1200, team, n -> fail());
+        assertEquals(Siege.Placement.PREVIEW, siege.placeCore(target, OVERWORLD, false, null, site, team));
+        assertEquals(1, site.items);
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, site, team));
+        assertEquals(0, site.items);
+        siege = reload();
+        assertEquals(Siege.Outcome.UNDECIDED, data.finishBattle(oldBattle, team, p -> fail(), (p, a) -> fail()));
+        assertTrue(siege.lastDefeat().isEmpty());
+        assertEquals(1, siege.view().orElseThrow().wave().number());
+        assertEquals(BaseAssets.EMPTY, siege.view().orElseThrow().assets());
+        assertEquals(granted, siege.permanent().granted());
+        assertEquals(Set.of(CROSSBOW_TURRET, DISCOUNT), siege.permanent().unlocked());
+        assertEquals(3, siege.history().researchPoints());
+    }
+
+    private static final class Site implements Siege.Site {
+        int items = 1;
+
+        public boolean freeAndSupported(Cell part) { return true; }
+        public boolean install(List<Cell> parts) {
+            assertEquals(9, parts.size());
+            assertEquals(1, items);
+            items--;
+            return true;
         }
     }
 }

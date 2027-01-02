@@ -696,7 +696,9 @@ public final class SiegeData extends SavedData {
         mining.logout(member.id());
         boolean paused = siege.disconnected(member, remaining);
         // PlayerList saves the departing player's inventory immediately after this event.
-        if (siege.siegeMembers().contains(member.id())) checkpoint.run();
+        // After defeat the roster is empty, but the last voter leaves a paused countdown.
+        if (siege.siegeMembers().contains(member.id())
+                || siege.permanent().open() && remaining.stream().noneMatch(siege::canChoosePermanent)) checkpoint.run();
         return paused;
     }
 
