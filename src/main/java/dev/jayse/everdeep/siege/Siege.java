@@ -1510,11 +1510,10 @@ public final class Siege {
         }
         if (current.stage != Stage.PREPARATION) return false;
         online.forEach(this::admit);
-        // The end of preparation wins a tie with the research deadline.
-        if (expeditions.changing() || ticks < current.ticksLeft || research.ticksLeft() < current.ticksLeft) {
+        if (expeditions.changing()) {
             settleResearch(ticks, online);
+            return false;
         }
-        if (expeditions.changing()) return false;
         if (online.isEmpty()) {
             ready.clear();
             return false;
@@ -1522,11 +1521,19 @@ public final class Siege {
         int remaining = Math.max(0, current.ticksLeft - ticks);
         var living = remaining == 0 || !ready.isEmpty() ? livingPlayers(online) : Set.<UUID>of();
         boolean changed = ready.retainAll(living);
+        // A roster change can start battle on the very first tick of this interval.
+        if (!allReady(living) && (remaining > 0 || research.ticksLeft() < current.ticksLeft)) {
+            settleResearch(ticks, online);
+        }
         return countdown(remaining, living, online, changed || remaining % 20 == 0);
     }
 
+    private boolean allReady(Set<UUID> living) {
+        return !living.isEmpty() && ready.containsAll(living);
+    }
+
     private boolean countdown(int remaining, Set<UUID> living, List<Participant> online, boolean notify) {
-        boolean start = !living.isEmpty() && (remaining == 0 || ready.containsAll(living));
+        boolean start = allReady(living) || remaining == 0 && !living.isEmpty();
         if (start) {
             siegeMembers.addAll(living);
             ready.clear();

@@ -33,3 +33,14 @@ Blocked by: [Награды за волну 01](../../wave-rewards/issues/01-vot
 - `./gradlew -q build` — проверено 1591, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 216 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены регистрация клавиши и пакетов, вызовы в Siege, SiegeServer, SiegeData и ResearchScreen. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
 Здесь доступны первые пять технологий за одно очко каждая по первой модели. Второй уровень относится к 13.02, применение эффектов к 13.03–13.09. Общий экран голосований в 14.05. Minecraft не запускался. Нажатия, отрисовка и обмен с настоящим сервером ждут 00.27–00.28.
+
+**Повторная проверка после a57aa12.** Воспроизведены потеря очка при гибели единственного неготового на 1200-м тике и при выходе четвёртого перед тем же тиком. Теперь сначала сверяем готовность оставшихся живых и только затем обрабатываем истечение срока. В обоих случаях всем доставляется одна отмена, команда начинает бой с 1 очком и без новой технологии. Если выбор завершён раньше, он сохраняется. Отдельно воспроизведена ошибка выбора страницы для зрителя. Во время общего голосования он продолжает видеть дерево с темой и сроком в заголовке, без кнопок ответа. Проверены данные страницы и запрет действия, фактический вид остаётся для приёмки в игре.
+
+- `./gradlew -q test --tests '*Research*Test'` — 16.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest'` — 365.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest' --tests '*Repair*Test' --tests '*Ready*Test' --tests '*Return*Test'` — 445.
+- `./gradlew -q build` — проверено 1593, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 217 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены порядок вызовов allReady и settleResearch, выбор страницы в ResearchScreen. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+## Comments
+
+При приёмке a57aa12 выявлено совпадение срока исследования с досрочным стартом при изменении состава. Приостановлены 13.02 и последующие зависимые задачи до исправления и повторной проверки.

@@ -62,11 +62,11 @@ public final class ResearchScreen extends Screen {
     @Override
     protected void init() {
         int x = width / 2;
-        if (menu.ballot().seconds() > 0) {
+        if (!menu.showTree()) {
             addRenderableWidget(Button.builder(Component.translatable("everdeep.research.yes"), b -> vote(true))
-                    .bounds(x - 109, height / 2 + 23, 104, 20).build()).active = menu.canVote();
+                    .bounds(x - 109, height / 2 + 23, 104, 20).build());
             addRenderableWidget(Button.builder(Component.translatable("everdeep.research.no"), b -> vote(false))
-                    .bounds(x + 5, height / 2 + 23, 104, 20).build()).active = menu.canVote();
+                    .bounds(x + 5, height / 2 + 23, 104, 20).build());
             return;
         }
         int y = height / 2 - 30;
@@ -96,20 +96,23 @@ public final class ResearchScreen extends Screen {
         super.render(graphics, x, y, partialTick);
         int middle = width / 2;
         int top = height / 2 - 85;
-        graphics.drawCenteredString(font, title, middle, top, 0xffdf91);
+        var heading = menu.showTree() && menu.ballot().seconds() > 0
+                ? Component.translatable("everdeep.research.pending",
+                        Component.translatable(ResearchPackets.title(Technology.valueOf(menu.ballot().target()))),
+                        menu.ballot().seconds()) : title;
+        graphics.drawCenteredString(font, heading, middle, top, 0xffdf91);
         graphics.drawCenteredString(font, Component.translatable("everdeep.research.points", menu.points()),
                 middle, top + 16, 0x65edc5);
         var ballot = menu.ballot();
-        if (ballot.seconds() == 0 || !menu.canVote()) {
+        if (menu.showTree()) {
             graphics.drawCenteredString(font, Component.translatable(ResearchPackets.accessKey(menu.access())),
                     middle, top + 33, menu.access().equals(Research.Access.ALLOWED.name()) ? 0xeeeeee : 0xffb981);
-        }
-        if (ballot.seconds() > 0) {
+        } else {
             graphics.drawCenteredString(font, cost(Technology.valueOf(ballot.target())), middle, top + 51, 0xffdf91);
             graphics.drawCenteredString(font, Component.translatable("everdeep.research.majority"), middle, top + 69, 0xeeeeee);
             graphics.drawCenteredString(font, Component.translatable("everdeep.reward.time", ballot.seconds()),
                     middle, top + 86, 0xffffff);
-            if (ballot.answer() != 0 && menu.canVote()) {
+            if (ballot.answer() != 0) {
                 graphics.drawCenteredString(font, "✓", middle - 57 * ballot.answer(), top + 133, 0x65edc5);
             }
         }

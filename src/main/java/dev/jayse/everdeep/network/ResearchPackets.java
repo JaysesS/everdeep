@@ -70,6 +70,8 @@ public final class ResearchPackets {
             return ballot.seconds > 0 && access.equals(Research.Access.ALLOWED.name());
         }
 
+        public boolean showTree() { return !canVote(); }
+
         public boolean available(Technology technology) {
             return ballot.seconds == 0 && access.equals(Research.Access.ALLOWED.name())
                     && points >= technology.price() && !learned.contains(technology.name());

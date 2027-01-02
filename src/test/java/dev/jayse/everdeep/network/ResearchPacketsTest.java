@@ -100,6 +100,8 @@ class ResearchPacketsTest {
         assertFalse(menu.available(LONG_SHOT));
         assertTrue(receive(one, true).propose(LONG_SHOT).apply(siege, one.id(), online));
         assertFalse(receive(viewer, true).canVote());
+        assertTrue(receive(viewer, true).showTree());
+        assertFalse(receive(one, true).showTree());
         assertFalse(receive(one, false).vote(true, 0).apply(siege, two.id(), List.of(one, viewer)));
     }
 

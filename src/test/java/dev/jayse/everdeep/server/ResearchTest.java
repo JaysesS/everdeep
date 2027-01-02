@@ -296,4 +296,45 @@ class ResearchTest {
         assertEquals(Set.of(LONG_SHOT), siege.research().learned());
         assertFalse(siege.voteResearch(revision, one.id(), true, 2, present));
     }
+
+    @Test
+    void losingTheOnlyUnreadyPlayerOnTheLastTickStartsBattleBeforeChargingForResearch() {
+        placeCore();
+        long revision = propose(team);
+        for (var player : pair) {
+            assertTrue(siege.voteResearch(revision, player.id(), true, 1, team));
+            assertTrue(siege.ready(player.id(), siege.battleId(), true, team));
+        }
+        assertFalse(siege.advance(1199, team));
+        assertEquals(1, siege.research().ticksLeft());
+        var dead = new Participant(three.id(), END, false, false, newcomer::add);
+        assertTrue(siege.advance(1, List.of(one, two, dead)));
+        assertCancelledAtStart();
+    }
+
+    @Test
+    void leavingThreeReadyPlayersStartsBattleEvenIfTwoOfThemSupportedTheProposal() {
+        placeCore();
+        var fourth = new Participant(new UUID(1, 4), OVERWORLD, true, false, n -> {});
+        var four = List.of(one, two, three, fourth);
+        long revision = propose(four);
+        for (var player : team) assertTrue(siege.ready(player.id(), siege.battleId(), true, four));
+        for (var player : pair) assertTrue(siege.voteResearch(revision, player.id(), true, 1, four));
+        assertFalse(siege.advance(1199, four));
+        assertFalse(siege.disconnected(fourth, team));
+        assertTrue(siege.research().open());
+        assertTrue(siege.advance(1, team));
+        assertCancelledAtStart();
+    }
+
+    private void assertCancelledAtStart() {
+        assertEquals(Siege.Stage.BATTLE, siege.view().orElseThrow().stage());
+        assertEquals(1, siege.history().researchPoints());
+        assertTrue(siege.research().learned().isEmpty());
+        assertFalse(siege.research().open());
+        for (var inbox : List.of(left, right, newcomer)) {
+            assertEquals(1, inbox.stream().filter(n -> n.event() == Participant.Event.RESEARCH_CANCELLED).count());
+            assertFalse(inbox.stream().anyMatch(n -> n.event() == Participant.Event.RESEARCH_RESULT));
+        }
+    }
 }
