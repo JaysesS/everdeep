@@ -14,7 +14,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 final class ReadyCommands {
     static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("everdeep")
-                .then(action("ready", true)).then(action("unready", false)));
+                .then(action("ready", true)).then(action("unready", false)).then(CoreRecall.command()));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> action(String command, boolean confirm) {

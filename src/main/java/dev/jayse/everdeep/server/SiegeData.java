@@ -51,7 +51,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 30;
+    static final int FORMAT = 31;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -357,6 +357,7 @@ public final class SiegeData extends SavedData {
         }
         // Validate targeting and projectile ranges against the technologies of the saved world.
         data.siege.restoreResearch(research);
+        data.siege.restoreRecalls(readSequences(tag, "recallsUsed"));
         for (var item : tag.getList(tag.contains("weapons") ? "weapons" : "turrets", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             var kind = entry.contains("kind") ? Weapon.Kind.valueOf(entry.getString("kind")) : Weapon.Kind.TURRET;
@@ -988,6 +989,7 @@ public final class SiegeData extends SavedData {
         tag.putLong("battleId", siege.battleId());
         tag.put("permanent", writePermanent(siege.permanent()));
         tag.put("research", writeResearch(siege.research()));
+        tag.put("recallsUsed", writeSequences(siege.recallsUsed()));
         tag.putBoolean("paused", siege.paused());
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());

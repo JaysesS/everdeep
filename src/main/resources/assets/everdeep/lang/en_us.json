@@ -1,4 +1,10 @@
 {
+  "everdeep.recall.status": "Core (%s, %s, %s) · Returns left %s",
+  "everdeep.recall.use": "[Return to core]",
+  "everdeep.recall.unavailable": "Study Return and join an active preparation phase to travel to the core.",
+  "everdeep.recall.arrived": "At the core · Arrived at (%s, %s, %s)",
+  "everdeep.recall.stale": "This link has expired. Use the latest message.",
+  "everdeep.recall.blocked": "Travel interrupted. No use spent. Check the landing area at the core and retry.",
   "everdeep.turret.locked": "Target — nearest enemy. Study Targeting to change it.",
   "everdeep.turret.nearest": "Target — nearest enemy. Crouch and right-click with empty hands to change priority.",
   "everdeep.turret.boss": "Target — boss first, then nearest enemy. Crouch and right-click with empty hands to change priority.",

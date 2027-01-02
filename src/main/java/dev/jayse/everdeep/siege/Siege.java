@@ -323,6 +323,8 @@ public final class Siege {
     private final Purchases purchases = new Purchases();
     private final Map<UUID, Offer> repairs = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
+    private final Map<UUID, Long> recallsUsed = new HashMap<>();
+    private final Set<UUID> recalling = new HashSet<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
     private final Set<UUID> reviving = new HashSet<>();
     private final Map<UUID, Revival> completedRevivals = new HashMap<>();
@@ -491,6 +493,54 @@ public final class Siege {
 
     public boolean mustLeaveMine(Dimension dimension, boolean alive) {
         return alive && dimension == Dimension.MINING && !canStayInMine(expeditions.generation());
+    }
+
+    public record Recall(long battle, Cell core, long used, int limit) {
+        public long remaining() { return Math.max(0, limit - used); }
+    }
+
+    public Optional<Recall> recall(Participant player) {
+        if (!preparationOpen() || !canPrepare(player) || !current.learned.contains(Technology.RETURN)) {
+            return Optional.empty();
+        }
+        int limit = current.learned.contains(Technology.QUICK_RETURN) ? 2 : 1;
+        return Optional.of(new Recall(battleId, current.center, recallsUsed.getOrDefault(player.id(), 0L), limit));
+    }
+
+    public Optional<ReturnPoint> returnToCore(Participant player, long battle, long used,
+                                             Function<ReturnPoint, ReturnPoint.Landing> inspect,
+                                             Predicate<ReturnPoint> teleport) {
+        var request = recall(player);
+        if (request.isEmpty()) return Optional.empty();
+        var trip = request.get();
+        var id = player.id();
+        if (battle != trip.battle || used != trip.used || trip.remaining() == 0 || !recalling.add(id)) {
+            return Optional.empty();
+        }
+        try {
+            var target = ReturnPoint.near(Dimension.OVERWORLD, trip.core,
+                    point -> !point.feet().isPartOfCore(trip.core) && inspect.apply(point).possible());
+            if (target == null || !inspect.apply(target).ready() || !recall(player).equals(request)
+                    || !teleport.test(target)) return Optional.empty();
+            if (battle == battleId && current != null && current.stage == Stage.PREPARATION) {
+                recallsUsed.put(id, used + 1);
+            }
+            if (player.dimension() == Dimension.MINING) expeditions.forgetEntrance(id);
+            return Optional.of(target);
+        } finally {
+            recalling.remove(id);
+        }
+    }
+
+    public Map<UUID, Long> recallsUsed() {
+        return Map.copyOf(recallsUsed);
+    }
+
+    public void restoreRecalls(Map<UUID, Long> used) {
+        if (current == null || current.stage != Stage.PREPARATION) return;
+        used.forEach((id, count) -> {
+            if (count > 0) recallsUsed.put(id, count);
+        });
     }
 
     public boolean leaveMine(UUID id, Cell shared, Function<ReturnPoint, ReturnPoint.Landing> inspect,
@@ -1580,6 +1630,7 @@ public final class Siege {
         if (start) {
             siegeMembers.addAll(living);
             ready.clear();
+            recallsUsed.clear();
         }
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(),

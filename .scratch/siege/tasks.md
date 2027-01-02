@@ -193,7 +193,7 @@
 - [x] [13.06 · Сложить усиление стен и здоровья ядра](../research/issues/06-fortify.md) · после [13.01](../research/issues/01-study.md), [11.03](../wave-rewards/issues/03-health.md), [11.04](../wave-rewards/issues/04-walls.md)
 - [x] [13.07 · Повысить эффективность ремонта в бою](../research/issues/07-field-repair.md) · [№12](../core/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [02.04](../core/issues/04-repair.md)
 - [x] [13.08 · Купить увеличенные партии хлеба и стрел](../research/issues/08-supplies.md) · после [13.02](../research/issues/02-branches.md), [10.02](../economy/issues/02-purchase.md)
-- [ ] [13.09 · Вернуться из вылазки к действующему ядру](../research/issues/09-return.md) · [№21](../research/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [01.01](../worlds/issues/01-expedition.md)
+- [x] [13.09 · Вернуться из вылазки к действующему ядру](../research/issues/09-return.md) · [№21](../research/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [01.01](../worlds/issues/01-expedition.md)
 
 <a id="interface"></a>
 
@@ -399,6 +399,8 @@
 - [13.07](../research/issues/07-field-repair.md) · «Полевой ремонт» после обеих предпосылок повышает эффективность всех четырёх оплат в бою с 50% до 75%. Цена, скидка и восстановление при подготовке сохраняются.
 
 - [13.08](../research/issues/08-supplies.md) · При той же цене «Запасы» дают 5 хлеба, «Снабжение» — 20 стрел. Проверяется место под всю партию. При восстановлении действует оплаченный размер.
+
+- [13.09](../research/issues/09-return.md) · У каждого свой лимит на подготовку. Успешный перенос расходует одну попытку и ведёт к нынешнему ядру, вторая открывается сразу после изучения. Проверен сценарий 21.
 
 ### История обсуждений
 

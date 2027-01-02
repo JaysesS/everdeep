@@ -4,6 +4,7 @@ import dev.jayse.everdeep.network.GolemSignal;
 import dev.jayse.everdeep.network.ResearchPackets;
 import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Research.Technology;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import java.util.UUID;
@@ -33,7 +34,15 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
             if (notice.event() != Participant.Event.RESEARCH) {
                 chat.accept(ResearchPackets.message(data.siege(), notice.event()));
             }
-            research.accept(ResearchPackets.Menu.from(data.siege(), current.get(), false));
+            var siege = data.siege();
+            var member = current.get();
+            research.accept(ResearchPackets.Menu.from(siege, member, false));
+            var studied = siege.research().technology();
+            if (notice.event() == Participant.Event.RESEARCH_RESULT
+                    && (studied == Technology.RETURN || studied == Technology.QUICK_RETURN)
+                    && siege.research().learned().contains(studied)) {
+                siege.recall(member).ifPresent(trip -> chat.accept(CoreRecall.control(trip)));
+            }
             return;
         }
         var view = notice.view();
@@ -81,6 +90,9 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
         if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {
             chat.accept(ReadyCommands.controls(siege.battleId()));
+        }
+        if (notice.announcement() || notice.event() == Participant.Event.ACCESS) {
+            siege.recall(member).ifPresent(trip -> chat.accept(CoreRecall.control(trip)));
         }
         actionBar.accept(SiegeMessages.banner(view, phase, result));
         if (golemWave(view)) {
