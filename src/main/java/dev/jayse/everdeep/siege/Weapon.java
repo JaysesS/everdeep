@@ -2,13 +2,22 @@ package dev.jayse.everdeep.siege;
 
 import dev.jayse.everdeep.siege.Projectile.Point;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long readyAt) {
+public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long readyAt, boolean bossFirst) {
     public static final int CAPACITY = 64;
     static final double BLAST_RADIUS = 2;
+
+    public Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long readyAt) {
+        this(kind, rarity, ammo, battle, readyAt, false);
+    }
+
+    Weapon prioritizeBoss(boolean priority) {
+        return new Weapon(kind, rarity, ammo, battle, readyAt, priority);
+    }
 
     public enum Kind {
         TURRET(6, 2), LAUNCHER(5, 1), PUSHER(0, 0);
@@ -90,20 +99,20 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     }
 
     Weapon fired(long battleId, long now) {
-        return new Weapon(kind, rarity, ammo - 1, battleId, now + interval());
+        return new Weapon(kind, rarity, ammo - 1, battleId, now + interval(), bossFirst);
     }
 
     Weapon reload(int count) {
-        return new Weapon(kind, rarity, ammo + count, battle, readyAt);
+        return new Weapon(kind, rarity, ammo + count, battle, readyAt, bossFirst);
     }
 
     Weapon waitUntilReady(long battleId, long now) {
-        return new Weapon(kind, rarity, ammo, battleId, now + interval());
+        return new Weapon(kind, rarity, ammo, battleId, now + interval(), bossFirst);
     }
 
     Weapon restoreReload(long saved, long worldTime) {
         if (readyAt <= worldTime) return this;
-        if (readyAt <= saved) return new Weapon(kind, rarity, ammo, battle, worldTime);
+        if (readyAt <= saved) return new Weapon(kind, rarity, ammo, battle, worldTime, bossFirst);
         return readyAt - worldTime > interval() ? waitUntilReady(battle, worldTime) : this;
     }
 
@@ -111,22 +120,26 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
         // An installation during the wait cannot carry more than one full interval.
         long remaining = Math.min(interval(), readyAt - lastTick);
         long due = now - 1 + remaining;
-        return due > readyAt ? new Weapon(kind, rarity, ammo, battle, due) : this;
+        return due > readyAt ? new Weapon(kind, rarity, ammo, battle, due, bossFirst) : this;
     }
 
-    Target aim(Cell pos, Set<UUID> enemies, Field field, int range) {
+    Target aim(Cell pos, Set<UUID> enemies, Map<UUID, Wave.Rank> ranks, Field field, int range) {
         var start = Point.center(pos);
         Target chosen = null;
+        boolean aimingAtBoss = false;
         for (var id : enemies) {
+            boolean priority = bossFirst && ranks.get(id) == Wave.Rank.BOSS;
+            if (aimingAtBoss && !priority) continue;
             var target = field.target(id);
             if (target == null || !id.equals(target.id())) continue;
             if (!start.within(target.center(), range)) continue;
-            if (chosen != null) {
+            if (chosen != null && priority == aimingAtBoss) {
                 int order = start.compareDistance(target.center(), chosen.center(), range);
                 if (order > 0 || order == 0 && id.compareTo(chosen.id()) >= 0) continue;
             }
             if (field.obstruction(pos, Projectile.Path.aim(start, target.center())) != null) continue;
             chosen = target;
+            aimingAtBoss = priority;
         }
         return chosen;
     }

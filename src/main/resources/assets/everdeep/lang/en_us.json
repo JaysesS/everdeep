@@ -1,4 +1,7 @@
 {
+  "everdeep.turret.locked": "Target — nearest enemy. Study Targeting to change it.",
+  "everdeep.turret.nearest": "Target — nearest enemy. Crouch and right-click with empty hands to change priority.",
+  "everdeep.turret.boss": "Target — boss first, then nearest enemy. Crouch and right-click with empty hands to change priority.",
   "everdeep.turret.ranges": "Range %s, with Long shot %s · every %s s",
   "everdeep.research.branch.military": "Military",
   "everdeep.research.branch.engineering": "Engineering",

@@ -51,7 +51,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 28;
+    static final int FORMAT = 29;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -352,17 +352,17 @@ public final class SiegeData extends SavedData {
                     entry.getInt("duration"), stopped);
             data.siege.restoreDrill(cell(BlockPos.of(entry.getLong("pos"))), saved);
         }
+        // Validate targeting and projectile ranges against the technologies of the saved world.
+        if (tag.contains("research")) data.siege.restoreResearch(readResearch(tag.getCompound("research")));
         for (var item : tag.getList(tag.contains("weapons") ? "weapons" : "turrets", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             var kind = entry.contains("kind") ? Weapon.Kind.valueOf(entry.getString("kind")) : Weapon.Kind.TURRET;
             var weapon = new Weapon(kind, GearRarity.valueOf(entry.getString("rarity")),
                     entry.getInt(entry.contains("ammo") ? "ammo" : "arrows"),
-                    entry.getLong("battle"), entry.getLong("readyAt"));
+                    entry.getLong("battle"), entry.getLong("readyAt"), entry.getBoolean("bossFirst"));
             data.siege.restoreWeapon(cell(BlockPos.of(entry.getLong("pos"))), weapon);
         }
         long weaponTick = tag.contains("weaponTick") ? tag.getLong("weaponTick") : -1;
-        // Validate projectile ranges against the technologies of the saved world.
-        if (tag.contains("research")) data.siege.restoreResearch(readResearch(tag.getCompound("research")));
         for (var item : tag.getList("projectiles", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             long lastTick = entry.getLong("lastTick");
@@ -1027,6 +1027,7 @@ public final class SiegeData extends SavedData {
             entry.putInt("ammo", weapon.ammo());
             entry.putLong("battle", weapon.battle());
             entry.putLong("readyAt", weapon.readyAt());
+            if (weapon.bossFirst()) entry.putBoolean("bossFirst", true);
             weapons.add(entry);
         }
         tag.put("weapons", weapons);

@@ -4,6 +4,7 @@ import dev.jayse.everdeep.gear.GearItem;
 import dev.jayse.everdeep.gear.WeaponItem;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Research;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Weapon;
 import java.util.function.ObjIntConsumer;
@@ -66,16 +67,33 @@ public class WeaponBlock extends Block {
             var siege = data.siege();
             var cell = SiegeData.cell(pos);
             if (siege.discardUnmatchedWeapon(cell, kind)) data.setDirty();
-            if (load(siege, cell, kind, SiegePlayers.member(defender), hand,
+            var member = SiegePlayers.member(defender);
+            if (kind == Weapon.Kind.TURRET && changePriority(siege, cell, member, player.isSecondaryUseActive(),
+                    player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) data.setDirty();
+            if (load(siege, cell, kind, member, hand,
                     source -> player.getItemInHand(source).is(ammunition(kind)) ? player.getItemInHand(source).getCount() : 0,
                     (source, count) -> player.getItemInHand(source).consume(count, player))) data.setDirty();
             siege.weaponAt(cell).ifPresent(gun -> {
                 var details = Component.empty().append(GearItem.rarityName(gun.rarity()));
                 if (kind != Weapon.Kind.PUSHER) details.append(" · ").append(WeaponItem.ammo(gun));
                 defender.sendSystemMessage(details.append(" · ").append(WeaponItem.stats(gun, siege.weaponRange(gun))));
+                if (kind == Weapon.Kind.TURRET) defender.sendSystemMessage(priority(siege, gun));
             });
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    static boolean changePriority(Siege siege, Cell cell, Participant player, boolean crouching, boolean emptyHands) {
+        if (!crouching || !emptyHands) return false;
+        var gun = siege.weaponAt(cell).orElse(null);
+        return gun != null && siege.setBossPriority(player, cell, !gun.bossFirst());
+    }
+
+    static Component priority(Siege siege, Weapon gun) {
+        if (!siege.research().learned().contains(Research.Technology.GUIDANCE)) {
+            return Component.translatable("everdeep.turret.locked");
+        }
+        return Component.translatable(gun.bossFirst() ? "everdeep.turret.boss" : "everdeep.turret.nearest");
     }
 
     static boolean load(Siege siege, Cell cell, Weapon.Kind kind, Participant player, InteractionHand hand,

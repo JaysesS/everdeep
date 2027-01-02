@@ -891,12 +891,23 @@ public final class Siege {
 
     public Optional<Weapon> weaponAt(Cell pos) { return Optional.ofNullable(weapons.get(pos)); }
 
+    public boolean setBossPriority(Participant player, Cell pos, boolean enabled) {
+        var weapon = weapons.get(pos);
+        if (weapon == null || weapon.kind() != Weapon.Kind.TURRET || weapon.bossFirst() == enabled
+                || !research.learned().contains(Research.Technology.GUIDANCE)
+                || dismantlingWeapons.contains(pos) || !canUseWeapon(player, pos)) return false;
+        weapons.put(pos, weapon.prioritizeBoss(enabled));
+        return true;
+    }
+
     public List<Cell> installedWeapons() { return List.copyOf(weapons.keySet()); }
 
     public void restoreWeapon(Cell pos, Weapon weapon) {
         if (current == null || !Construction.inside(current.center, pos) || !canRemoveOrMove(pos)
                 || weapon.ammo() < 0 || weapon.ammo() > Weapon.CAPACITY
                 || weapon.kind() == Weapon.Kind.PUSHER && weapon.ammo() != 0) return;
+        if (weapon.bossFirst() && (weapon.kind() != Weapon.Kind.TURRET
+                || !research.learned().contains(Research.Technology.GUIDANCE))) weapon = weapon.prioritizeBoss(false);
         weapons.putIfAbsent(pos, weapon);
     }
 
@@ -978,7 +989,7 @@ public final class Siege {
         var weapon = readyWeapon(pos, tick);
         if (weapon == null || weapon.ammo() == 0) return false;
         int range = weaponRange(weapon);
-        var target = weapon.aim(pos, current.enemies(), field, range);
+        var target = weapon.aim(pos, current.enemies(), current.enemyRanks, field, range);
         if (target == null) return false;
         var fired = weapon.fired(battleId, tick);
         weapons.put(pos, fired);
