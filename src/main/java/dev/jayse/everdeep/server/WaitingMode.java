@@ -34,7 +34,7 @@ final class WaitingMode {
         }
         // A successful external change supersedes any cancelled attempt to restore the previous mode.
         persisted.remove(ORIGINAL);
-        data.siege().permanentAccessChanged(member, online);
+        data.siege().votingAccessChanged(member, online);
         data.preparationAccessChanged(member);
     }
 

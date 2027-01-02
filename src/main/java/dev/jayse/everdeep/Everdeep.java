@@ -27,6 +27,7 @@ import dev.jayse.everdeep.server.PusherBlock;
 import dev.jayse.everdeep.server.SiegeServer;
 import dev.jayse.everdeep.server.WeaponBlock;
 import dev.jayse.everdeep.network.RepairPackets;
+import dev.jayse.everdeep.network.ResearchPackets;
 import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Artifacts;
 import dev.jayse.everdeep.siege.Bag;
@@ -123,6 +124,9 @@ public final class Everdeep {
         }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> GolemSignal.register(event, signal -> {
             if (dist == Dist.CLIENT) dev.jayse.everdeep.client.GolemAlert.show(signal);
+        }));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> ResearchPackets.register(event, menu -> {
+            if (dist == Dist.CLIENT) dev.jayse.everdeep.client.ResearchScreen.update(menu);
         }));
         bus.addListener((RegisterPayloadHandlersEvent event) -> RewardPackets.register(event,
                 choice -> {

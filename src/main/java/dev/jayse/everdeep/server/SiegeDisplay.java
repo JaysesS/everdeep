@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.network.GolemSignal;
+import dev.jayse.everdeep.network.ResearchPackets;
 import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
@@ -11,7 +12,12 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Consumer<RewardPackets.Choice> reward,
-                    Consumer<GolemSignal> alert) {
+                    Consumer<GolemSignal> alert, Consumer<ResearchPackets.Menu> research) {
+    SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Consumer<RewardPackets.Choice> reward,
+                 Consumer<GolemSignal> alert) {
+        this(actionBar, chat, reward, alert, ignored -> {});
+    }
+
     static boolean recount(SiegeData data, Participant.Notice notice, UUID player,
                            Consumer<Component> chat, Consumer<Component> actionBar) {
         if (!data.awaitingEnemies()) return false;
@@ -23,6 +29,13 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
 
     void deliver(SiegeData data, Participant.Notice notice, Supplier<Participant> current,
                  Runnable syncMode, Runnable hearts, Runnable settleLoss) {
+        if (notice.research()) {
+            if (notice.event() != Participant.Event.RESEARCH) {
+                chat.accept(ResearchPackets.message(data.siege(), notice.event()));
+            }
+            research.accept(ResearchPackets.Menu.from(data.siege(), current.get(), false));
+            return;
+        }
         var view = notice.view();
         if (notice.permanent()) {
             permanent(data.siege(), current.get(), view.wave().number(), notice);

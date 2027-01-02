@@ -13,6 +13,8 @@ import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.PermanentRewards;
 import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.Projectile;
+import dev.jayse.everdeep.siege.Research;
+import dev.jayse.everdeep.siege.Research.Technology;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Weapon;
 import dev.jayse.everdeep.siege.Wave;
@@ -49,7 +51,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 27;
+    static final int FORMAT = 28;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -74,6 +76,7 @@ public final class SiegeData extends SavedData {
     private final Siege siege;
     private WaveRewards recordedRewards;
     private PermanentRewards recordedPermanent;
+    private Research recordedResearch;
     private long recordedDefeat;
     private Participant.BossReport recordedBoss;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
@@ -175,6 +178,16 @@ public final class SiegeData extends SavedData {
     }
 
     void beforeRewardNotice(Participant.Notice notice, Runnable checkpoint) {
+        if (notice.research()) {
+            var current = siege.research();
+            if (!current.open() && notice.event() == Participant.Event.RESEARCH) return;
+            if (recordedResearch == null || current.revision() != recordedResearch.revision()
+                    || !current.votes().equals(recordedResearch.votes())) {
+                checkpoint.run();
+                recordedResearch = current;
+            }
+            return;
+        }
         if (notice.view().stage() == Siege.Stage.DEFEAT) {
             var current = siege.permanent();
             if (recordedPermanent == null || recordedDefeat != siege.battleId()
@@ -366,6 +379,7 @@ public final class SiegeData extends SavedData {
         }
         if (tag.contains("permanent")) data.siege.restorePermanent(readPermanent(tag.getCompound("permanent"), history.lastBosses()));
         else if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
+        if (tag.contains("research")) data.siege.restoreResearch(readResearch(tag.getCompound("research")));
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }
@@ -685,7 +699,7 @@ public final class SiegeData extends SavedData {
     }
 
     void afterReturn(Participant member, List<Participant> online) {
-        siege.permanentAccessChanged(member, online);
+        siege.votingAccessChanged(member, online);
         siege.view().ifPresent(view -> {
             if (view.stage() == Siege.Stage.PREPARATION) preparationAccessChanged(member);
             else onJoin(member, online);
@@ -698,6 +712,7 @@ public final class SiegeData extends SavedData {
         // PlayerList saves the departing player's inventory immediately after this event.
         // After defeat the roster is empty, but the last voter leaves a paused countdown.
         if (siege.siegeMembers().contains(member.id())
+                || siege.research().open() && remaining.stream().noneMatch(p -> siege.researchAccess(p) == Research.Access.ALLOWED)
                 || siege.permanent().open() && remaining.stream().noneMatch(siege::canChoosePermanent)) checkpoint.run();
         return paused;
     }
@@ -775,6 +790,38 @@ public final class SiegeData extends SavedData {
         var stock = new CompoundTag();
         assets.stock().forEach((item, count) -> stock.putByteArray(item, count.toByteArray()));
         tag.put("stock", stock);
+    }
+
+    private static Research readResearch(CompoundTag tag) {
+        var learned = new HashSet<Technology>();
+        for (var item : tag.getList("learned", Tag.TAG_STRING)) learned.add(Technology.valueOf(item.getAsString()));
+        var votes = new HashMap<UUID, Research.Vote>();
+        for (var item : tag.getList("votes", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) item;
+            votes.put(entry.getUUID("player"), new Research.Vote(entry.getBoolean("support"), entry.getInt("number")));
+        }
+        var target = tag.contains("technology") ? Technology.valueOf(tag.getString("technology")) : null;
+        return new Research(tag.getLong("revision"), learned, target, tag.getInt("ticks"), votes);
+    }
+
+    private static CompoundTag writeResearch(Research research) {
+        var tag = new CompoundTag();
+        tag.putLong("revision", research.revision());
+        var learned = new ListTag();
+        research.learned().stream().sorted().forEach(tech -> learned.add(StringTag.valueOf(tech.name())));
+        tag.put("learned", learned);
+        if (research.technology() != null) tag.putString("technology", research.technology().name());
+        tag.putInt("ticks", research.ticksLeft());
+        var votes = new ListTag();
+        research.votes().forEach((player, vote) -> {
+            var entry = new CompoundTag();
+            entry.putUUID("player", player);
+            entry.putBoolean("support", vote.support());
+            entry.putInt("number", vote.number());
+            votes.add(entry);
+        });
+        tag.put("votes", votes);
+        return tag;
     }
 
     private static PermanentRewards readPermanent(CompoundTag tag, int bosses) {
@@ -936,6 +983,7 @@ public final class SiegeData extends SavedData {
         if (awaitingEnemies()) tag.put("deathsDuringRecount", writeIds(deathsDuringRecount));
         tag.putLong("battleId", siege.battleId());
         tag.put("permanent", writePermanent(siege.permanent()));
+        tag.put("research", writeResearch(siege.research()));
         tag.putBoolean("paused", siege.paused());
         var expeditions = siege.expeditions();
         tag.putLong("miningGeneration", expeditions.generation());

@@ -1,5 +1,6 @@
 package dev.jayse.everdeep.server;
 
+import dev.jayse.everdeep.network.ResearchPackets;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Siege;
 import java.util.List;
@@ -99,6 +100,9 @@ public final class SiegePlayers {
         data.waitingMode.login(player);
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player), online(player.server));
+        if (data.siege().research().open()) {
+            player.sendSystemMessage(ResearchPackets.message(data.siege(), Participant.Event.RESEARCH_OPEN));
+        }
         RecipeAccess.sync(data.siege(), player);
         if (data.siege().view().isPresent()) SiegeDisplay.progress(data.siege(), player::sendSystemMessage);
     }
@@ -126,7 +130,8 @@ public final class SiegePlayers {
     public static Participant member(ServerPlayer player) {
         var display = new SiegeDisplay(message -> player.displayClientMessage(message, true), player::sendSystemMessage,
                 choice -> PacketDistributor.sendToPlayer(player, choice),
-                signal -> PacketDistributor.sendToPlayer(player, signal));
+                signal -> PacketDistributor.sendToPlayer(player, signal),
+                menu -> PacketDistributor.sendToPlayer(player, menu));
         return Participant.online(player.getUUID(), dimension(player.level()), player.isAlive(),
                 player.wonGame, player.isSpectator(), MiningWorlds.awaitingReturn(player),
                 () -> MiningWorlds.returnIfNeeded(player, SiegeData.get(player.server)),
@@ -137,7 +142,11 @@ public final class SiegePlayers {
                     display.deliver(data, notice, () -> member(player),
                             () -> data.waitingMode.apply(player),
                             () -> applyHearts(player, player, data.siege()), () -> restoreCondition(player, data));
-                    if (notice.boss() != null || notice.permanent()
+                    if (notice.announcement() || notice.paused() || notice.event() == Participant.Event.ACCESS
+                            || notice.event() == Participant.Event.PERMANENT_RESULT || notice.boss() != null) {
+                        PacketDistributor.sendToPlayer(player, ResearchPackets.Menu.from(data.siege(), member(player), false));
+                    }
+                    if (notice.boss() != null || notice.permanent() || notice.research()
                             || data.awaitingEnemies() && !notice.paused()) return;
                     if (!notice.paused()) CoreRepairs.refresh(player, notice.view());
                     CoreStorage.refresh(player, notice.view());

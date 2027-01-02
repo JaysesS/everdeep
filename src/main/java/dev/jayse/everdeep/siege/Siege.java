@@ -317,6 +317,7 @@ public final class Siege {
     private final Map<UUID, ObserverOutcome> observerOutcomes = new HashMap<>();
     private final Map<UUID, Integer> lossesBeforeDeath = new HashMap<>();
     private PermanentRewards permanent = PermanentRewards.NONE;
+    private Research research = Research.NONE;
     private final Set<Integer> defeatedBosses = new HashSet<>();
     private List<Participant> bossWitnessesDuringVolley;
     private History history = new History(0, 0);
@@ -1342,6 +1343,7 @@ public final class Siege {
         if (pauseAfterFall) return false;
         boolean lostLivingPlayer = current != null && leaving.alive() && participant(leaving);
         if (pauseIfNeeded(remaining, lostLivingPlayer)) return true;
+        settleResearch(0, remaining);
         if (permanent.open()) advancePermanent(0, remaining, planner.rewardDraw());
         if (!paused) finishIfAllVoted(remaining);
         return false;
@@ -1392,6 +1394,7 @@ public final class Siege {
             online.forEach(this::admit);
         }
         announceAfterReturn(online, online);
+        settleResearch(0, online);
         return !paused;
     }
 
@@ -1446,6 +1449,7 @@ public final class Siege {
         if (paused) member.paused(current);
         else if (current != null) announceAfterReturn(List.of(member), online);
         else if (lastDefeat != null) showDefeat(member, online, true);
+        settleResearch(0, online);
         return admitted;
     }
 
@@ -1461,8 +1465,10 @@ public final class Siege {
             return true;
         }
         if (!paused && current != null && current.stage == Stage.REWARD) member.send(current, false);
-        else if (lastDefeat != null) showDefeat(member, online, false);
-        else onJoin(member, online);
+        else if (lastDefeat != null) {
+            showDefeat(member, online, false);
+            settleResearch(0, online);
+        } else onJoin(member, online);
         return false;
     }
 
@@ -1497,8 +1503,17 @@ public final class Siege {
 
     public boolean advance(int ticks, List<Participant> online) {
         if (ticks < 0) throw new IllegalArgumentException("Negative time");
-        if (paused || current == null || current.stage != Stage.PREPARATION) return false;
+        if (paused) return false;
+        if (current == null) {
+            settleResearch(ticks, online);
+            return false;
+        }
+        if (current.stage != Stage.PREPARATION) return false;
         online.forEach(this::admit);
+        // The end of preparation wins a tie with the research deadline.
+        if (expeditions.changing() || ticks < current.ticksLeft || research.ticksLeft() < current.ticksLeft) {
+            settleResearch(ticks, online);
+        }
         if (expeditions.changing()) return false;
         if (online.isEmpty()) {
             ready.clear();
@@ -1519,6 +1534,10 @@ public final class Siege {
         current = new View(current.center, current.health, current.wave, start ? 0 : remaining,
                 start ? Stage.BATTLE : Stage.PREPARATION, start ? living : Set.of(), Set.of(), 0, Map.of(),
                 current.rewards, current.assets, current.revivals);
+        if ((start || remaining == 0) && research.open()) {
+            research = research.close();
+            reportResearch(online, Participant.Event.RESEARCH_CANCELLED);
+        }
         if (start || notify) notifyPlayers(online, start);
         return start;
     }
@@ -2004,6 +2023,63 @@ public final class Siege {
         return required == null || permanent.unlocked().contains(required);
     }
 
+    public Research research() {
+        return research;
+    }
+
+    public void restoreResearch(Research saved) {
+        research = saved;
+    }
+
+    public Research.Access researchAccess(Participant member) {
+        if (paused) return Research.Access.PAUSED;
+        if (current != null && !preparationOpen()) return Research.Access.WRONG_PHASE;
+        if (member.spectator() && !watchOnly(member.id())) return Research.Access.SPECTATOR;
+        return Research.Access.ALLOWED;
+    }
+
+    private Set<UUID> researchers(List<Participant> online) {
+        return online.stream().filter(p -> researchAccess(p) == Research.Access.ALLOWED)
+                .map(Participant::id).collect(Collectors.toSet());
+    }
+
+    public boolean propose(long revision, UUID player, Research.Technology target, List<Participant> online) {
+        if (revision != research.revision() || !researchers(online).contains(player)) return false;
+        var proposed = research.propose(target, history.researchPoints);
+        if (research == proposed) return false;
+        research = proposed;
+        reportResearch(online, Participant.Event.RESEARCH_OPEN);
+        return true;
+    }
+
+    public boolean voteResearch(long revision, UUID player, boolean support, int number, List<Participant> online) {
+        if (revision != research.revision() || !researchers(online).contains(player)) return false;
+        var voted = research.vote(player, support, number);
+        if (voted == research) return false;
+        research = voted;
+        settleResearch(0, online);
+        return true;
+    }
+
+    private void settleResearch(int ticks, List<Participant> online) {
+        if (!research.open()) return;
+        var previous = research;
+        research = research.advance(ticks, researchers(online), history.researchPoints);
+        if (!research.open()) {
+            if (!previous.learned().equals(research.learned())) {
+                history = history.extraPoints(-research.technology().price());
+            }
+            reportResearch(online, Participant.Event.RESEARCH_RESULT);
+        } else if (ticks == 0 || previous.ticksLeft() != research.ticksLeft() && research.ticksLeft() % 20 == 0) {
+            reportResearch(online, Participant.Event.RESEARCH);
+        }
+    }
+
+    private void reportResearch(List<Participant> online, Participant.Event event) {
+        var notice = new Participant.Notice(current != null ? current : lastDefeat, event);
+        online.forEach(member -> member.receive().accept(notice));
+    }
+
     public PermanentRewards permanent() {
         return permanent;
     }
@@ -2017,7 +2093,9 @@ public final class Siege {
         return permanent.open() && (!member.spectator() || pendingReturns.contains(member.id()));
     }
 
-    public void permanentAccessChanged(Participant member, List<Participant> online) {
+    public void votingAccessChanged(Participant member, List<Participant> online) {
+        if (research.open()) settleResearch(0, online);
+        else if (current == null) reportResearch(List.of(member), Participant.Event.RESEARCH);
         if (!permanent.open()) return;
         if (!settlePermanent(permanent, 0, online, planner.rewardDraw(), null)) {
             member.receive().accept(new Participant.Notice(lastDefeat, Participant.Event.PERMANENT));
