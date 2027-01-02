@@ -30,3 +30,14 @@ Blocked by: 01, 02
 - `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest'` — 356.
 - `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
 - `./gradlew -q build` — проверено 1567, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены начисление и переход между выборами, чтение состояния и вывод результатов в Siege, PermanentRewards, SiegeData, SiegeDisplay, RewardPackets и RewardScreen. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+**Исправление после приёмки 4eb8bbf.** Воспроизведено повторное сообщение о гарантии при обычном возрождении после последнего выбора. До установки ядра возрождение обновляет сведения об итогах, включая список выданного и баланс, без повторного сообщения о гарантии. На обоих игроках проверены выдачи с остатком 3, 5 и 7 очков и два возрождения каждого. Игру не запускали.
+
+- `./gradlew -q test --tests '*PermanentRewardTest' --tests '*FirstBossTest' --tests '*RewardInputTest' --tests '*RewardDeliveryTest' --tests '*OrdinaryDeathTest' --tests '*WaitingModeTest' --tests '*OfflineAllyTest'` — 58.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest'` — 356.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
+- `./gradlew -q build` — проверено 1567, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены маршрут возрождения в Siege и сообщения об итогах в SiegeDisplay. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+## Comments
+
+Приёмка 4eb8bbf выявила повтор сообщения о гарантии при обычном возрождении после завершения выдачи. Баланс не меняется. Работа над 12.04 отложена до исправления.

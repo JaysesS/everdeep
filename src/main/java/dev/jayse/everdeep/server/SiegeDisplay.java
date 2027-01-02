@@ -86,17 +86,15 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (rewards.total() == 0) return;
         if (notice.announcement()) chat.accept(Component.translatable("everdeep.permanent.guaranteed"));
         boolean opening = notice.announcement() || notice.event() == Participant.Event.PERMANENT_RESULT;
-        if (opening && !rewards.granted().isEmpty()) {
+        if ((opening || notice.event() == Participant.Event.UPDATE) && !rewards.granted().isEmpty()) {
             var list = Component.translatable(RewardPackets.permanentTitle(rewards.granted().getFirst()));
             for (int i = 1; i < rewards.granted().size(); i++) {
                 list.append(", ").append(Component.translatable(RewardPackets.permanentTitle(rewards.granted().get(i))));
             }
             chat.accept(Component.translatable("everdeep.permanent.result", list, siege.history().researchPoints()));
         }
-        if (rewards.open()) {
-            if (siege.canChoosePermanent(member)) {
-                reward.accept(RewardPackets.permanent(siege, wave, member.id(), opening));
-            } else reward.accept(RewardPackets.Choice.closed(siege.battleId(), wave));
+        if (siege.canChoosePermanent(member)) {
+            reward.accept(RewardPackets.permanent(siege, wave, member.id(), opening));
         } else reward.accept(RewardPackets.Choice.closed(siege.battleId(), wave));
     }
 

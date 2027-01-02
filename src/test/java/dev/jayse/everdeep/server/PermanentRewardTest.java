@@ -193,6 +193,7 @@ class PermanentRewardTest {
                 .append(", ").append(Component.translatable("everdeep.permanent.points"))
                 .append(", ").append(Component.translatable("everdeep.reward.discount.title"));
         assertEquals(Component.translatable("everdeep.permanent.result", awards, 3L), one.chat.getLast());
+        assertRespawnsKeepResultWithoutAnnouncingAnotherPoint(siege, awards, 3L);
         assertEquals(List.of(CROSSBOW_TURRET, POINTS, DISCOUNT), reload().permanent().granted());
         assertEquals(3, data.siege().history().researchPoints());
         assertEquals(Set.of(CROSSBOW_TURRET, DISCOUNT), data.siege().permanent().unlocked());
@@ -295,6 +296,10 @@ class PermanentRewardTest {
         assertTrue(one.choice().options().isEmpty());
         assertTrue(two.choice().options().isEmpty());
         assertEquals(5, siege.history().researchPoints());
+        var awards = Component.translatable("item.everdeep.master_talisman")
+                .append(", ").append(Component.translatable("everdeep.permanent.points"))
+                .append(", ").append(Component.translatable("everdeep.permanent.points"));
+        assertRespawnsKeepResultWithoutAnnouncingAnotherPoint(siege, awards, 5L);
         assertEquals(5, reload().history().researchPoints());
     }
 
@@ -307,9 +312,30 @@ class PermanentRewardTest {
         assertEquals(one.ballots, two.ballots);
         assertEquals(one.chat.getLast(), two.chat.getLast());
         assertEquals(7, siege.history().researchPoints());
+        var awards = Component.translatable("everdeep.permanent.points")
+                .append(", ").append(Component.translatable("everdeep.permanent.points"))
+                .append(", ").append(Component.translatable("everdeep.permanent.points"));
+        assertRespawnsKeepResultWithoutAnnouncingAnotherPoint(siege, awards, 7L);
         assertEquals(7, SiegeData.load(checkpoints.getLast(), ZOMBIES).siege().history().researchPoints());
         reload().advancePermanent(60 * 20, team, n -> fail());
         assertEquals(7, data.siege().history().researchPoints());
+    }
+
+    private void assertRespawnsKeepResultWithoutAnnouncingAnotherPoint(Siege siege, Component awards, long balance) {
+        var result = Component.translatable("everdeep.permanent.result", awards, balance);
+        var guarantee = Component.translatable("everdeep.permanent.guaranteed");
+        for (var player : List.of(one, two)) {
+            assertEquals(result, player.chat.getLast());
+            assertEquals(1, player.chat.stream().filter(guarantee::equals).count());
+            player.arrive(false);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                player.chat.clear();
+                siege.respawn(player.current(), online());
+                assertFalse(player.chat.contains(guarantee));
+                assertEquals(result, player.chat.getLast());
+                assertEquals(balance, siege.history().researchPoints());
+            }
+        }
     }
 
     @Test

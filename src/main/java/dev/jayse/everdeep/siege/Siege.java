@@ -1462,7 +1462,7 @@ public final class Siege {
             return true;
         }
         if (!paused && current != null && current.stage == Stage.REWARD) member.send(current, false);
-        else if (permanent.open()) showDefeat(member, online, false);
+        else if (lastDefeat != null) showDefeat(member, online, false);
         else onJoin(member, online);
         return false;
     }
