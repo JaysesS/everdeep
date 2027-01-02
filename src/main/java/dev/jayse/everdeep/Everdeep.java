@@ -11,6 +11,7 @@ import dev.jayse.everdeep.gear.GearUpgrade;
 import dev.jayse.everdeep.gear.HandDrillItem;
 import dev.jayse.everdeep.gear.JetpackItem;
 import dev.jayse.everdeep.gear.LavaCoolerItem;
+import dev.jayse.everdeep.gear.PermanentRecipe;
 import dev.jayse.everdeep.gear.WeaponItem;
 import dev.jayse.everdeep.network.CreativeMove;
 import dev.jayse.everdeep.network.CreativePickup;
@@ -75,6 +76,8 @@ public final class Everdeep {
             MENUS.register("bag", () -> IMenuTypeExtension.create(BagMenu::fromNetwork));
     public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GearUpgrade>> BAG_UPGRADE =
             RECIPES.register("bag_upgrade", () -> new SimpleCraftingRecipeSerializer<>(GearUpgrade::new));
+    public static final DeferredHolder<RecipeSerializer<?>, PermanentRecipe.Serializer> PERMANENT_SHAPELESS =
+            RECIPES.register("permanent_shapeless", PermanentRecipe.Serializer::new);
 
     public static final DeferredHolder<EntityType<?>, EntityType<BreachGolem>> BREACH_GOLEM = ENTITIES.register(
             "breach_golem", id -> EntityType.Builder.of(BreachGolem::new, MobCategory.MONSTER)

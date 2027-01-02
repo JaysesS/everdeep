@@ -99,6 +99,7 @@ public final class SiegePlayers {
         data.waitingMode.login(player);
         if (!ObserverReturn.attempt(player, data)) ObserverItems.deliver(player, data);
         data.onJoin(member(player), online(player.server));
+        RecipeAccess.sync(data.siege(), player);
         if (data.siege().view().isPresent()) SiegeDisplay.progress(data.siege(), player::sendSystemMessage);
     }
 
@@ -132,6 +133,7 @@ public final class SiegePlayers {
                 notice -> {
                     var data = SiegeData.get(player.server);
                     data.beforeRewardNotice(notice, () -> data.checkpoint(player.server));
+                    if (RecipeAccess.refreshAfter(notice)) RecipeAccess.sync(data.siege(), player);
                     display.deliver(data, notice, () -> member(player),
                             () -> data.waitingMode.apply(player),
                             () -> applyHearts(player, player, data.siege()), () -> restoreCondition(player, data));

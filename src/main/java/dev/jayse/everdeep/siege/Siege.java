@@ -1999,6 +1999,11 @@ public final class Siege {
         permanent = permanent.unlock(PermanentRewards.Reward.DISCOUNT);
     }
 
+    public boolean canCraft(String output) {
+        var required = PermanentRewards.RECIPES.get(output);
+        return required == null || permanent.unlocked().contains(required);
+    }
+
     public PermanentRewards permanent() {
         return permanent;
     }

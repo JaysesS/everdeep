@@ -4,19 +4,23 @@ import dev.jayse.everdeep.network.RewardPackets.Choice;
 import dev.jayse.everdeep.network.RewardPackets.Vote;
 import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.PermanentRewards;
 import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import dev.jayse.everdeep.siege.Weapon;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +41,7 @@ class PermanentRewardTest {
     private final List<Participant> team = List.of(one.member, two.member);
 
     private final class Player {
+        final Set<ResourceLocation> recipes = new HashSet<>();
         final List<Component> chat = new ArrayList<>();
         final List<Component> banners = new ArrayList<>();
         final List<Choice> ballots = new ArrayList<>();
@@ -48,8 +53,13 @@ class PermanentRewardTest {
             var display = new SiegeDisplay(banners::add, chat::add, ballots::add, c -> {});
             member = new Participant(new UUID(1, id), world, true, false, notice -> {
                 data.beforeRewardNotice(notice, () -> checkpoints.add(data.save(new CompoundTag(), null)));
+                if (RecipeAccess.refreshAfter(notice)) refreshRecipes();
                 display.deliver(data, notice, this::current, syncMode, () -> {}, () -> {});
             });
+        }
+
+        void refreshRecipes() {
+            RecipeAccess.sync(data.siege(), recipes::contains, recipes::addAll, recipes::removeAll);
         }
 
         Participant current() {
@@ -238,6 +248,7 @@ class PermanentRewardTest {
             assertEquals(-1, one.choice().selected());
         }
         var outcome = SiegeMessages.phase(siege.lastDefeat().orElseThrow(), one.member.id());
+        assertEquals(Set.of(ResourceLocation.parse("everdeep:crossbow_turret")), one.recipes);
         var progress = Component.translatable("everdeep.boss.progress", wave == 1 ? 0 : 2, siege.history().researchPoints());
         var result = Component.translatable("everdeep.permanent.result",
                 Component.translatable("block.everdeep.crossbow_turret"), siege.history().researchPoints());
@@ -712,5 +723,81 @@ class PermanentRewardTest {
             items--;
             return true;
         }
+    }
+
+    @Test
+    void theTeamCanRebuildAllThreeWeaponsButDoesNotGetThemBackOnDefeat() {
+        var turret = "everdeep:crossbow_turret";
+        var launcher = "everdeep:stone_launcher";
+        var pusher = "everdeep:piston_pusher";
+        var ids = List.of(turret, launcher, pusher);
+        var book = ids.stream().map(ResourceLocation::parse).toList();
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        assertTrue(ids.stream().noneMatch(siege::canCraft));
+        assertTrue(one.recipes.isEmpty());
+        choose(CROSSBOW_TURRET);
+        assertEquals(Set.of(book.getFirst()), one.recipes);
+        assertEquals(one.recipes, two.recipes);
+        assertTrue(siege.canCraft(turret));
+        assertFalse(siege.canCraft(launcher));
+        assertFalse(siege.canCraft(pusher));
+        choose(STONE_LAUNCHER);
+        assertEquals(Set.copyOf(book.subList(0, 2)), two.recipes);
+        assertTrue(siege.canCraft(launcher));
+        assertFalse(siege.canCraft(pusher));
+        choose(PISTON_PUSHER);
+        assertEquals(Set.copyOf(book), one.recipes);
+        assertEquals(one.recipes, two.recipes);
+        assertTrue(ids.stream().allMatch(siege::canCraft));
+        one.arrive(false);
+        two.arrive(false);
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
+        var target = new Siege.Target(core, new Cell(0, 67, 0));
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Site(), team));
+        int x = 3;
+        for (var kind : Weapon.Kind.values()) {
+            assertTrue(siege.installWeapon(one.member, new Cell(x++, 68, 0), kind,
+                    GearRarity.COMMON, 0, () -> true));
+        }
+        assertEquals(3, siege.installedWeapons().size());
+        var solo = List.of(one.member);
+        assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), solo));
+        assertTrue(siege.defenderDied(one.member.id()));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+        assertTrue(siege.installedWeapons().isEmpty());
+        assertTrue(siege.votePermanent(siege.battleId(), 1, 1, one.member.id(), 0, 1, solo, n -> fail()));
+        one.arrive(false);
+        siege = reload();
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Site(), team));
+        var newcomer = new Player(3, OVERWORLD);
+        data.onJoin(newcomer.member, List.of(one.member, two.member, newcomer.member));
+        newcomer.refreshRecipes();
+        assertEquals(Set.copyOf(book), newcomer.recipes);
+        assertTrue(siege.installedWeapons().isEmpty());
+        assertEquals(BaseAssets.EMPTY, siege.view().orElseThrow().assets());
+        assertTrue(ids.stream().allMatch(siege::canCraft));
+        var separate = new Siege(ZOMBIES);
+        assertTrue(ids.stream().noneMatch(separate::canCraft));
+        var unrelated = ResourceLocation.parse("minecraft:stick");
+        newcomer.recipes.add(unrelated);
+        RecipeAccess.sync(separate, newcomer.recipes::contains, r -> fail(), newcomer.recipes::removeAll);
+        assertEquals(Set.of(unrelated), newcomer.recipes);
+    }
+
+    @Test
+    void aRecipeSettledByTheFirstReturningPlayerIsInTheBookOnLogin() {
+        var siege = lose(0);
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        siege.disconnected(one.member, List.of(two.member));
+        siege.disconnected(two.member, List.of());
+        reload();
+        data.onJoin(one.member, List.of(one.member));
+        one.refreshRecipes();
+        assertEquals(Set.of(ResourceLocation.parse("everdeep:crossbow_turret")), one.recipes);
+        data.onJoin(two.member, team);
+        two.refreshRecipes();
+        assertEquals(one.recipes, two.recipes);
+        RecipeAccess.sync(data.siege(), two.recipes::contains, r -> fail(), r -> fail());
     }
 }

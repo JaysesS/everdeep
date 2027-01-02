@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.Everdeep;
+import dev.jayse.everdeep.server.RecipeAccess;
 import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Siege;
 import net.minecraft.core.HolderLookup;
@@ -25,7 +26,8 @@ public final class GearUpgrade extends CustomRecipe implements GearRarity.Crafti
 
     @Override
     public boolean matches(CraftingInput input, Level level) {
-        return !result(input).isEmpty();
+        var output = result(input);
+        return !output.isEmpty() && RecipeAccess.allows(level, output);
     }
 
     @Override

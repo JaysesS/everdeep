@@ -1,12 +1,15 @@
 package dev.jayse.everdeep.gear;
 
 import dev.jayse.everdeep.siege.GearRarity;
+import dev.jayse.everdeep.siege.PermanentRewards;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Weapon;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
@@ -15,6 +18,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.gear.GearResources.json;
+import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WeaponResourcesTest {
@@ -23,7 +27,7 @@ class WeaponResourcesTest {
     void theUnlockedRecipeCreatesOneWeaponAndFourUpgradesKeepItsId(String weapon, String partId,
                                                                   int planks, int ingots) throws IOException {
         var recipe = json("data/everdeep/recipe/" + weapon);
-        assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
+        assertEquals("everdeep:permanent_shapeless", recipe.get("type").getAsString());
         var ingredients = new ArrayList<String>();
         recipe.getAsJsonArray("ingredients").forEach(i -> {
             var part = i.getAsJsonObject();
@@ -38,6 +42,12 @@ class WeaponResourcesTest {
         assertFalse(result.has("components"));
         var id = "everdeep:" + weapon;
         assertEquals(id, result.get("id").getAsString());
+        var closed = new Siege(ZOMBIES);
+        assertFalse(closed.canCraft(id));
+        var opened = new Siege(ZOMBIES);
+        var reward = PermanentRewards.Reward.valueOf(weapon.toUpperCase(java.util.Locale.ROOT));
+        opened.restorePermanent(new PermanentRewards(Set.of(reward), List.of(), 0, Map.of(), List.of(), 0));
+        assertTrue(opened.canCraft(id));
         var table = GearResources.tableFor(id);
         var item = new CompoundTag();
         item.putString("id", id);
@@ -48,7 +58,11 @@ class WeaponResourcesTest {
             material.putString("id", rarity.upgradeMaterial().orElse("minecraft:netherite_ingot"));
             var next = Siege.upgradeGear(List.of(item, material), table);
             if (rarity == GearRarity.LEGENDARY) assertTrue(next.isEmpty());
-            else item = next.orElseThrow();
+            else {
+                item = next.orElseThrow();
+                assertTrue(opened.canCraft(table.id(item)));
+                assertFalse(closed.canCraft(table.id(item)));
+            }
         }
     }
 

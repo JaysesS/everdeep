@@ -18,6 +18,11 @@ public record PermanentRewards(Set<Reward> unlocked, List<Reward> options, int t
 
     public record Vote(Reward reward, int number) {}
 
+    public static final Map<String, Reward> RECIPES = Map.of(
+            "everdeep:crossbow_turret", Reward.CROSSBOW_TURRET,
+            "everdeep:stone_launcher", Reward.STONE_LAUNCHER,
+            "everdeep:piston_pusher", Reward.PISTON_PUSHER);
+
     static final PermanentRewards NONE = new PermanentRewards(Set.of(), List.of(), 0, Map.of(), List.of(), 0);
 
     public PermanentRewards {
