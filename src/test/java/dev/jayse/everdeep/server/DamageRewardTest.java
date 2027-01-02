@@ -199,6 +199,18 @@ class DamageRewardTest {
     }
 
     @Test
+    void aLegacyMistWithOnlyItsVanillaOwnerStillBelongsToAnOfflineDefender() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        double boosted = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
+        assertTrue(boosted > 4);
+        assertFalse(siege.disconnected(team.getFirst(), List.of(team.getLast())));
+        ProjectileAccess oldCloud = () -> one;
+        assertEquals(boosted, hit(enemy, TrapDamage.projectile(oldCloud, new CompoundTag())), 1e-5);
+        assertEquals(4, hit(enemy, TrapDamage.projectile(() -> new UUID(88, 42), new CompoundTag())));
+    }
+
+    @Test
     void theFirstInstantDamageFromAMistRemembersItsDispenserOrShooterAcrossReload() {
         earnDamage(fight());
         var enemies = fight();
@@ -218,16 +230,16 @@ class DamageRewardTest {
         TrapDamage.spill(playerPotion, fromPlayer);
         TrapDamage.spill(TrapDamage.projectile(() -> null, saved.copy()), fromTrap);
         for (var enemy : enemies) {
-            assertEquals(boosted, hit(enemy, TrapDamage.cloud(fromTrap, null)));
-            assertEquals(boosted, hit(enemy, TrapDamage.cloud(fromPlayer, null)));
-            assertEquals(4, hit(enemy, TrapDamage.cloud(new CompoundTag(), null)));
+            assertEquals(boosted, hit(enemy, TrapDamage.projectile(() -> null, fromTrap)));
+            assertEquals(boosted, hit(enemy, TrapDamage.projectile(() -> null, fromPlayer)));
+            assertEquals(4, hit(enemy, TrapDamage.projectile(() -> null, new CompoundTag())));
         }
         reloadAndResumeAs(two);
-        assertEquals(boosted, hit(enemies.getFirst(), TrapDamage.cloud(fromPlayer.copy(), null)));
+        assertEquals(boosted, hit(enemies.getFirst(), TrapDamage.projectile(() -> null, fromPlayer.copy())));
         assertTrue(siege.defenderDied(team.getFirst()));
-        assertEquals(4, hit(enemies.getFirst(), TrapDamage.cloud(fromPlayer, one)));
-        assertEquals(4, hit(enemies.getFirst(), TrapDamage.cloud(fromPlayer.copy(), null)));
-        assertEquals(boosted, hit(enemies.getFirst(), TrapDamage.cloud(fromTrap.copy(), null)));
+        assertEquals(4, hit(enemies.getFirst(), TrapDamage.projectile(() -> one, fromPlayer)));
+        assertEquals(4, hit(enemies.getFirst(), TrapDamage.projectile(() -> null, fromPlayer.copy())));
+        assertEquals(boosted, hit(enemies.getFirst(), TrapDamage.projectile(() -> null, fromTrap.copy())));
     }
 
     @Test

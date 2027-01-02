@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
-import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -50,8 +49,9 @@ public final class TrapDamage {
         return new Attack(attacker, trap, false);
     }
 
-    static Attack projectile(ProjectileAccess arrow, CompoundTag saved) {
-        return new Attack(arrow.everdeep$ownerId(), saved.getBoolean(TRAP), true);
+    static Attack projectile(ProjectileAccess source, CompoundTag saved) {
+        UUID owner = saved.hasUUID(THROWER) ? saved.getUUID(THROWER) : source.everdeep$ownerId();
+        return new Attack(owner, saved.getBoolean(TRAP), true);
     }
 
     public static void spill(Projectile potion, Entity cloud) {
@@ -61,10 +61,6 @@ public final class TrapDamage {
     static void spill(Attack potion, CompoundTag saved) {
         if (potion.attacker() != null) saved.putUUID(THROWER, potion.attacker());
         if (potion.trap()) saved.putBoolean(TRAP, true);
-    }
-
-    static Attack cloud(CompoundTag saved, UUID owner) {
-        return new Attack(saved.hasUUID(THROWER) ? saved.getUUID(THROWER) : owner, saved.getBoolean(TRAP), true);
     }
 
     static Attack tnt(CompoundTag saved) {
@@ -137,10 +133,8 @@ public final class TrapDamage {
 
     private static Attack launchSource(Entity direct) {
         return switch (direct) {
-            case Projectile shot -> projectile((ProjectileAccess) shot, shot.getPersistentData());
+            case ProjectileAccess source -> projectile(source, direct.getPersistentData());
             case PrimedTnt tnt -> tnt(tnt.getPersistentData());
-            case AreaEffectCloud mist -> cloud(mist.getPersistentData(),
-                    mist.getOwner() instanceof ServerPlayer player ? player.getUUID() : null);
             case null, default -> null;
         };
     }
