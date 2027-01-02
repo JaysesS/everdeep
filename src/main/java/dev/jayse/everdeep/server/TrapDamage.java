@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -41,26 +42,34 @@ public final class TrapDamage {
         }
     }
 
-    record Attack(UUID attacker, boolean trap) {}
+    record Attack(UUID attacker, boolean trap, boolean launched) {}
+
+    static Attack direct(UUID attacker, boolean trap) {
+        return new Attack(attacker, trap, false);
+    }
 
     static Attack projectile(ProjectileAccess arrow, CompoundTag saved) {
-        return new Attack(arrow.everdeep$ownerId(), saved.getBoolean(TRAP));
+        return new Attack(arrow.everdeep$ownerId(), saved.getBoolean(TRAP), true);
     }
 
     static Attack tnt(CompoundTag saved) {
-        return new Attack(saved.hasUUID(IGNITER) ? saved.getUUID(IGNITER) : null, saved.getBoolean(TRAP));
+        return new Attack(saved.hasUUID(IGNITER) ? saved.getUUID(IGNITER) : null, saved.getBoolean(TRAP), true);
     }
 
     // onBlockExploded replaces TNT with air before wasExploded spawns its primed entity.
     private record Chain(ServerLevel level, BlockPos pos, boolean marked, UUID igniter) {}
 
     public static void explode(ServerLevel level, BlockPos pos, Explosion explosion, Runnable action) {
-        UUID igniter = switch (explosion.getDirectSourceEntity()) {
-            case PrimedTnt tnt -> tnt(tnt.getPersistentData()).attacker();
-            case Projectile shot -> ((ProjectileAccess) shot).everdeep$ownerId();
-            case null, default -> null;
-        };
-        chain(level, pos, BaseConstruction.marked(level, pos), igniter, action);
+        var source = launchSource(explosion.getDirectSourceEntity());
+        chain(level, pos, BaseConstruction.marked(level, pos), source == null ? null : source.attacker(), action);
+    }
+
+    public static void ignite(ServerLevel level, BlockPos pos, Projectile shot, Runnable action) {
+        ignite(level, pos, BaseConstruction.marked(level, pos), launchSource(shot), action);
+    }
+
+    static void ignite(ServerLevel level, BlockPos pos, boolean marked, Attack source, Runnable action) {
+        chain(level, pos, marked || source.trap(), source.attacker(), action);
     }
 
     static void chain(ServerLevel level, BlockPos pos, boolean marked, UUID igniter, Runnable action) {
@@ -105,15 +114,22 @@ public final class TrapDamage {
     }
 
     static Attack source(ServerLevel level, Entity target, DamageSource source) {
-        return switch (source.getDirectEntity()) {
+        var launch = launchSource(source.getDirectEntity());
+        if (launch != null) return launch;
+        return direct(source.getEntity() instanceof ServerPlayer player ? player.getUUID() : null,
+                causedByTrap(level, target, source));
+    }
+
+    private static Attack launchSource(Entity direct) {
+        return switch (direct) {
             case Projectile shot -> projectile((ProjectileAccess) shot, shot.getPersistentData());
             case PrimedTnt tnt -> tnt(tnt.getPersistentData());
-            case null, default -> new Attack(null, causedByTrap(level, target, source));
+            case null, default -> null;
         };
     }
 
     @SuppressWarnings("deprecation") // Match the exact support cell that Entity.move passed to the block.
-    static boolean causedByTrap(ServerLevel level, Entity target, DamageSource source) {
+    private static boolean causedByTrap(ServerLevel level, Entity target, DamageSource source) {
         var direct = source.getDirectEntity();
         if (direct instanceof FallingBlockEntity block) return BaseConstruction.marked(block);
         if (source.is(DamageTypes.HOT_FLOOR) || source.is(DamageTypes.STALAGMITE)) {

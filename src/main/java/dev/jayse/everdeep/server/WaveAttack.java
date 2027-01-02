@@ -237,16 +237,26 @@ final class WaveAttack {
         }
         var source = event.getSource();
         var player = source.getEntity() instanceof ServerPlayer owner ? owner : null;
-        if (player != null && SiegePause.restricted(player)) {
+        boolean restricted = player != null && SiegePause.restricted(player);
+        if (!target.getTags().contains(WAVE)) {
+            if (restricted) event.setCanceled(true);
+            return;
+        }
+        var data = SiegeData.get(level.getServer());
+        if (!data.readable()) return;
+        var attack = TrapDamage.source(level, target, source);
+        applyDamage(event, data.siege(), battleOf(target), target.getUUID(), restricted, attack);
+    }
+
+    static void applyDamage(LivingIncomingDamageEvent event, Siege siege, long battle, UUID target,
+                            boolean restricted, TrapDamage.Attack attack) {
+        // A shot in flight or an armed charge is no longer an action by the player.
+        if (siege.paused() || restricted && !attack.launched()) {
             event.setCanceled(true);
             return;
         }
-        if (!target.getTags().contains(WAVE)) return;
-        // A trap can still belong to the team after its igniter dies.
-        var attack = TrapDamage.source(level, target, source);
-        UUID attacker = player == null ? attack.attacker() : player.getUUID();
-        if (attacker == null && !attack.trap()) return;
-        event.setAmount(incoming(level, target, event.getAmount(), attacker, attack.trap()));
+        if (attack.attacker() == null && !attack.trap()) return;
+        event.setAmount((float) siege.incomingDamage(battle, target, event.getAmount(), attack.attacker(), attack.trap()));
     }
 
     static float incoming(ServerLevel level, Entity target, float amount, UUID attacker, boolean trap) {

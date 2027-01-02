@@ -24,6 +24,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -66,10 +68,14 @@ class DamageRewardTest {
     }
 
     private void reloadAndResume() {
+        reloadAndResumeAs(one);
+    }
+
+    private void reloadAndResumeAs(UUID defender) {
         var saved = new SiegeData(siege).save(new CompoundTag(), null);
         siege = SiegeData.load(saved, ZOMBIES).siege();
         assertTrue(siege.pauseIfNeeded(List.of()));
-        assertTrue(siege.resume(one, siege.battleId(), team));
+        assertTrue(siege.resume(defender, siege.battleId(), team));
     }
 
     @Test
@@ -130,13 +136,70 @@ class DamageRewardTest {
         assertTrue(before > 4);
         assertFalse(siege.disconnected(team.getFirst(), List.of(team.getLast())));
         ProjectileAccess arrow = () -> one;
-        assertEquals(before, hit(enemy, TrapDamage.projectile(arrow, new CompoundTag())));
+        assertEquals(before, hit(enemy, TrapDamage.projectile(arrow, new CompoundTag())), 1e-5);
         assertEquals(before, siege.incomingDamage(battle, enemy, 4, two, true));
         assertEquals(4, siege.incomingDamage(battle, enemy, 4, null, false));
     }
 
     private double hit(UUID target, TrapDamage.Attack source) {
-        return siege.incomingDamage(siege.battleId(), target, 4, source.attacker(), source.trap());
+        return hit(target, source, false);
+    }
+
+    private float hit(UUID target, TrapDamage.Attack source, boolean restricted) {
+        var event = new LivingIncomingDamageEvent(null, new DamageContainer(mock(DamageSource.class), 4));
+        WaveAttack.applyDamage(event, siege, siege.battleId(), target, restricted, source);
+        return event.isCanceled() ? 0 : event.getAmount();
+    }
+
+    @Test
+    void aDefendersDeathBlocksNewAttacksButCannotDisarmAnAlreadyLitTeamCharge() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        var pos = new BlockPos(2, 68, 0);
+        var charge = new CompoundTag();
+        var ordinary = new CompoundTag();
+        TrapDamage.prime(null, pos, true, one, charge);
+        TrapDamage.prime(null, pos.above(), false, one, ordinary);
+        var armed = TrapDamage.tnt(charge);
+        double boosted = hit(enemy, armed);
+        assertTrue(boosted > 4);
+        assertTrue(siege.defenderDied(team.getFirst()));
+        assertTrue(siege.watchOnly(one));
+        assertEquals(0, hit(enemy, TrapDamage.direct(one, false), true));
+        assertEquals(boosted, hit(enemy, armed, true));
+        assertEquals(4, hit(enemy, TrapDamage.tnt(ordinary), true));
+        reloadAndResumeAs(two);
+        assertTrue(siege.watchOnly(one));
+        assertEquals(boosted, hit(enemy, TrapDamage.tnt(charge.copy())));
+        assertEquals(4, hit(enemy, TrapDamage.tnt(ordinary.copy())));
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        assertEquals(0, hit(enemy, armed, true));
+    }
+
+    @Test
+    void aFireArrowIgnitesTntAfterItsShooterLogsOut() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        var pos = new BlockPos(2, 68, 0);
+        var arrow = TrapDamage.projectile(() -> one, new CompoundTag());
+        var charge = new CompoundTag();
+        assertFalse(siege.disconnected(team.getFirst(), List.of(team.getLast())));
+        double arrowDamage = hit(enemy, arrow);
+        assertTrue(arrowDamage > 4);
+        TrapDamage.ignite(null, pos, false, arrow, () ->
+                TrapDamage.prime(null, pos, false, null, charge));
+        assertEquals(arrowDamage, hit(enemy, TrapDamage.tnt(charge.copy())));
+
+        var dispenser = new BlockSource(null, pos.west(), null, null);
+        var saved = new CompoundTag();
+        TrapDamage.dispense(dispenser, () -> {
+            TrapDamage.markLaunch(null, pos, dispenser.pos()::equals, saved);
+            return true;
+        });
+        var next = new CompoundTag();
+        TrapDamage.ignite(null, pos, false, TrapDamage.projectile(() -> null, saved.copy()), () ->
+                TrapDamage.prime(null, pos, false, null, next));
+        assertEquals(arrowDamage, hit(enemy, TrapDamage.tnt(next.copy())));
     }
 
     @Test
@@ -151,9 +214,9 @@ class DamageRewardTest {
             TrapDamage.prime(null, pos.above(), false, null, other);
             TrapDamage.prime(null, pos, false, null, second);
         });
-        double player = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
-        assertTrue(player > 4);
-        assertEquals(player, hit(enemy, TrapDamage.tnt(second.copy())));
+        double defenderDamage = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
+        assertTrue(defenderDamage > 4);
+        assertEquals(defenderDamage, hit(enemy, TrapDamage.tnt(second.copy())), 1e-5);
         assertEquals(4, hit(enemy, TrapDamage.tnt(other)));
         var later = new CompoundTag();
         TrapDamage.prime(null, pos, false, null, later);
@@ -168,19 +231,19 @@ class DamageRewardTest {
         var first = new CompoundTag();
         TrapDamage.prime(null, pos, false, one, first);
         var loaded = TrapDamage.tnt(first.copy());
-        double player = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
-        assertTrue(player > 4);
-        assertEquals(player, hit(enemy, loaded));
+        double defenderDamage = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
+        assertTrue(defenderDamage > 4);
+        assertEquals(defenderDamage, hit(enemy, loaded), 1e-5);
         var second = new CompoundTag();
         TrapDamage.chain(null, pos.above(), false, loaded.attacker(), () ->
                 TrapDamage.prime(null, pos.above(), false, null, second));
-        assertEquals(player, hit(enemy, TrapDamage.tnt(second.copy())));
+        assertEquals(defenderDamage, hit(enemy, TrapDamage.tnt(second.copy())), 1e-5);
         assertTrue(siege.defenderDied(team.getFirst()));
         assertEquals(4, hit(enemy, loaded));
         assertEquals(4, hit(enemy, TrapDamage.tnt(second)));
         var marked = new CompoundTag();
         TrapDamage.prime(null, pos, true, one, marked);
-        assertEquals(player, hit(enemy, TrapDamage.tnt(marked.copy())));
+        assertEquals(defenderDamage, hit(enemy, TrapDamage.tnt(marked.copy())), 1e-5);
     }
 
     @Test
@@ -308,9 +371,9 @@ class DamageRewardTest {
         TrapDamage.markLaunch(null, shot, pos::equals, ordinary);
         assertEquals(4, hit(enemy, TrapDamage.projectile(() -> null, ordinary)));
         double base = 4;
-        double player = siege.incomingDamage(siege.battleId(), enemy, base, one, false);
-        assertTrue(player > base);
-        assertEquals(player, hit(enemy, TrapDamage.projectile(() -> null, arrow.copy())));
-        assertEquals(player, hit(enemy, TrapDamage.projectile(() -> new UUID(42, 0), arrow.copy())));
+        double defenderDamage = siege.incomingDamage(siege.battleId(), enemy, base, one, false);
+        assertTrue(defenderDamage > base);
+        assertEquals(defenderDamage, hit(enemy, TrapDamage.projectile(() -> null, arrow.copy())), 1e-5);
+        assertEquals(defenderDamage, hit(enemy, TrapDamage.projectile(() -> new UUID(42, 0), arrow.copy())), 1e-5);
     }
 }

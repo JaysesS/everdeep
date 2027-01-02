@@ -6,7 +6,7 @@
   "mixins": ["BlockItemMixin", "LevelChunkMixin", "LevelMixin", "FallingBlockMixin", "MiningStorageMixin", "ServerAccess", "PlayerListMixin", "PausedWorldMixin", "PausedPlayerMixin", "JetpackMixin", "GameModeMixin", "WaveRemovalMixin", "EntityStorageMixin", "NavigationAccess", "ClimberAccess", "BagPickupMixin", "ArtifactInventoryMixin", "ArtifactMenuMixin", "CreativeSlotMixin",
     "AllayItemMixin", "StandItemMixin", "MerchantPaymentMixin", "RecipeInputsMixin", "MiningInventoryMixin",
     "EquipmentAccess", "ToolWearMixin", "FurnaceOutputMixin", "CrafterOutputMixin",
-    "ContactTrapMixin", "TrapDispenserMixin", "TrapExplosionMixin", "ProjectileAccess"],
+    "ContactTrapMixin", "TrapDispenserMixin", "TrapExplosionMixin", "TrapIgnitionMixin", "ProjectileAccess"],
   "client": ["MenuAccess"],
   "injectors": {
     "defaultRequire": 1
