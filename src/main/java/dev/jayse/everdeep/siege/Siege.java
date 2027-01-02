@@ -2008,6 +2008,12 @@ public final class Siege {
         return permanent.open() && (!member.spectator() || pendingReturns.contains(member.id()));
     }
 
+    public void permanentAccessChanged(Participant member, List<Participant> online) {
+        if (!permanent.open()) return;
+        advancePermanent(0, online, planner.rewardDraw());
+        if (permanent.open()) member.receive().accept(new Participant.Notice(lastDefeat, Participant.Event.PERMANENT));
+    }
+
     public boolean votePermanent(long ballot, int wave, int round, UUID player, int option, int number,
                                  List<Participant> online, IntUnaryOperator draw) {
         if (!permanent.open() || ballot != battleId || lastDefeat == null

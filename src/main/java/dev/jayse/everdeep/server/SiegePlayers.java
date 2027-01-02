@@ -69,7 +69,7 @@ public final class SiegePlayers {
 
     public static void modeChanged(ServerPlayer player) {
         SiegeData.get(player.server).waitingMode.changed(member(player),
-                player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
+                player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG), online(player.server));
     }
 
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {

@@ -92,6 +92,19 @@ class RewardInputTest {
     }
 
     @Test
+    void aTemporaryLossOfAccessDoesNotCancelEscape() {
+        var input = new RewardInput();
+        var vote = new Vote(5, 1, -1, 0, 1);
+        var options = List.of("POINTS", "CROSSBOW_TURRET");
+        input.receive(new Choice(vote, 60, options, true));
+        input.dismiss();
+        input.receive(Choice.closed(5, 1));
+        var restored = new Choice(vote, 1, options, false);
+        input.receive(restored);
+        assertFalse(restored.shouldShow(true, input.dismissed()));
+    }
+
+    @Test
     void dismissalAndSubmittedNumbersEndWithTheBallotOrTheConnection() {
         var input = new RewardInput();
         var options = List.of("CORE", "HEART", "DAMAGE");

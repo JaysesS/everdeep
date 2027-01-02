@@ -671,10 +671,6 @@ public final class SiegeData extends SavedData {
 
     void preparationAccessChanged(Participant member) {
         if (!readable()) return;
-        if (siege.permanent().open() && !siege.canChoosePermanent(member)) {
-            member.receive().accept(new Participant.Notice(siege.lastDefeat().orElseThrow(), Participant.Event.PERMANENT));
-            return;
-        }
         siege.view().filter(view -> view.stage() == Siege.Stage.PREPARATION).ifPresent(view -> {
             if (siege.paused()) {
                 member.paused(view);
@@ -686,6 +682,7 @@ public final class SiegeData extends SavedData {
     }
 
     void afterReturn(Participant member, List<Participant> online) {
+        siege.permanentAccessChanged(member, online);
         siege.view().ifPresent(view -> {
             if (view.stage() == Siege.Stage.PREPARATION) preparationAccessChanged(member);
             else onJoin(member, online);

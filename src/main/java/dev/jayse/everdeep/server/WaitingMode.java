@@ -2,6 +2,7 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Participant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -21,6 +22,10 @@ final class WaitingMode {
     }
 
     void changed(Participant member, CompoundTag persisted) {
+        changed(member, persisted, List.of(member));
+    }
+
+    void changed(Participant member, CompoundTag persisted, List<Participant> online) {
         if (!data.readable() || data.siege().watchOnly(member.id())) return;
         if (changing.contains(member.id())) {
             // An announcement can restore access after its roster was fixed. It already sends the controls.
@@ -29,6 +34,7 @@ final class WaitingMode {
         }
         // A successful external change supersedes any cancelled attempt to restore the previous mode.
         persisted.remove(ORIGINAL);
+        data.siege().permanentAccessChanged(member, online);
         data.preparationAccessChanged(member);
     }
 

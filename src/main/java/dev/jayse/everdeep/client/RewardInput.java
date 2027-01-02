@@ -10,7 +10,8 @@ final class RewardInput {
     private boolean dismissed;
 
     void receive(Choice choice) {
-        if (choice.open() || choice.options().isEmpty() || choice.ballot() != ballot) {
+        // A temporary loss of voting rights hides the screen but does not start a new ballot.
+        if (choice.open() || choice.ballot() != ballot) {
             clear();
             ballot = choice.ballot();
         }

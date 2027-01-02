@@ -41,6 +41,15 @@ Blocked by: [Поражение 03](../../defeat/issues/03-last-defender.md), [�
 - `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
 - `./gradlew -q build` — проверено 1552, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены пересчёт до объявления, доставка, режим зрителя и проверка номеров в Siege, SiegeDisplay, SiegeData и PermanentRewards. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
+**Исправление после приёмки 14c4e50.** Воспроизведены и исправлены смена решающего голоса до следующего тика, отсутствие кнопок при возврате за 19 тиков до конца, лишние кнопки при отменённом восстановлении режима и потеря Esc. Пересчёт по полному составу и сверка кнопок выполняются сразу при смене режима и после возврата, включая отмену восстановления. Закрытие по Esc действует до нового объявления. При проверке жеребьёвки и итога сверяем фактическую ширину предложения и баланс до голосования.
+
+- `./gradlew -q test --tests '*PermanentRewardTest' --tests '*RewardDeliveryTest' --tests '*OrdinaryDeathTest' --tests '*RewardInputTest' --tests '*RewardChoiceTest' --tests '*WaitingModeTest'` — 43.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest'` — 345.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
+- `./gradlew -q build` — проверено 1556, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены вызовы при смене режима и переносе, обработка обновления в Siege, WaitingMode, SiegePlayers, SiegeData и RewardInput. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
 ## Comments
 
 Приёмка a4727f8 обнаружила, что при входе уже голосовавшего до немедленного итога приходят устаревшие кнопки. При обычном возрождении повторно объявляется гарантия и сбрасывается закрытие экрана. Зависимые 12.03, 12.05–07 ждут исправления.
+
+Повторная приёмка 14c4e50 выявила расхождение кнопок и допуска при смене режима, несвоевременный итог и потерю Esc. Зависимые задачи ждут исправления.

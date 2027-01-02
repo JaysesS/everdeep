@@ -35,6 +35,7 @@ class PermanentRewardTest {
         final List<Component> chat = new ArrayList<>();
         final List<Choice> ballots = new ArrayList<>();
         final Participant member;
+        boolean spectator;
 
         Player(int id, Siege.Dimension world) {
             var display = new SiegeDisplay(c -> {}, chat::add, ballots::add, c -> {});
@@ -44,8 +45,26 @@ class PermanentRewardTest {
             });
         }
 
-        Participant current() { return member; }
+        Participant current() {
+            return spectator ? new Participant(member.id(), member.dimension(), true, true, member.receive()) : member;
+        }
+
+        void arrive(boolean cancelled) {
+            assertTrue(data.siege().returnAfterDefeat(member.id(), null, core,
+                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+            DefeatReturn.arrived(data, () -> spectator = cancelled, this::current, PermanentRewardTest.this::online);
+        }
+
+        void watch(boolean value) {
+            spectator = value;
+            data.waitingMode.changed(current(), new CompoundTag(), online());
+        }
+
         Choice choice() { return ballots.getLast(); }
+    }
+
+    private List<Participant> online() {
+        return List.of(one.current(), two.current());
     }
 
     private Siege lose(int cleared) {
@@ -164,6 +183,47 @@ class PermanentRewardTest {
     }
 
     @Test
+    void changingTheRemainingVoterToSpectatorImmediatelyLocksTheResult() {
+        var siege = lose(0);
+        one.arrive(false);
+        two.arrive(false);
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        var change = one.choice().vote(0);
+        two.watch(true);
+        assertTrue(two.choice().options().isEmpty());
+        assertFalse(siege.votePermanent(change.ballot(), change.wave(), change.round(), one.member.id(),
+                change.option(), change.number(), online(), n -> fail()));
+        assertEquals(CROSSBOW_TURRET, siege.permanent().result());
+    }
+
+    @Test
+    void nineteenTicksAreEnoughToRegainTheButtonsAndCastAVote() {
+        var siege = lose(0);
+        one.arrive(false);
+        two.arrive(false);
+        siege.advancePermanent(siege.permanent().ticksLeft() - 19, team, n -> fail());
+        two.watch(true);
+        assertTrue(two.choice().options().isEmpty());
+        two.watch(false);
+        assertFalse(two.choice().options().isEmpty());
+        assertEquals(1, two.choice().seconds());
+        assertTrue(vote(two, two.choice().vote(1), n -> fail()));
+        siege.advancePermanent(19, team, n -> fail());
+        assertEquals(CROSSBOW_TURRET, siege.permanent().result());
+    }
+
+    @Test
+    void cancelledRestorationOnArrivalRemovesUnavailableButtonsEvenOnPause() {
+        var siege = lose(0);
+        one.arrive(true);
+        two.arrive(true);
+        siege.advancePermanent(1200, online(), n -> fail());
+        assertEquals(1200, siege.permanent().ticksLeft());
+        assertTrue(one.choice().options().isEmpty());
+        assertTrue(two.choice().options().isEmpty());
+    }
+
+    @Test
     void aSpectatorLosesTheButtonsEvenWhenNobodyElseIsOnline() {
         var siege = lose(0);
         assertTrue(siege.returnAfterDefeat(one.member.id(), null, core,
@@ -172,7 +232,7 @@ class PermanentRewardTest {
         var watching = new Participant(one.member.id(), OVERWORLD, true, true, notice ->
                 display.deliver(data, notice, () -> new Participant(one.member.id(), OVERWORLD, true, true, n -> {}),
                         () -> fail(), () -> fail(), () -> fail()));
-        data.preparationAccessChanged(watching);
+        data.waitingMode.changed(watching, new CompoundTag(), List.of(watching));
         assertEquals(Choice.closed(siege.battleId(), 1), one.choice());
         siege.advancePermanent(20, List.of(one.member), n -> fail());
         assertEquals(List.of("POINTS", "CROSSBOW_TURRET"), one.choice().options());
@@ -181,13 +241,14 @@ class PermanentRewardTest {
     @Test
     void aSingleVoteAtTheDeadlineUnlocksTheTurretForTheTeam() {
         var siege = lose(0);
+        long balance = siege.history().researchPoints();
         assertTrue(vote(one, one.choice().vote(1), n -> fail()));
         siege.advancePermanent(59 * 20, team, n -> fail());
         assertEquals(1, two.choice().seconds());
         assertTrue(siege.permanent().open());
         siege.advancePermanent(20, team, n -> fail());
         assertEquals(CROSSBOW_TURRET, siege.permanent().result());
-        assertBothSeeResult("block.everdeep.crossbow_turret");
+        assertBothSeeResult("block.everdeep.crossbow_turret", balance);
         assertEquals(Set.of(CROSSBOW_TURRET), reload().permanent().unlocked());
         assertEquals(1, data.siege().history().researchPoints());
     }
@@ -258,34 +319,37 @@ class PermanentRewardTest {
     @Test
     void onlyLeadersTakePartInADraw() {
         var siege = lose(10);
+        long balance = siege.history().researchPoints();
         assertTrue(vote(one, one.choice().vote(3), n -> fail()));
         assertTrue(vote(two, two.choice().vote(1), bound -> {
             assertEquals(2, bound);
             return 1;
         }));
         assertEquals(STONE_LAUNCHER, siege.permanent().result());
-        assertBothSeeResult("block.everdeep.stone_launcher");
+        assertBothSeeResult("block.everdeep.stone_launcher", balance);
         assertEquals(Set.of(STONE_LAUNCHER), siege.permanent().unlocked());
     }
 
     @Test
     void noVotesDrawsFromEveryDisplayedOptionOnce() {
         var siege = lose(5);
+        long balance = siege.history().researchPoints();
+        var options = one.choice().options();
         siege.advancePermanent(60 * 20, team, bound -> {
-            assertEquals(3, bound);
-            return 2;
+            assertEquals(options.size(), bound);
+            return options.indexOf(DISCOUNT.name());
         });
         assertEquals(DISCOUNT, siege.permanent().result());
-        assertBothSeeResult("everdeep.reward.discount.title");
+        assertBothSeeResult("everdeep.reward.discount.title", balance);
         siege.advancePermanent(60 * 20, team, n -> fail());
         assertEquals(Set.of(DISCOUNT), reload().permanent().unlocked());
     }
 
-    private void assertBothSeeResult(String title) {
+    private void assertBothSeeResult(String title, long balance) {
         for (var player : List.of(one, two)) {
             assertEquals(Choice.closed(data.siege().battleId(), player.choice().wave()), player.choice());
             assertEquals(Component.translatable("everdeep.permanent.result",
-                    Component.translatable(title), 1L), player.chat.getLast());
+                    Component.translatable(title), balance), player.chat.getLast());
         }
     }
 }
