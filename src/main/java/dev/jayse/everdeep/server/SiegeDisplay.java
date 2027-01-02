@@ -46,7 +46,8 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
             return;
         }
         if (!view.defeatPending() && data.awaitingEnemies() && recount(data, notice, current.get().id(), chat, actionBar)) return;
-        if (notice.announcement() || view.stage() == Siege.Stage.DEFEAT) {
+        // Login and respawn already restored the player before the server counted the online voters.
+        if (notice.announcement() && notice.event() != Participant.Event.DEFEAT_RECAP) {
             SiegePlayers.beforeAnnouncement(view, current.get().id(), syncMode, hearts, settleLoss);
         } else if (view.defeatPending() || notice.rewardResult() || notice.event() == Participant.Event.ACCESS) {
             hearts.run();

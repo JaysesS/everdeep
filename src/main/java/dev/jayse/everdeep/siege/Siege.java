@@ -1450,7 +1450,8 @@ public final class Siege {
 
     private void showDefeat(Participant member, List<Participant> online, boolean joining) {
         if (permanent.open()) settlePermanent(permanent, 0, online, planner.rewardDraw(), member.id());
-        member.send(lastDefeat, joining);
+        var event = joining ? Participant.Event.DEFEAT_RECAP : Participant.Event.UPDATE;
+        member.receive().accept(new Participant.Notice(lastDefeat, event));
     }
 
     public boolean respawn(Participant member, List<Participant> online) {

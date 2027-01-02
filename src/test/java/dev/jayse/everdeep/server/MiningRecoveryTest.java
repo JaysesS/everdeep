@@ -213,8 +213,10 @@ class MiningRecoveryTest {
         var last = restart(laterWorld);
         assertSame(redirected, MiningWorlds.login(redirected, last, two, oldSecond));
         assertTrue(last.siege().pendingReturns().isEmpty());
-        for (var member : online) last.onJoin(member);
-        assertEquals(List.of(defeat), left);
+        for (var member : online) last.onJoin(member, online);
+        assertTrue(defeat.announcement());
+        assertEquals(List.of(new Participant.Notice(defeat.view(), Participant.Event.DEFEAT_RECAP)), left);
+        assertTrue(left.getFirst().announcement());
         assertEquals(left, right);
         assertTrue(last.siege().view().isEmpty());
         assertEquals(1, last.siege().history().defeats());

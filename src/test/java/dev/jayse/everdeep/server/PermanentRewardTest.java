@@ -14,9 +14,11 @@ import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.GameType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.PermanentRewards.Reward.*;
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
@@ -36,12 +38,13 @@ class PermanentRewardTest {
         final List<Choice> ballots = new ArrayList<>();
         final Participant member;
         boolean spectator;
+        Runnable syncMode = () -> {};
 
         Player(int id, Siege.Dimension world) {
             var display = new SiegeDisplay(c -> {}, chat::add, ballots::add, c -> {});
             member = new Participant(new UUID(1, id), world, true, false, notice -> {
                 data.beforeRewardNotice(notice, () -> checkpoints.add(data.save(new CompoundTag(), null)));
-                display.deliver(data, notice, this::current, () -> {}, () -> {}, () -> {});
+                display.deliver(data, notice, this::current, syncMode, () -> {}, () -> {});
             });
         }
 
@@ -180,6 +183,53 @@ class PermanentRewardTest {
         assertEquals(3, SiegeData.load(checkpoints.getLast(), ZOMBIES).siege().history().researchPoints());
         assertEquals(3, reload().history().researchPoints());
         assertFalse(vote(one, request, n -> fail()));
+    }
+
+    @Test
+    void aFormerSpectatorWithAVoteMayJoinAsTheOnlyEligiblePlayer() {
+        var siege = lose(0);
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        one.arrive(true);
+        siege.disconnected(one.current(), List.of(two.member));
+        siege.disconnected(two.member, List.of());
+        one.spectator = false;
+        data.onJoin(one.current(), List.of(one.current()));
+        assertEquals(CROSSBOW_TURRET, siege.permanent().result());
+        assertTrue(one.choice().options().isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cancelledRestorationCannotChangeTheRosterDuringTheDefeatRecap(boolean respawn) {
+        var siege = lose(0);
+        var saved = new CompoundTag();
+        data.waitingMode.apply(one.member.id(), saved, GameType.SURVIVAL, mode -> one.spectator = true);
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        one.arrive(true);
+        siege.disconnected(one.current(), List.of(two.member));
+        siege.disconnected(two.member, List.of());
+        var attempts = new ArrayList<GameType>();
+        one.syncMode = () -> data.waitingMode.apply(one.member.id(), saved, GameType.SPECTATOR, mode -> {
+            attempts.add(mode);
+            if (attempts.size() == 1) return false;
+            one.spectator = false;
+            data.waitingMode.changed(one.current(), saved, List.of(one.current()));
+            return true;
+        });
+        one.ballots.clear();
+        one.syncMode.run();
+        assertTrue(one.spectator);
+        if (respawn) siege.respawn(one.current(), List.of(one.current()));
+        else data.onJoin(one.current(), List.of(one.current()));
+        assertTrue(one.ballots.stream().allMatch(c -> c.options().isEmpty()));
+        assertTrue(siege.permanent().open());
+        assertTrue(one.spectator);
+        one.syncMode.run();
+        assertFalse(one.spectator);
+        data.onJoin(one.current(), List.of(one.current()));
+        assertTrue(one.ballots.stream().allMatch(c -> c.options().isEmpty()));
+        assertEquals(CROSSBOW_TURRET, siege.permanent().result());
+        assertFalse(siege.votePermanent(siege.battleId(), 1, 1, one.member.id(), 0, 2, List.of(one.current()), n -> fail()));
     }
 
     @Test

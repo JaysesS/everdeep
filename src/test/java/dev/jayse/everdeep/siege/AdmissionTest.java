@@ -42,7 +42,9 @@ class AdmissionTest {
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of(one)));
         siege.onJoin(late);
         assertEquals(1, guest.size());
-        assertEquals(left.getLast(), guest.getLast());
+        assertTrue(left.getLast().announcement());
+        assertTrue(guest.getLast().announcement());
+        assertEquals(new Participant.Notice(left.getLast().view(), Participant.Event.DEFEAT_RECAP), guest.getLast());
         assertEquals(DEFEATED, guest.getLast().view().admission(late.id()));
         assertFalse(siege.pendingReturns().contains(late.id()));
     }

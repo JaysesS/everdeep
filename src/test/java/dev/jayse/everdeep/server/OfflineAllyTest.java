@@ -193,7 +193,9 @@ class OfflineAllyTest {
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(List.of(observer)));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(List.of(observer)));
         siege.onJoin(ally);
-        assertEquals(right.getLast(), left.getLast());
+        assertTrue(right.getLast().announcement());
+        assertTrue(left.getLast().announcement());
+        assertEquals(new Participant.Notice(right.getLast().view(), Participant.Event.DEFEAT_RECAP), left.getLast());
         assertEquals(Siege.Stage.DEFEAT, left.getLast().view().stage());
         assertEquals(1, siege.history().defeats());
     }

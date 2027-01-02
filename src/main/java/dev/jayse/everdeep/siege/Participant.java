@@ -21,7 +21,7 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
                 entityAlive ? returnIfNeeded : () -> {});
     }
 
-    public enum Event { UPDATE, ANNOUNCEMENT, REWARD_RESULT, PAUSE, ACCESS, BOSS, PERMANENT }
+    public enum Event { UPDATE, ANNOUNCEMENT, REWARD_RESULT, PAUSE, ACCESS, BOSS, PERMANENT, DEFEAT_RECAP }
 
     public record BossReport(boolean cleared, int defeated, long award, long balance) {}
 
@@ -31,7 +31,9 @@ public record Participant(UUID id, Siege.Dimension dimension, boolean alive, boo
         }
 
         public boolean rewardResult() { return event == Event.REWARD_RESULT; }
-        public boolean announcement() { return event == Event.ANNOUNCEMENT || rewardResult() && !view.awaitingPortal(); }
+        public boolean announcement() {
+            return event == Event.ANNOUNCEMENT || event == Event.DEFEAT_RECAP || rewardResult() && !view.awaitingPortal();
+        }
         public boolean paused() { return event == Event.PAUSE; }
     }
 

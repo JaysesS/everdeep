@@ -115,6 +115,7 @@ public final class SiegePlayers {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = SiegeData.get(player.server);
         if (!data.readable()) return;
+        if (data.siege().lastDefeat().isPresent()) restoreCondition(player, data);
         data.waitingMode.apply(player);
         data.siege().respawn(member(player), online(player.server));
         ShopDelivery.recover(player, data);
