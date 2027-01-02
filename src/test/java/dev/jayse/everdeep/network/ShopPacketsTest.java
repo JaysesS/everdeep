@@ -5,16 +5,20 @@ import dev.jayse.everdeep.network.RepairPackets.Buy;
 import dev.jayse.everdeep.network.RepairPackets.Menu;
 import dev.jayse.everdeep.network.RepairPackets.Mode;
 import dev.jayse.everdeep.network.RepairPackets.Receipt;
+import dev.jayse.everdeep.siege.BaseAssets;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
 import dev.jayse.everdeep.siege.Shop;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
+import dev.jayse.everdeep.siege.WaveRewards;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.network.codec.StreamCodec;
 import org.junit.jupiter.api.Test;
@@ -95,5 +99,31 @@ class ShopPacketsTest {
             assertEquals(Shop.catalog(view), update.terms().goods());
             assertTrue(update.terms().goods().stream().anyMatch(lot -> lot.item().equals(id)));
         }
+    }
+
+    @Test
+    void aDiscountedMenuDeliversTheActualPriceAndExactSharedBalanceInBothPhases() {
+        var core = new Cell(0, 70, 0);
+        var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, n -> {});
+        var discount = WaveRewards.Bonus.DISCOUNT;
+        var rewards = new WaveRewards(Map.of(discount, 2), discount, Map.of());
+        var balance = 9_000_000_001L;
+        var assets = new BaseAssets(balance, Set.of(), Map.of());
+        var start = new Siege.View(core, 400, Wave.announce(3, 1, core, ZOMBIES), 10,
+                Siege.Stage.PREPARATION, Set.of(), Set.of(), 0, Map.of(), rewards, assets);
+        var siege = new Siege(ZOMBIES, start);
+        siege.unlockRepairDiscount();
+        var offer = siege.offerRepair(player, core, token, false).orElseThrow();
+        var shown = roundTrip(Menu.CODEC, Menu.from(offer, start, Mode.OPEN));
+        assertEquals(start.repairPrice(), shown.terms().coinPrice());
+        assertEquals(balance, shown.coins());
+        assertTrue(siege.advance(start.ticksLeft(), List.of(player)));
+        var battle = siege.view().orElseThrow();
+        assertEquals(Mode.CLOSE, roundTrip(Menu.CODEC, Menu.refresh(offer, battle)).mode());
+        var next = siege.offerRepair(player, core, new UUID(2, 2), false).orElseThrow();
+        var update = roundTrip(Menu.CODEC, Menu.refresh(next, battle));
+        assertEquals(Mode.UPDATE, update.mode());
+        assertEquals(shown.terms().coinPrice(), update.terms().coinPrice());
+        assertEquals(balance, update.coins());
     }
 }

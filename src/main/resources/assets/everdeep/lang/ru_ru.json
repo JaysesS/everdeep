@@ -146,7 +146,7 @@
   "everdeep.repair.iron": "Железный слиток · +%s",
   "everdeep.repair.gold": "Золотой слиток · +%s",
   "everdeep.repair.diamond": "Алмаз · +%s",
-  "everdeep.repair.coins": "%2$s монет из казны · +%1$s",
+  "everdeep.repair.coins": "Цена в монетах — %2$s · +%1$s",
   "everdeep.repair.closed": "Ремонт сейчас недоступен",
   "everdeep.repair.full": "Ядро полностью восстановлено",
   "everdeep.repair.insufficient": "Не хватает выбранного материала или монет",

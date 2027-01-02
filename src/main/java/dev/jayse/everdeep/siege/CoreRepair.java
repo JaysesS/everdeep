@@ -4,7 +4,11 @@ import java.util.OptionalLong;
 import java.util.UUID;
 
 public final class CoreRepair {
-    public static final int PRICE = 10;
+    static final int PRICE = 10;
+
+    static int price(int base, int discounts) {
+        return (int) Math.max(1, Math.ceilDiv(base * (10L - discounts), 10L));
+    }
 
     public enum Result { REPAIRED, CLOSED, FULL, INSUFFICIENT }
 

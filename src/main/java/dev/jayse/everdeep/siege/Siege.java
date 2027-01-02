@@ -201,6 +201,10 @@ public final class Siege {
             return CORE_HEALTH + rewards.count(WaveRewards.Bonus.CORE) * (CORE_HEALTH / 10.0);
         }
 
+        public int repairPrice() {
+            return CoreRepair.price(CoreRepair.PRICE, rewards.count(WaveRewards.Bonus.DISCOUNT));
+        }
+
         private int reserve() {
             return wave.count() - deployed;
         }
@@ -1103,8 +1107,9 @@ public final class Siege {
         if (payment != Payment.COINS && !materials.consume(payment)) return Result.INSUFFICIENT;
         var assets = current.assets;
         if (payment == Payment.COINS) {
-            if (assets.coins() < CoreRepair.PRICE) return Result.INSUFFICIENT;
-            assets = assets.withCoins(assets.coins() - CoreRepair.PRICE);
+            int price = current.repairPrice();
+            if (assets.coins() < price) return Result.INSUFFICIENT;
+            assets = assets.withCoins(assets.coins() - price);
         } else purchases.spend(player, history.defeats, payment, materials);
         double health = Math.min(current.maxHealth(), current.health + offer.restores(payment));
         updateCore(health, assets, online);

@@ -20,13 +20,14 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class RepairPackets {
     public enum Mode { OPEN, UPDATE, CLOSE }
 
-    public record Terms(int efficiency, List<Shop.Lot> goods) {
+    public record Terms(int efficiency, int coinPrice, List<Shop.Lot> goods) {
         private static final StreamCodec<ByteBuf, Shop.Lot> LOT = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, Shop.Lot::item,
                 ByteBufCodecs.VAR_INT, Shop.Lot::count,
                 ByteBufCodecs.VAR_INT, Shop.Lot::price, Shop.Lot::new);
         private static final StreamCodec<ByteBuf, Terms> CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Terms::efficiency, LOT.apply(ByteBufCodecs.list()), Terms::goods, Terms::new);
+                ByteBufCodecs.VAR_INT, Terms::efficiency, ByteBufCodecs.VAR_INT, Terms::coinPrice,
+                LOT.apply(ByteBufCodecs.list()), Terms::goods, Terms::new);
     }
 
     public record Menu(UUID token, double health, double maximum, long coins, Terms terms, Mode mode)
@@ -37,7 +38,7 @@ public final class RepairPackets {
         }
 
         public static Menu from(CoreRepair.Offer offer, Siege.View view, Mode mode) {
-            var terms = new Terms(offer.efficiency(), Shop.catalog(view));
+            var terms = new Terms(offer.efficiency(), view.repairPrice(), Shop.catalog(view));
             return new Menu(offer.token(), view.health(), view.maxHealth(), view.assets().coins(), terms, mode);
         }
 
@@ -86,7 +87,7 @@ public final class RepairPackets {
     }
 
     public static void register(RegisterPayloadHandlersEvent event, Consumer<Menu> open, Consumer<Receipt> received) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar("4");
         registrar.playToClient(Menu.TYPE, Menu.CODEC, (menu, context) -> open.accept(menu));
         registrar.playToClient(Receipt.TYPE, Receipt.CODEC, (receipt, context) -> received.accept(receipt));
         registrar.playToServer(Buy.TYPE, Buy.CODEC,

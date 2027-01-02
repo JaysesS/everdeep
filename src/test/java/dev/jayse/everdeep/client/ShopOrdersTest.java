@@ -17,7 +17,7 @@ class ShopOrdersTest {
     private final UUID token = new UUID(2, 1);
     private final Shop.Lot stone = new Shop.Lot("minecraft:cobblestone", 64, 10);
     private final Shop.Lot bread = new Shop.Lot("minecraft:bread", 4, 6);
-    private final Terms terms = new Terms(100, List.of(stone, bread));
+    private final Terms terms = new Terms(100, 10, List.of(stone, bread));
     private final ShopOrders orders = new ShopOrders(new Menu(token, 900, 1000, 24, terms, Mode.OPEN));
     private final List<Receipt> messages = new ArrayList<>();
 
@@ -89,6 +89,6 @@ class ShopOrdersTest {
     }
 
     private Menu menu(List<Shop.Lot> goods) {
-        return new Menu(token, 900, 1000, 24, new Terms(100, List.copyOf(goods)), Mode.UPDATE);
+        return new Menu(token, 900, 1000, 24, new Terms(100, 10, List.copyOf(goods)), Mode.UPDATE);
     }
 }

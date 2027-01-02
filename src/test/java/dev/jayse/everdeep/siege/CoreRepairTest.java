@@ -152,4 +152,39 @@ class CoreRepairTest {
         assertEquals(500, siege.view().orElseThrow().health());
         assertEquals(otherToken, siege.offerRepair(first, corner, otherToken, false).orElseThrow().token());
     }
+
+    @Test
+    void discountsUseTheOriginalPriceAndRoundOnlyTheFinalCostUp() {
+        assertEquals(16, CoreRepair.price(17, 1));
+        assertEquals(14, CoreRepair.price(17, 2));
+        assertEquals(11, CoreRepair.price(15, 3));
+        assertEquals(1, CoreRepair.price(1, 1));
+        assertEquals(1, CoreRepair.price(17, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void onlyOneOfTwoOrdersCanSpendTheLastDiscountedPrice() {
+        var discount = WaveRewards.Bonus.DISCOUNT;
+        var rewards = new WaveRewards(Map.of(discount, 2), discount, Map.of());
+        var base = damaged(400, 0, Siege.Stage.PREPARATION).view().orElseThrow();
+        int price = CoreRepair.price(base.repairPrice(), 2);
+        assertTrue(price > 0 && price < base.repairPrice());
+        var siege = new Siege(ZOMBIES, new Siege.View(core, base.health(), base.wave(), 10, base.stage(), Set.of(),
+                Set.of(), 0, Map.of(), rewards, base.assets().withCoins(price)));
+        siege.unlockRepairDiscount();
+        var one = siege.offerRepair(first, core, token, false).orElseThrow();
+        var two = siege.offerRepair(second, corner, otherToken, false).orElseThrow();
+        var before = siege.view().orElseThrow();
+        for (var order : List.of(one, two)) {
+            var menu = Menu.from(order, before, Mode.OPEN);
+            assertEquals(price, menu.coins());
+            assertEquals(price, menu.terms().coinPrice());
+        }
+        assertEquals(Result.REPAIRED, siege.repair(first.id(), token, Payment.COINS, p -> fail(), online));
+        assertEquals(Result.INSUFFICIENT, siege.repair(second.id(), otherToken, Payment.COINS, p -> fail(), online));
+        assertEquals(0, siege.view().orElseThrow().assets().coins());
+        assertEquals(base.health() + one.restores(Payment.COINS), siege.view().orElseThrow().health());
+        assertEquals(siege.view().orElseThrow(), right.getLast().view());
+        assertEquals(left.getLast(), right.getLast());
+    }
 }

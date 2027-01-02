@@ -146,7 +146,7 @@
   "everdeep.repair.iron": "Iron ingot · +%s",
   "everdeep.repair.gold": "Gold ingot · +%s",
   "everdeep.repair.diamond": "Diamond · +%s",
-  "everdeep.repair.coins": "%2$s treasury coins · +%1$s",
+  "everdeep.repair.coins": "Treasury coins — %2$s · +%1$s",
   "everdeep.repair.closed": "Repair unavailable",
   "everdeep.repair.full": "Core already at full health",
   "everdeep.repair.insufficient": "Not enough of the selected material or coins",

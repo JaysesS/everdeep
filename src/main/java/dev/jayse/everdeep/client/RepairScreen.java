@@ -4,7 +4,6 @@ import dev.jayse.everdeep.network.RepairPackets.Menu;
 import dev.jayse.everdeep.network.RepairPackets.Mode;
 import dev.jayse.everdeep.network.RepairPackets.Pay;
 import dev.jayse.everdeep.network.RepairPackets.Receipt;
-import dev.jayse.everdeep.siege.CoreRepair;
 import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.Shop;
 import java.util.ArrayList;
@@ -103,7 +102,7 @@ public final class RepairScreen extends Screen {
         }
         for (var payment : Payment.values()) {
             var label = Component.translatable("everdeep.repair." + payment.name().toLowerCase(Locale.ROOT),
-                    payment.restores(menu.terms().efficiency()), CoreRepair.PRICE);
+                    payment.restores(menu.terms().efficiency()), menu.terms().coinPrice());
             addRenderableWidget(Button.builder(label, button -> {
                 submitted = true;
                 PacketDistributor.sendToServer(new Pay(menu.token(), payment.ordinal()));
