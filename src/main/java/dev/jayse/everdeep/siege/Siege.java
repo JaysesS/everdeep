@@ -951,8 +951,20 @@ public final class Siege {
         var weapon = weapons.get(pos);
         if (weapon == null || weapon.kind() != kind || kind == Weapon.Kind.PUSHER || offered <= 0
                 || dismantlingWeapons.contains(pos) || !canUseWeapon(player, pos)) return 0;
+        return loadAmmo(pos, weapon, offered, false);
+    }
+
+    public int feedArrows(Cell pos, int offered, boolean simulate) {
+        var weapon = weapons.get(pos);
+        if (weapon == null || weapon.kind() != Weapon.Kind.TURRET || offered <= 0
+                || !research.learned().contains(Research.Technology.ARROW_FEED)
+                || paused || current == null || current.defeatPending() || dismantlingWeapons.contains(pos)) return 0;
+        return loadAmmo(pos, weapon, offered, simulate);
+    }
+
+    private int loadAmmo(Cell pos, Weapon weapon, int offered, boolean simulate) {
         int accepted = Math.min(offered, Weapon.CAPACITY - weapon.ammo());
-        if (accepted > 0) weapons.put(pos, weapon.reload(accepted));
+        if (!simulate && accepted > 0) weapons.put(pos, weapon.reload(accepted));
         return accepted;
     }
 

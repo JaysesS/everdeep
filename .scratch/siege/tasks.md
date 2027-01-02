@@ -189,7 +189,7 @@
 - [x] [13.02 · Открыть вторую технологию по всем предпосылкам](../research/issues/02-branches.md) · [№20](../research/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md)
 - [x] [13.03 · Достать дальнюю цель турелью](../research/issues/03-range.md) · [№40](../weapons/spec.md#testing-decisions) · после [13.01](../research/issues/01-study.md), [09.01](../weapons/issues/01-turret.md)
 - [x] [13.04 · Назначить приоритет босса отдельной турели](../research/issues/04-targeting.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
-- [ ] [13.05 · Подать стрелы из соседней воронки](../research/issues/05-hopper.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
+- [x] [13.05 · Подать стрелы из соседней воронки](../research/issues/05-hopper.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
 - [ ] [13.06 · Сложить усиление стен и здоровья ядра](../research/issues/06-fortify.md) · после [13.01](../research/issues/01-study.md), [11.03](../wave-rewards/issues/03-health.md), [11.04](../wave-rewards/issues/04-walls.md)
 - [ ] [13.07 · Повысить эффективность ремонта в бою](../research/issues/07-field-repair.md) · [№12](../core/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [02.04](../core/issues/04-repair.md)
 - [ ] [13.08 · Купить увеличенные партии хлеба и стрел](../research/issues/08-supplies.md) · после [13.02](../research/issues/02-branches.md), [10.02](../economy/issues/02-purchase.md)
@@ -391,6 +391,8 @@
 - [13.03](../research/issues/03-range.md) · «Дальний выстрел» даёт турелям +4 блока в первой модели. На 21 блоке стреляет только легендарная. Восстановлен полёт за прежним пределом 20. При загрузке из 13.02 выпущенные стрелы всех редкостей долетают с исходной дальностью.
 
 - [13.04](../research/issues/04-targeting.md) · «Наведение» позволяет сменить приоритет одной турели через ПКМ в приседе с пустыми руками. За пределами видимости босса цель снова ближайшая.
+
+- [13.05](../research/issues/05-hopper.md) · После «Подачи стрел» соседняя воронка пополняет турель без переполнения и сброса времени до выстрела. Ручная загрузка доступна с самого начала.
 
 ### История обсуждений
 

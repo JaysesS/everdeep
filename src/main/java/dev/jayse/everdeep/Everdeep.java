@@ -25,6 +25,7 @@ import dev.jayse.everdeep.server.CoreStorage;
 import dev.jayse.everdeep.server.MiningGate;
 import dev.jayse.everdeep.server.PusherBlock;
 import dev.jayse.everdeep.server.SiegeServer;
+import dev.jayse.everdeep.server.TurretHopper;
 import dev.jayse.everdeep.server.WeaponBlock;
 import dev.jayse.everdeep.network.RepairPackets;
 import dev.jayse.everdeep.network.ResearchPackets;
@@ -44,6 +45,7 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -114,6 +116,7 @@ public final class Everdeep {
                     .pushReaction(PushReaction.BLOCK).lightLevel(state -> 14));
 
     public Everdeep(IEventBus bus, Dist dist) {
+        bus.addListener((RegisterCapabilitiesEvent event) -> TurretHopper.register(event, CROSSBOW_TURRET.get()));
         bus.addListener((RegisterPayloadHandlersEvent event) -> CreativePickup.register(event));
         bus.addListener((RegisterPayloadHandlersEvent event) -> CreativeMove.register(event));
         bus.addListener((RegisterPayloadHandlersEvent event) -> JetpackPackets.register(event, y -> {

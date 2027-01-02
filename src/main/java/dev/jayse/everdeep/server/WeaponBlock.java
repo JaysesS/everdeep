@@ -44,6 +44,12 @@ public class WeaponBlock extends Block {
 
     public Weapon.Kind kind() { return kind; }
 
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
+        super.onPlace(state, level, pos, previous, moved);
+        if (kind == Weapon.Kind.TURRET && !previous.is(this)) level.invalidateCapabilities(pos);
+    }
+
     private static Item ammunition(Weapon.Kind kind) {
         return kind == Weapon.Kind.TURRET ? Items.ARROW : Items.COBBLESTONE;
     }
@@ -146,6 +152,7 @@ public class WeaponBlock extends Block {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
         super.onRemove(state, level, pos, replacement, moving);
         if (replacement.is(this) || !(level instanceof ServerLevel world) || level.dimension() != Level.OVERWORLD) return;
+        if (kind == Weapon.Kind.TURRET) level.invalidateCapabilities(pos);
         var data = SiegeData.get(world.getServer());
         if (!data.readable()) return;
         var cell = SiegeData.cell(pos);
