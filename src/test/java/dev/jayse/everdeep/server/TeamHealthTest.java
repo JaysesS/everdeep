@@ -16,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.*;
@@ -36,6 +37,8 @@ class TeamHealthTest {
         final SiegeDisplay display = new SiegeDisplay(bars::add, chat::add, choice -> {}, alert -> {});
         CompoundTag saved = new CompoundTag();
         Health health;
+        int losses;
+        int lossesBeforeSync;
         boolean spectator;
         boolean restoreOnPreparation;
 
@@ -46,7 +49,13 @@ class TeamHealthTest {
         }
 
         void login() {
-            data.restoreCondition(id, saved, () -> (float) health.health(), hp -> fail(), () -> fail(), () -> fail());
+            saved = saved.copy();
+            MiningWorlds.redirect(new CompoundTag(), data, id, saved, () -> losses++);
+            lossesBeforeSync = losses;
+            if (health.extra() > 0 && data.clearPreviousHearts(saved, health.extra())) {
+                health = new Health(Math.min(health.health(), 20), 0);
+            }
+            data.restoreCondition(id, saved, () -> (float) health.health(), hp -> fail(), () -> fail(), () -> losses++);
             data.onJoin(member());
         }
 
@@ -156,6 +165,15 @@ class TeamHealthTest {
         assertEquals(0, one.health.extra());
         assertEquals(0, two.health.extra());
         assertTrue(siege.lastDefeat().orElseThrow().rewards().earned().isEmpty());
+        placeNextCore();
+        assertEquals(1000, siege.view().orElseThrow().maxHealth());
+        assertEquals(1000, siege.view().orElseThrow().health());
+        assertEquals(0, one.health.extra());
+        assertEquals(0, two.health.extra());
+    }
+
+    private void placeNextCore() {
+        var siege = data.siege();
         for (var player : team()) {
             assertTrue(siege.returnAfterDefeat(player.id(), null, core,
                     p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
@@ -166,10 +184,6 @@ class TeamHealthTest {
         };
         var target = new Siege.Target(core, new Cell(3, 72, 7));
         assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, site, team()));
-        assertEquals(1000, siege.view().orElseThrow().maxHealth());
-        assertEquals(1000, siege.view().orElseThrow().health());
-        assertEquals(0, one.health.extra());
-        assertEquals(0, two.health.extra());
     }
 
     private void assertGuestHasAllHearts() {
@@ -299,9 +313,13 @@ class TeamHealthTest {
         guest.health = new Health(18, data.siege().view().orElseThrow().rewards().extraHealth());
         assertTrue(guest.health.extra() > 0);
         data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
-        data.onJoin(guest.member());
+        guest.login();
         assertFalse(data.siege().siegeMembers().contains(guest.id));
         assertEquals(new Health(18, 0), guest.health);
+        loseWithoutGuest();
+        assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team()));
+        guest.login();
+        assertEquals(0, guest.losses);
     }
 
     @ParameterizedTest
@@ -402,5 +420,103 @@ class TeamHealthTest {
         data = SiegeData.load(beforeLoss, ZOMBIES);
         guest.login();
         assertEquals(paid, guest.health);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false", "false,true,false", "true,false,false", "true,true,false", "true,false,true"})
+    void theHeartGrantProvesParticipationBeforeInventorySyncEvenAfterTheLoss(
+            boolean finished, boolean alreadyLost, boolean legacy) {
+        start();
+        earn(HEART, team());
+        var beforeAdmission = data.save(new CompoundTag(), null);
+        guest.login();
+        assertGuestHasAllHearts();
+        if (legacy) {
+            // The first player receipt recorded admission, but no inventory counter.
+            var old = new CompoundTag();
+            old.putInt("everdeep_hearts_siege", data.siege().history().defeats());
+            old.putInt("everdeep_hearts_admission", data.siege().history().defeats());
+            guest.saved.put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG, old);
+        }
+        if (alreadyLost) {
+            loseWithoutGuest();
+            assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team()));
+            guest.login();
+            assertEquals(1, guest.losses);
+        }
+
+        data = SiegeData.load(beforeAdmission, ZOMBIES);
+        var siege = data.siege();
+        assertTrue(siege.pauseIfNeeded(List.of()));
+        team().forEach(data::onJoin);
+        assertTrue(siege.resume(one.id, siege.battleId(), team()));
+        loseWithoutGuest();
+        if (finished) assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        guest.login();
+        assertEquals(1, guest.lossesBeforeSync);
+        assertEquals(1, guest.losses);
+        assertEquals(0, guest.health.extra());
+        if (!finished) assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team()));
+        data = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES);
+        guest.login();
+        assertEquals(1, guest.losses);
+    }
+
+    private void loseWithoutGuest() {
+        start();
+        assertTrue(data.siege().defenderDied(one.member()));
+        assertTrue(data.siege().defenderDied(two.member()));
+    }
+
+    @Test
+    void theFirstHeartAfterARealLossCanBeEarnedAndLostAgain() {
+        guest.health = new Health(6, 0);
+        for (int defeat = 1; defeat <= 2; defeat++) {
+            start();
+            earn(HEART, team());
+            double previous = guest.health.health();
+            guest.login();
+            assertTrue(guest.health.extra() > 0);
+            assertEquals(previous + guest.health.extra(), guest.health.health());
+            loseWithoutGuest();
+            assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team()));
+            guest.login();
+            assertEquals(defeat, guest.lossesBeforeSync);
+            guest.login();
+            assertEquals(defeat, guest.losses);
+            assertEquals(0, guest.health.extra());
+            if (defeat == 1) placeNextCore();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void replayingOneOrBothHeartsAfterAnOfflineLossCannotHealAgain(boolean partial) {
+        guest.health = new Health(10, 0);
+        guest.login();
+        start();
+        earn(HEART, team());
+        guest.login();
+        var earlier = data.save(new CompoundTag(), null);
+        start();
+        earn(HEART, team());
+        guest.login();
+        var both = guest.health;
+        var later = data.save(new CompoundTag(), null);
+        assertTrue(both.extra() > 0);
+        loseWithoutGuest();
+        assertEquals(Siege.Outcome.DEFEAT, data.siege().finishBattle(team()));
+        guest.login();
+        assertEquals(new Health(both.health(), 0), guest.health);
+        data = SiegeData.load(partial ? earlier : later, ZOMBIES);
+        guest.login();
+        assertEquals(both.health(), guest.health.health());
+        if (partial) {
+            assertTrue(guest.health.extra() < both.extra());
+            start();
+            earn(HEART, team());
+            guest.login();
+        }
+        assertEquals(both, guest.health);
     }
 }

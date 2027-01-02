@@ -88,12 +88,11 @@ public final class SiegePlayers {
             unsupported(player);
             return;
         }
-        if (data.clearPreviousHearts(player.getPersistentData())) {
-            var attribute = player.getAttribute(Attributes.MAX_HEALTH);
-            if (attribute != null && attribute.hasModifier(HEARTS)) {
-                attribute.removeModifier(HEARTS);
-                player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
-            }
+        var attribute = player.getAttribute(Attributes.MAX_HEALTH);
+        var equipped = attribute == null ? null : attribute.getModifier(HEARTS);
+        if (equipped != null && data.clearPreviousHearts(player.getPersistentData(), equipped.amount())) {
+            attribute.removeModifier(HEARTS);
+            player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
         }
         restoreCondition(player, data);
         ShopDelivery.recover(player, data);
@@ -159,7 +158,7 @@ public final class SiegePlayers {
         if (!data.readable()) return;
         data.repairs.cancel(data, player.getUUID());
         CoreStorage.forget(data, player.getUUID());
-        if (event.isWasDeath()) SiegeData.forgetRemovedHearts(player.getPersistentData());
+        if (event.isWasDeath()) SiegeData.forgetCreditedHearts(player.getPersistentData());
         applyHearts(player, event.isWasDeath() ? player : event.getOriginal(), data.siege());
     }
 

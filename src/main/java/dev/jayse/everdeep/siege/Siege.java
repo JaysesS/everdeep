@@ -523,24 +523,31 @@ public final class Siege {
         return current != null && current.defeatPending() && siegeMembers.contains(id);
     }
 
-    public InventoryLoss reconcileInventoryLoss(UUID id, long received, long atFall, Observation player) {
+    public InventoryLoss reconcileInventoryLoss(UUID id, long received, long atFall, Observation player,
+                                                HeartGrant grant) {
+        boolean admitted = current != null && grant.admitted && grant.afterDefeats == history.defeats
+                && siegeMembers.add(id);
         long last = inventoryLosses.getOrDefault(id, 0L);
-        // A player file may be the only record that this defender joined before the loss.
-        boolean recovered = atFall >= last && player.lost(history);
+        // The fall and the heart can both prove the same participation missing from the world.
+        long beforeLoss = player.lost(history) ? atFall : -1;
+        if (grant.admitted && grant.afterDefeats < history.defeats) {
+            beforeLoss = Math.max(beforeLoss, grant.atGrant);
+        }
+        boolean recovered = beforeLoss >= last;
         if (recovered) {
-            last = atFall + 1;
+            last = beforeLoss + 1;
             inventoryLosses.put(id, last);
         }
         boolean pending = losingInventory(id);
         long due = pending ? last + 1 : last;
-        if (received <= due) return new InventoryLoss(due, received < due, recovered);
+        if (received <= due) return new InventoryLoss(due, received < due, admitted || recovered);
         // A second player's saved fall can still end a paused battle without a replay.
         boolean pausedBattle = paused && current.stage == Stage.BATTLE && siegeMembers.contains(id);
         boolean deferred = pausedBattle && received > receiptsOnPause.getOrDefault(id, 0L);
         if (deferred) receiptsOnPause.put(id, received);
         long prior = pending || pausedBattle ? received - 1 : received;
         if (prior > last) inventoryLosses.put(id, prior);
-        return new InventoryLoss(received, false, deferred || recovered || prior > last);
+        return new InventoryLoss(received, false, admitted || deferred || recovered || prior > last);
     }
 
     public boolean watchOnly(UUID id) {
@@ -700,8 +707,24 @@ public final class Siege {
         return current == null || awardedAfterDefeats != history.defeats;
     }
 
-    public boolean reconcileHeartGrant(UUID id, int awardedAfterDefeats) {
-        return !clearPreviousHearts(awardedAfterDefeats) && siegeMembers.add(id);
+    public record HeartGrant(int afterDefeats, double credited, boolean admitted, long atGrant) {
+        public HeartGrant including(double extra) {
+            return new HeartGrant(afterDefeats, Math.max(credited, extra), admitted, atGrant);
+        }
+    }
+
+    public record HeartChange(WaveRewards.Health health, HeartGrant grant) {}
+
+    public Optional<HeartChange> applyHearts(UUID id, HeartGrant saved, double health, double previous,
+                                             double equipped, boolean alive) {
+        // A legacy modifier alone proves a health increase, but not admission.
+        var known = saved.including(previous);
+        double credited = clearPreviousHearts(saved.afterDefeats) ? previous : known.credited;
+        return applyHearts(id, health, credited, equipped, alive).map(next -> {
+            if (next.extra() == 0) return new HeartChange(next, known);
+            var grant = new HeartGrant(history.defeats, credited, true, inventoryLosses.getOrDefault(id, 0L));
+            return new HeartChange(next, grant.including(next.extra()));
+        });
     }
 
     public Optional<WaveRewards.Health> applyHearts(UUID id, double health, double previousExtra,

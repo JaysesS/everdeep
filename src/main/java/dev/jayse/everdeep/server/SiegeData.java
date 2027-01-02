@@ -58,7 +58,8 @@ public final class SiegeData extends SavedData {
     private static final String REVIVED_HEALTH = "everdeep_health_after_revival";
     private static final String HEARTS_SIEGE = "everdeep_hearts_siege";
     private static final String HEARTS_ADMISSION = "everdeep_hearts_admission";
-    private static final String REMOVED_HEARTS = "everdeep_removed_hearts";
+    private static final String INVENTORY_AT_GRANT = "everdeep_inventory_at_heart_grant";
+    private static final String CREDITED_HEARTS = "everdeep_removed_hearts";
     private static final String RETURNED = "everdeep_returned_after_defeat";
     private static final String RETURN_PENDING = "everdeep_pending_after_defeat";
     private static final String INVENTORY_LOSS = "everdeep_inventory_loss";
@@ -438,7 +439,8 @@ public final class SiegeData extends SavedData {
     boolean applyInventoryLoss(UUID id, CompoundTag player, Runnable discardInventory) {
         var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
         var loss = siege.reconcileInventoryLoss(id, saved.getLong(INVENTORY_LOSS),
-                saved.contains(INVENTORY_AT_FALL) ? saved.getLong(INVENTORY_AT_FALL) : -1, observation(saved));
+                saved.contains(INVENTORY_AT_FALL) ? saved.getLong(INVENTORY_AT_FALL) : -1, observation(saved),
+                heartGrant(saved));
         if (loss.worldChanged()) setDirty();
         if (!loss.discard() || !discardingInventory.add(id)) return false;
         try {
@@ -454,41 +456,45 @@ public final class SiegeData extends SavedData {
         }
     }
 
-    boolean clearPreviousHearts(CompoundTag player) {
-        return siege.clearPreviousHearts(player.getCompound(Player.PERSISTED_NBT_TAG).getInt(HEARTS_SIEGE));
+    private static Siege.HeartGrant heartGrant(CompoundTag saved) {
+        // The first admission receipts predate the counter and can only establish a first loss.
+        return new Siege.HeartGrant(saved.getInt(HEARTS_SIEGE), saved.getDouble(CREDITED_HEARTS),
+                saved.contains(HEARTS_ADMISSION), saved.getLong(INVENTORY_AT_GRANT));
     }
 
-    static void forgetRemovedHearts(CompoundTag player) {
-        player.getCompound(Player.PERSISTED_NBT_TAG).remove(REMOVED_HEARTS);
+    private static void writeHeartGrant(CompoundTag player, Siege.HeartGrant grant) {
+        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
+        saved.putInt(HEARTS_SIEGE, grant.afterDefeats());
+        saved.putDouble(CREDITED_HEARTS, grant.credited());
+        if (grant.admitted()) {
+            saved.putInt(HEARTS_ADMISSION, grant.afterDefeats());
+            saved.putLong(INVENTORY_AT_GRANT, grant.atGrant());
+        }
+        player.put(Player.PERSISTED_NBT_TAG, saved);
+    }
+
+    boolean clearPreviousHearts(CompoundTag player, double equipped) {
+        var grant = heartGrant(player.getCompound(Player.PERSISTED_NBT_TAG));
+        if (!siege.clearPreviousHearts(grant.afterDefeats())) return false;
+        writeHeartGrant(player, grant.including(equipped));
+        return true;
+    }
+
+    static void forgetCreditedHearts(CompoundTag player) {
+        player.getCompound(Player.PERSISTED_NBT_TAG).remove(CREDITED_HEARTS);
     }
 
     static Optional<WaveRewards.Health> applyHearts(Siege siege, UUID id, CompoundTag player, double health,
                                                    double previous, double equipped, boolean alive) {
-        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        // A legacy modifier alone proves a health increase, but not admission.
-        if (!siege.clearPreviousHearts(saved.getInt(HEARTS_SIEGE))) {
-            previous = Math.max(previous, saved.getDouble(REMOVED_HEARTS));
-        }
-        var change = siege.applyHearts(id, health, previous, equipped, alive);
-        if (change.isEmpty()) return change;
-        if (change.get().extra() > 0) {
-            saved.putInt(HEARTS_SIEGE, siege.history().defeats());
-            saved.putInt(HEARTS_ADMISSION, siege.history().defeats());
-            saved.remove(REMOVED_HEARTS);
-        } else {
-            // A save with this removal can reach disk before the world records the defeat.
-            saved.putDouble(REMOVED_HEARTS, previous);
-        }
-        player.put(Player.PERSISTED_NBT_TAG, saved);
-        return change;
+        var grant = heartGrant(player.getCompound(Player.PERSISTED_NBT_TAG));
+        return siege.applyHearts(id, grant, health, previous, equipped, alive).map(change -> {
+            writeHeartGrant(player, change.grant());
+            return change.health();
+        });
     }
 
     void restoreCondition(UUID id, CompoundTag player, Supplier<Float> health, Consumer<Float> setHealth,
                           Runnable respawn, Runnable discardInventory) {
-        var saved = player.getCompound(Player.PERSISTED_NBT_TAG);
-        if (saved.contains(HEARTS_ADMISSION) && siege.reconcileHeartGrant(id, saved.getInt(HEARTS_ADMISSION))) {
-            setDirty();
-        }
         // A replay can finish with the player still online, without another login.
         applyInventoryLoss(id, player, discardInventory);
         reconcileReturn(id, player);
