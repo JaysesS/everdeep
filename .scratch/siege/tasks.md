@@ -179,7 +179,7 @@
 - [x] [12.04 · Довести до конца прерванную выдачу](../permanent-rewards/issues/04-resume-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.03](../permanent-rewards/issues/03-consecutive.md)
 - [x] [12.05 · Изготовить заново открытые орудия](../permanent-rewards/issues/05-weapons.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [09.01](../weapons/issues/01-turret.md), [09.02](../weapons/issues/02-launcher.md), [09.04](../weapons/issues/04-pusher.md)
 - [x] [12.06 · Открывать автоматический бур и артефакты](../permanent-rewards/issues/06-equipment.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [07.05](../expedition-gear/issues/05-auto-drill.md), [08.02](../artifacts/issues/02-wards.md), [08.03](../artifacts/issues/03-wind.md), [08.04](../artifacts/issues/04-series.md), [08.05](../artifacts/issues/05-talisman.md)
-- [ ] [12.07 · Добавить скидку в будущие голосования](../permanent-rewards/issues/07-unlock-discount.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [11.06](../wave-rewards/issues/06-discount.md)
+- [x] [12.07 · Добавить скидку в будущие голосования](../permanent-rewards/issues/07-unlock-discount.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [11.06](../wave-rewards/issues/06-discount.md)
 
 <a id="research"></a>
 
@@ -381,6 +381,8 @@
 - [12.05](../permanent-rewards/issues/05-weapons.md) · Три рецепта орудий и их улучшения открываются по видам для всего мира. Орудие, потерянное при поражении, изготавливается заново.
 
 - [12.06](../permanent-rewards/issues/06-equipment.md) · Автоматический бур открывается после турели, семь артефактов после любого первого орудия. Каждый рецепт и все его улучшения доступны команде мира.
+
+- [12.07](../permanent-rewards/issues/07-unlock-discount.md) · Постоянное открытие добавляет скидку в будущие тройки. Цена снижается только при выборе за волну и сбрасывается при новом старте.
 
 ### История обсуждений
 

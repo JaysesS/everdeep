@@ -2,10 +2,13 @@ package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.network.RepairPackets.Menu;
 import dev.jayse.everdeep.network.RepairPackets.Mode;
+import dev.jayse.everdeep.network.RewardPackets;
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.CoreAttack;
 import dev.jayse.everdeep.siege.CoreRepair.Payment;
 import dev.jayse.everdeep.siege.CoreRepair.Result;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -82,7 +85,7 @@ class DiscountRewardTest {
         assertEquals(buyer.terms().coinPrice(), ally.terms().coinPrice());
         long expected = coins - buyer.terms().coinPrice();
         var earned = view().assets().earned();
-        var health = view().health() + Payment.COINS.restores(buyer.terms().efficiency());
+        var health = Math.min(view().maxHealth(), view().health() + Payment.COINS.restores(buyer.terms().efficiency()));
         assertEquals(Result.REPAIRED, siege.repair(first.id(), buyer.token(), Payment.COINS, p -> fail(), team));
         assertEquals(Result.CLOSED, siege.repair(first.id(), buyer.token(), Payment.COINS, p -> fail(), team));
         assertEquals(expected, view().assets().coins());
@@ -145,6 +148,84 @@ class DiscountRewardTest {
     }
 
     @Test
+    void scenario18AWorldUnlockMakesTheDiscountAvailableButTheTeamMustWinItAgain() {
+        var solo = List.of(first);
+        siege = new Siege(planner, Siege.View.preparation(core, 1000, Wave.announce(6, 1, core, planner)));
+        int base = view().repairPrice();
+        assertFalse(siege.repairDiscountUnlocked());
+        assertTrue(siege.advance(view().ticksLeft(), solo));
+        assertTrue(siege.defenderDied(first));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(solo));
+        var permanent = RewardPackets.permanent(siege, 6, first.id(), true);
+        int unlock = permanent.options().indexOf(Reward.DISCOUNT.name());
+        assertTrue(unlock >= 0);
+        assertEquals("everdeep.permanent.discount.info", permanent.description(unlock));
+        var request = permanent.vote(unlock);
+        assertTrue(siege.votePermanent(request.ballot(), request.wave(), request.round(), first.id(),
+                request.option(), request.number(), solo, n -> fail()));
+        assertTrue(siege.repairDiscountUnlocked());
+        assertTrue(right.isEmpty());
+        rebuild(solo);
+        assertTrue(siege.onJoin(second, team));
+        assertEquals(base, open(second).terms().coinPrice());
+        int reduced = winAndVoteForDiscount(base);
+        assertTrue(reduced < base);
+        payDisplayedPrice();
+
+        start();
+        for (var member : team) assertTrue(siege.defenderDied(member));
+        assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team));
+        assertFalse(siege.permanent().options().contains(Reward.DISCOUNT));
+        rebuild(team);
+        assertTrue(siege.repairDiscountUnlocked());
+        assertEquals(base, open(first).terms().coinPrice());
+        assertEquals(base, open(second).terms().coinPrice());
+        assertEquals(reduced, winAndVoteForDiscount(base));
+    }
+
+    private int winAndVoteForDiscount(int base) {
+        start();
+        assertTrue(siege.deploy(group -> new UUID(siege.battleId(), view().deployed() + 1)));
+        var attacks = view().enemies().stream().map(id -> new CoreAttack(id, 3.5, 69, 0.5, part -> true)).toList();
+        assertFalse(siege.strikeCore(20, attacks, team).isEmpty());
+        for (var enemy : view().enemies()) assertTrue(siege.enemyDied(enemy, team));
+        assertEquals(Siege.Outcome.VICTORY, siege.finishBattle(team));
+        var packets = new ArrayList<RewardPackets.Choice>();
+        RewardPackets.update(first.id(), siege.battleId(), left.getLast().view(), true, packets::add);
+        RewardPackets.update(second.id(), siege.battleId(), right.getLast().view(), true, packets::add);
+        assertEquals(2, packets.size());
+        assertEquals(packets.getFirst(), packets.getLast());
+        var choice = packets.getFirst();
+        assertEquals(3, Set.copyOf(choice.options()).size());
+        int discount = choice.options().indexOf(Bonus.DISCOUNT.name());
+        assertTrue(discount >= 0);
+        assertEquals("everdeep.reward.discount", choice.description(discount));
+        assertEquals(base, view().repairPrice());
+        var vote = choice.vote(discount);
+        assertTrue(siege.vote(vote.ballot(), vote.wave(), second.id(), vote.option(), vote.number(), team, n -> fail()));
+        assertEquals(base, view().repairPrice());
+        assertTrue(siege.vote(vote.ballot(), vote.wave(), first.id(), vote.option(), vote.number(), team, n -> fail()));
+        assertEquals(1, view().rewards().count(Bonus.DISCOUNT));
+        assertEquals(open(first).terms(), open(second).terms());
+        return open(second).terms().coinPrice();
+    }
+
+    private void rebuild(List<Participant> present) {
+        siege = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), planner).siege();
+        for (var member : present) {
+            assertTrue(siege.returnAfterDefeat(member.id(), null, core,
+                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
+        }
+        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
+        var target = new Siege.Target(core, new Cell(0, 67, 0));
+        finishRewards(siege, present);
+        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Siege.Site() {
+            public boolean freeAndSupported(Cell part) { return true; }
+            public boolean install(List<Cell> parts) { return true; }
+        }, present));
+    }
+
+    @Test
     void defeatKeepsTheOptionButResetsThePriceAndRejectsAnOldPayment() {
         siege.unlockRepairDiscount();
         int base = view().repairPrice();
@@ -154,18 +235,7 @@ class DiscountRewardTest {
         assertTrue(old.terms().coinPrice() < base);
         for (var member : team) assertTrue(siege.defenderDied(member));
         assertEquals(Siege.Outcome.DEFEAT, siege.finishBattle(team));
-        siege = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), planner).siege();
-        for (var member : team) {
-            assertTrue(siege.returnAfterDefeat(member.id(), null, core,
-                    p -> new ReturnPoint.Landing(true, 0, true, false), () -> fail(), p -> true));
-        }
-        assertTrue(siege.renewMine(Set.of(), List.of(), n -> MiningRecoveryTest.readyPlatform(core)));
-        var target = new Siege.Target(core, new Cell(0, 67, 0));
-        finishRewards(siege, team);
-        assertEquals(Siege.Placement.PLACED, siege.placeCore(target, OVERWORLD, true, target, new Siege.Site() {
-            public boolean freeAndSupported(Cell part) { return true; }
-            public boolean install(List<Cell> parts) { return true; }
-        }, team));
+        rebuild(team);
         assertTrue(siege.repairDiscountUnlocked());
         assertEquals(Result.CLOSED, siege.repair(first.id(), old.token(), Payment.COINS, p -> fail(), team));
         assertEquals(base, open(second).terms().coinPrice());
