@@ -24,8 +24,8 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
     void deliver(SiegeData data, Participant.Notice notice, Supplier<Participant> current,
                  Runnable syncMode, Runnable hearts, Runnable settleLoss) {
         var view = notice.view();
-        if (notice.event() == Participant.Event.PERMANENT) {
-            permanent(data.siege(), current.get(), view.wave().number(), false);
+        if (notice.permanent()) {
+            permanent(data.siege(), current.get(), view.wave().number(), notice);
             return;
         }
         if (notice.boss() != null) {
@@ -63,7 +63,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         if (notice.announcement() || view.stage() == Siege.Stage.DEFEAT) announce(view, phase);
         if (view.stage() == Siege.Stage.DEFEAT) {
             progress(siege, chat);
-            permanent(siege, member, view.wave().number(), notice.announcement());
+            permanent(siege, member, view.wave().number(), notice);
         }
         if (notice.event() == Participant.Event.ACCESS) chat.accept(phase);
         if (notice.event() != Participant.Event.UPDATE && siege.canReady(member)) {
@@ -81,18 +81,23 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
         }
     }
 
-    private void permanent(Siege siege, Participant member, int wave, boolean opening) {
+    private void permanent(Siege siege, Participant member, int wave, Participant.Notice notice) {
         var rewards = siege.permanent();
+        if (rewards.total() == 0) return;
+        if (notice.announcement()) chat.accept(Component.translatable("everdeep.permanent.guaranteed"));
+        boolean opening = notice.announcement() || notice.event() == Participant.Event.PERMANENT_RESULT;
+        if (opening && !rewards.granted().isEmpty()) {
+            var list = Component.translatable(RewardPackets.permanentTitle(rewards.granted().getFirst()));
+            for (int i = 1; i < rewards.granted().size(); i++) {
+                list.append(", ").append(Component.translatable(RewardPackets.permanentTitle(rewards.granted().get(i))));
+            }
+            chat.accept(Component.translatable("everdeep.permanent.result", list, siege.history().researchPoints()));
+        }
         if (rewards.open()) {
-            if (opening) chat.accept(Component.translatable("everdeep.permanent.guaranteed"));
             if (siege.canChoosePermanent(member)) {
                 reward.accept(RewardPackets.permanent(siege, wave, member.id(), opening));
             } else reward.accept(RewardPackets.Choice.closed(siege.battleId(), wave));
-        } else if (rewards.result() != null) {
-            reward.accept(RewardPackets.Choice.closed(siege.battleId(), wave));
-            chat.accept(Component.translatable("everdeep.permanent.result",
-                    Component.translatable(RewardPackets.permanentTitle(rewards.result())), siege.history().researchPoints()));
-        }
+        } else reward.accept(RewardPackets.Choice.closed(siege.battleId(), wave));
     }
 
     static void progress(Siege siege, Consumer<Component> chat) {

@@ -22,7 +22,7 @@ public final class RewardScreen extends Screen {
 
     private RewardScreen(Choice choice) {
         super(choice.round() == 0 ? Component.translatable("everdeep.reward.title", choice.wave())
-                : Component.translatable("everdeep.permanent.title"));
+                : Component.translatable("everdeep.permanent.title", choice.round(), choice.total()));
         this.choice = choice;
     }
 
@@ -36,6 +36,7 @@ public final class RewardScreen extends Screen {
         INPUT.receive(choice);
         if (client.screen instanceof RewardScreen screen && screen.choice.ballot() == choice.ballot()) {
             if (choice.options().isEmpty()) client.setScreen(null);
+            else if (screen.choice.round() != choice.round()) client.setScreen(new RewardScreen(choice));
             else screen.choice = choice;
         } else if (choice.shouldShow(client.screen == null && client.player != null
                 && client.player.isAlive() && !client.player.isRemoved(), INPUT.dismissed())) {

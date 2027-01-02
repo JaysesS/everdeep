@@ -175,7 +175,7 @@
 
 - [x] [12.01 · Различить гибель босса и первую победу мира](../permanent-rewards/issues/01-first-boss.md) · [№19](../permanent-rewards/spec.md#testing-decisions) · после [05.03](../waves/issues/03-schedule.md), [03.03](../siege-cycle/issues/03-clear.md)
 - [x] [12.02 · Выбрать постоянную награду даже при раннем поражении](../permanent-rewards/issues/02-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [04.03](../defeat/issues/03-last-defender.md), [11.01](../wave-rewards/issues/01-vote.md)
-- [ ] [12.03 · Получить отдельный выбор за каждого босса](../permanent-rewards/issues/03-consecutive.md) · [№18, 19](../permanent-rewards/spec.md#testing-decisions) · после [12.01](../permanent-rewards/issues/01-first-boss.md), [12.02](../permanent-rewards/issues/02-choice.md)
+- [x] [12.03 · Получить отдельный выбор за каждого босса](../permanent-rewards/issues/03-consecutive.md) · [№18, 19](../permanent-rewards/spec.md#testing-decisions) · после [12.01](../permanent-rewards/issues/01-first-boss.md), [12.02](../permanent-rewards/issues/02-choice.md)
 - [ ] [12.04 · Довести до конца прерванную выдачу](../permanent-rewards/issues/04-resume-choice.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.03](../permanent-rewards/issues/03-consecutive.md)
 - [ ] [12.05 · Изготовить заново открытые орудия](../permanent-rewards/issues/05-weapons.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [09.01](../weapons/issues/01-turret.md), [09.02](../weapons/issues/02-launcher.md), [09.04](../weapons/issues/04-pusher.md)
 - [ ] [12.06 · Открывать автоматический бур и артефакты](../permanent-rewards/issues/06-equipment.md) · [№18](../permanent-rewards/spec.md#testing-decisions) · после [12.02](../permanent-rewards/issues/02-choice.md), [07.05](../expedition-gear/issues/05-auto-drill.md), [08.02](../artifacts/issues/02-wards.md), [08.03](../artifacts/issues/03-wind.md), [08.04](../artifacts/issues/04-series.md), [08.05](../artifacts/issues/05-talisman.md)
@@ -373,6 +373,8 @@
 - [12.01](../permanent-rewards/issues/01-first-boss.md) · Гибель обязательного босса даёт дополнительный выбор даже при поражении до зачистки. Только первая победа мира на каждом таком номере сразу приносит 2 очка по первой модели. Сценарий 19 проверен с загрузкой и повтором событий. Запись убийства орудием следует за полным залпом. В чате видны и нулевые итоги.
 
 - [12.02](../permanent-rewards/issues/02-choice.md) · За каждое поражение весь мир получает 1 очко и голосует за открытие или ещё 2 очка. До 2, 3 или 4 предложений в зависимости от числа побед. Испытаны ничья, отсутствие голосов, повтор и смена состава. При входе с готовым итогом кнопок нет, возрождение сохраняет Esc, отклонённый в режиме зрителя клик не блокирует следующий. Смена режима и завершение переноса сразу обновляют состав голосующих и кнопки, не отменяя Esc. При повторном показе итога режим игрока уже не меняется.
+
+- [12.03](../permanent-rewards/issues/03-consecutive.md) · Каждый побеждённый босс добавляет выбор. Выданные открытия исключаются, оставшиеся очки начисляются сразу, если открытий больше нет.
 
 ### История обсуждений
 

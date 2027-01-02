@@ -157,6 +157,7 @@ class FirstBossTest {
         var awards = new ArrayList<Long>();
         awards.add(left.getLast().award());
         lose();
+        assertEquals(2, data.siege().permanent().total());
         assertEquals(1, data.siege().history().lastBosses());
         assertEquals(1, data.siege().history().researchPoints());
         assertTrue(data.siege().history().bossVictories().isEmpty());
@@ -172,6 +173,7 @@ class FirstBossTest {
         assertEquals(List.of(Component.translatable("everdeep.boss.progress", 1, 3L)), progress);
         start();
         lose();
+        assertEquals(2, data.siege().permanent().total());
         assertEquals(1, data.siege().history().lastBosses());
         restart();
         reach(10);
@@ -184,6 +186,7 @@ class FirstBossTest {
         assertEquals(6, data.siege().history().researchPoints());
         start();
         lose();
+        assertEquals(3, data.siege().permanent().total());
         var history = data.siege().history();
         assertEquals(2, history.lastBosses());
         assertEquals(Set.of(10, 20), history.bossVictories());

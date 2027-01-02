@@ -49,7 +49,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.IOUtilities;
 
 public final class SiegeData extends SavedData {
-    static final int FORMAT = 26;
+    static final int FORMAT = 27;
     private static final String ADMISSION_RESET = "everdeep_admission_reset";
     private static final String OBSERVED = "everdeep_observed_battle";
     private static final String OBSERVED_DEFEATS = "everdeep_observed_defeats";
@@ -74,6 +74,7 @@ public final class SiegeData extends SavedData {
     private final Siege siege;
     private WaveRewards recordedRewards;
     private PermanentRewards recordedPermanent;
+    private long recordedDefeat;
     private Participant.BossReport recordedBoss;
     private final Function<List<Entity>, List<WaveRecovery.Live>> liveEnemies;
     private CompoundTag unsupported;
@@ -176,10 +177,12 @@ public final class SiegeData extends SavedData {
     void beforeRewardNotice(Participant.Notice notice, Runnable checkpoint) {
         if (notice.view().stage() == Siege.Stage.DEFEAT) {
             var current = siege.permanent();
-            if (recordedPermanent == null || !current.votes().equals(recordedPermanent.votes())
-                    || current.result() != recordedPermanent.result() || current.open() != recordedPermanent.open()) {
+            if (recordedPermanent == null || recordedDefeat != siege.battleId()
+                    || !current.votes().equals(recordedPermanent.votes())
+                    || !current.granted().equals(recordedPermanent.granted())) {
                 checkpoint.run();
                 recordedPermanent = current;
+                recordedDefeat = siege.battleId();
             }
             return;
         }
@@ -361,7 +364,7 @@ public final class SiegeData extends SavedData {
             var entry = (CompoundTag) item;
             data.siege.restorePushProtection(entry.getUUID("enemy"), entry.getLong("until"));
         }
-        if (tag.contains("permanent")) data.siege.restorePermanent(readPermanent(tag.getCompound("permanent")));
+        if (tag.contains("permanent")) data.siege.restorePermanent(readPermanent(tag.getCompound("permanent"), history.lastBosses()));
         else if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
@@ -772,7 +775,7 @@ public final class SiegeData extends SavedData {
         tag.put("stock", stock);
     }
 
-    private static PermanentRewards readPermanent(CompoundTag tag) {
+    private static PermanentRewards readPermanent(CompoundTag tag, int bosses) {
         var unlocked = new HashSet<Reward>();
         for (var item : tag.getList("unlocked", Tag.TAG_STRING)) unlocked.add(Reward.valueOf(item.getAsString()));
         var offered = tag.getList("options", Tag.TAG_STRING).stream()
@@ -783,8 +786,11 @@ public final class SiegeData extends SavedData {
             votes.put(entry.getUUID("player"), new PermanentRewards.Vote(
                     Reward.valueOf(entry.getString("reward")), entry.getInt("number")));
         }
-        var result = tag.contains("result") ? Reward.valueOf(tag.getString("result")) : null;
-        return new PermanentRewards(unlocked, offered, tag.getInt("ticks"), votes, result);
+        var granted = tag.contains("result") ? List.of(Reward.valueOf(tag.getString("result")))
+                : tag.getList("granted", Tag.TAG_STRING).stream().map(item -> Reward.valueOf(item.getAsString())).toList();
+        int ticks = tag.getInt("ticks");
+        int total = tag.contains("total") ? tag.getInt("total") : ticks > 0 ? 1 + bosses : granted.size();
+        return new PermanentRewards(unlocked, offered, ticks, votes, granted, total);
     }
 
     private static CompoundTag writePermanent(PermanentRewards rewards) {
@@ -805,7 +811,10 @@ public final class SiegeData extends SavedData {
             votes.add(entry);
         });
         tag.put("votes", votes);
-        if (rewards.result() != null) tag.putString("result", rewards.result().name());
+        var granted = new ListTag();
+        rewards.granted().forEach(reward -> granted.add(StringTag.valueOf(reward.name())));
+        tag.put("granted", granted);
+        tag.putInt("total", rewards.total());
         return tag;
     }
 

@@ -18,15 +18,19 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class RewardPackets {
-    public record Choice(Vote lastVote, int seconds, List<String> options, boolean open)
+    public record Choice(Vote lastVote, int seconds, List<String> options, boolean open, int total)
             implements CustomPacketPayload {
+        public Choice(Vote lastVote, int seconds, List<String> options, boolean open) {
+            this(lastVote, seconds, options, open, 1);
+        }
+
         private static final Type<Choice> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("everdeep", "wave_choice"));
 
         static final StreamCodec<ByteBuf, Choice> CODEC = StreamCodec.composite(
                 Vote.CODEC, Choice::lastVote,
                 ByteBufCodecs.VAR_INT, Choice::seconds,
                 ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Choice::options,
-                ByteBufCodecs.BOOL, Choice::open, Choice::new);
+                ByteBufCodecs.BOOL, Choice::open, ByteBufCodecs.VAR_INT, Choice::total, Choice::new);
 
         public long ballot() { return lastVote.ballot(); }
         public int wave() { return lastVote.wave(); }
@@ -92,7 +96,7 @@ public final class RewardPackets {
     }
 
     public static void register(RegisterPayloadHandlersEvent event, Consumer<Choice> display) {
-        var registrar = event.registrar("4");
+        var registrar = event.registrar("5");
         registrar.playToClient(Choice.TYPE, Choice.CODEC, (choice, context) -> display.accept(choice));
         registrar.playToServer(Vote.TYPE, Vote.CODEC, (vote, context) -> vote((ServerPlayer) context.player(), vote));
     }
@@ -115,9 +119,9 @@ public final class RewardPackets {
         var rewards = siege.permanent();
         var vote = rewards.votes().get(player);
         int selected = vote == null ? -1 : rewards.options().indexOf(vote.reward());
-        var last = new Vote(siege.battleId(), wave, selected, vote == null ? 0 : vote.number(), 1);
+        var last = new Vote(siege.battleId(), wave, selected, vote == null ? 0 : vote.number(), rewards.round());
         return new Choice(last, Math.ceilDiv(rewards.ticksLeft(), 20),
-                rewards.options().stream().map(Enum::name).toList(), open);
+                rewards.options().stream().map(Enum::name).toList(), open, rewards.total());
     }
 
     private static void vote(ServerPlayer player, Vote vote) {

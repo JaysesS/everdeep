@@ -4,6 +4,8 @@ import dev.jayse.everdeep.network.RewardPackets.Choice;
 import dev.jayse.everdeep.network.RewardPackets.Vote;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.PermanentRewards;
+import dev.jayse.everdeep.siege.PermanentRewards.Reward;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
@@ -71,8 +73,14 @@ class PermanentRewardTest {
     }
 
     private Siege lose(int cleared) {
+        return lose(cleared, Set.of(), Set.of());
+    }
+
+    private Siege lose(int cleared, Set<Integer> defeated, Set<Reward> known) {
         var wave = Wave.announce(cleared + 1, 2, core, ZOMBIES);
         var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
+        siege.restoreDefeatedBosses(defeated);
+        siege.restorePermanent(new PermanentRewards(known, List.of(), 0, java.util.Map.of(), List.of(), 0));
         data = new SiegeData(siege);
         assertTrue(siege.advance(siege.view().orElseThrow().ticksLeft(), team));
         for (var member : team) assertTrue(siege.defenderDied(member.id()));
@@ -158,6 +166,150 @@ class PermanentRewardTest {
         assertTrue(data.siege().repairDiscountUnlocked());
         assertEquals(12L, data.siege().history().researchPoints());
         assertTrue(reload().repairDiscountUnlocked());
+    }
+
+    @Test
+    void firstModelScenario18TheTeamChoosesThreeTimesAndNeverReopensTheSameRecipe() {
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        assertEquals(1, siege.history().researchPoints());
+        assertEquals(3, one.choice().total());
+        assertEquals(1, one.choice().round());
+        var stale = one.choice().vote(1);
+        choose(CROSSBOW_TURRET);
+        assertEquals(2, one.choice().round());
+        assertEquals(-1, two.choice().selected());
+        assertEquals(60, two.choice().seconds());
+        assertEquals(List.of("POINTS", "DISCOUNT", "STONE_LAUNCHER", "PISTON_PUSHER"), one.choice().options());
+        assertFalse(vote(one, stale, n -> fail()));
+        choose(POINTS);
+        assertEquals(3, one.choice().round());
+        assertEquals(3, siege.history().researchPoints());
+        assertFalse(one.choice().options().contains("CROSSBOW_TURRET"));
+        choose(DISCOUNT);
+        assertEquals(3, siege.history().researchPoints());
+        assertTrue(one.choice().options().isEmpty());
+        assertEquals(one.chat.getLast(), two.chat.getLast());
+        var awards = Component.translatable("block.everdeep.crossbow_turret")
+                .append(", ").append(Component.translatable("everdeep.permanent.points"))
+                .append(", ").append(Component.translatable("everdeep.reward.discount.title"));
+        assertEquals(Component.translatable("everdeep.permanent.result", awards, 3L), one.chat.getLast());
+        assertEquals(List.of(CROSSBOW_TURRET, POINTS, DISCOUNT), reload().permanent().granted());
+        assertEquals(3, data.siege().history().researchPoints());
+        assertEquals(Set.of(CROSSBOW_TURRET, DISCOUNT), data.siege().permanent().unlocked());
+    }
+
+    @Test
+    void changingTheRosterMayStartTheNextRoundOnlyOnce() {
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        one.arrive(false);
+        two.arrive(false);
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        two.ballots.clear();
+        two.watch(true);
+        assertEquals(2, one.choice().round());
+        assertEquals(List.of(Choice.closed(siege.battleId(), 21)), two.ballots);
+        assertEquals(one.chat.getLast(), two.chat.getLast());
+        two.watch(false);
+        assertEquals(one.choice().options(), two.choice().options());
+        assertEquals(2, two.choice().round());
+    }
+
+    @Test
+    void respawnThatSettlesAChoiceShowsTheResultAndOnlyTheNextButtons() {
+        var siege = lose(20, Set.of(10, 20), Set.of());
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        one.arrive(true);
+        siege.disconnected(two.member, List.of(one.current()));
+        one.spectator = false;
+        one.ballots.clear();
+        one.chat.clear();
+        siege.respawn(one.current(), List.of(one.current()));
+        assertEquals(List.of(CROSSBOW_TURRET), siege.permanent().granted());
+        assertEquals(1, one.ballots.size());
+        assertEquals(2, one.choice().round());
+        assertEquals(Component.translatable("everdeep.permanent.result",
+                Component.translatable("block.everdeep.crossbow_turret"), siege.history().researchPoints()), one.chat.getLast());
+        assertFalse(one.chat.contains(Component.translatable("everdeep.permanent.guaranteed")));
+    }
+
+    @Test
+    void unfinishedSingleChoiceSaveIncludesTheRecordedBossesWithoutAnotherGuarantee() {
+        lose(20, Set.of(10, 20), Set.of());
+        assertTrue(vote(one, one.choice().vote(1), n -> fail()));
+        var tag = data.save(new CompoundTag(), null);
+        tag.putInt("format", 26);
+        var saved = tag.getCompound("permanent");
+        saved.remove("total");
+        saved.remove("granted");
+        data = SiegeData.load(tag, ZOMBIES);
+        data.onJoin(two.member, team);
+        assertEquals(3, two.choice().total());
+        assertTrue(vote(two, two.choice().vote(1), n -> fail()));
+        assertEquals(2, one.choice().round());
+        assertEquals(1, reload().history().researchPoints());
+    }
+
+    @Test
+    void previousSaveWithOnlyPointsFinishesAllChoicesOnce() {
+        var known = java.util.EnumSet.complementOf(java.util.EnumSet.of(POINTS));
+        lose(20, Set.of(10, 20), known);
+        var tag = data.save(new CompoundTag(), null);
+        tag.putInt("format", 26);
+        tag.putLong("researchPoints", 1L);
+        var saved = tag.getCompound("permanent");
+        saved.remove("total");
+        saved.remove("granted");
+        saved.putInt("ticks", 53);
+        var offered = new net.minecraft.nbt.ListTag();
+        offered.add(net.minecraft.nbt.StringTag.valueOf(POINTS.name()));
+        saved.put("options", offered);
+        data = SiegeData.load(tag, ZOMBIES);
+        assertFalse(data.siege().permanent().open());
+        assertEquals(List.of(POINTS, POINTS, POINTS), data.siege().permanent().granted());
+        assertEquals(7, reload().history().researchPoints());
+
+        saved.remove("ticks");
+        saved.remove("options");
+        saved.putString("result", POINTS.name());
+        tag.putLong("researchPoints", 3L);
+        data = SiegeData.load(tag, ZOMBIES);
+        assertEquals(List.of(POINTS), data.siege().permanent().granted());
+        assertEquals(3L, reload().history().researchPoints());
+    }
+
+    private void choose(Reward reward) {
+        assertEquals(one.choice(), two.choice());
+        int index = one.choice().options().indexOf(reward.name());
+        assertTrue(index >= 0);
+        assertTrue(vote(one, one.choice().vote(index), n -> fail()));
+        assertTrue(vote(two, two.choice().vote(index), n -> fail()));
+    }
+
+    @Test
+    void lastRecipeLeavesOnlyPointsAndPaysEveryRemainingChoiceImmediately() {
+        var known = java.util.EnumSet.complementOf(java.util.EnumSet.of(POINTS, MASTER_TALISMAN));
+        var siege = lose(20, Set.of(10, 20), known);
+        assertEquals(List.of("POINTS", "MASTER_TALISMAN"), one.choice().options());
+        choose(MASTER_TALISMAN);
+        assertEquals(List.of(MASTER_TALISMAN, POINTS, POINTS), siege.permanent().granted());
+        assertTrue(one.choice().options().isEmpty());
+        assertTrue(two.choice().options().isEmpty());
+        assertEquals(5, siege.history().researchPoints());
+        assertEquals(5, reload().history().researchPoints());
+    }
+
+    @Test
+    void allUnlocksPaySevenPointsForTwoBossesWithoutAnEmptyBallot() {
+        var known = java.util.EnumSet.complementOf(java.util.EnumSet.of(POINTS));
+        var siege = lose(20, Set.of(10, 20), known);
+        assertEquals(List.of(POINTS, POINTS, POINTS), siege.permanent().granted());
+        assertEquals(List.of(Choice.closed(siege.battleId(), 21)), one.ballots);
+        assertEquals(one.ballots, two.ballots);
+        assertEquals(one.chat.getLast(), two.chat.getLast());
+        assertEquals(7, siege.history().researchPoints());
+        assertEquals(7, SiegeData.load(checkpoints.getLast(), ZOMBIES).siege().history().researchPoints());
+        reload().advancePermanent(60 * 20, team, n -> fail());
+        assertEquals(7, data.siege().history().researchPoints());
     }
 
     @Test

@@ -34,15 +34,15 @@ class RewardDeliveryTest {
 
     @Test
     void permanentChoiceAndReplyKeepTheirRoundAndUseExistingRecipeNames() throws IOException {
-        var choice = new Choice(new Vote(3, 10, 0, 7, 1), 27,
-                java.util.Arrays.stream(Reward.values()).map(Enum::name).toList(), false);
+        var choice = new Choice(new Vote(3, 10, 0, 7, 2), 27,
+                java.util.Arrays.stream(Reward.values()).map(Enum::name).toList(), false, 3);
         var buffer = Unpooled.buffer();
         try {
             Choice.CODEC.encode(buffer, choice);
             var decoded = Choice.CODEC.decode(buffer);
             assertEquals(choice, decoded);
             Vote.CODEC.encode(buffer, decoded.vote(3));
-            assertEquals(new Vote(3, 10, 3, 8, 1), Vote.CODEC.decode(buffer));
+            assertEquals(new Vote(3, 10, 3, 8, 2), Vote.CODEC.decode(buffer));
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();

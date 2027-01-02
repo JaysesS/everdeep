@@ -18,7 +18,8 @@ public final class TestWaves {
     }
 
     public static void finishRewards(Siege siege, List<Participant> present) {
-        siege.advancePermanent(60 * 20, present, bound -> bound - 1);
+        int pending = siege.permanent().total() - siege.permanent().granted().size();
+        for (int i = 0; i < pending; i++) siege.advancePermanent(60 * 20, present, bound -> bound - 1);
     }
 
     private TestWaves() {}

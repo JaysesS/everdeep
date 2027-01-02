@@ -76,8 +76,9 @@ public final class Siege {
                     battle.assets.earned(), bosses, bossVictories, researchPoints + GUARANTEED_POINTS);
         }
 
-        History extraPoints() {
-            return new History(defeats, bestClearedWave, lastEarned, lastBosses, bossVictories, researchPoints + 2);
+        History extraPoints(long points) {
+            if (points == 0) return this;
+            return new History(defeats, bestClearedWave, lastEarned, lastBosses, bossVictories, researchPoints + points);
         }
 
         History cleared(Wave wave) {
@@ -1449,8 +1450,9 @@ public final class Siege {
     }
 
     private void showDefeat(Participant member, List<Participant> online, boolean joining) {
-        if (permanent.open()) settlePermanent(permanent, 0, online, planner.rewardDraw(), member.id());
-        var event = joining ? Participant.Event.DEFEAT_RECAP : Participant.Event.UPDATE;
+        boolean granted = permanent.open() && settlePermanent(permanent, 0, online, planner.rewardDraw(), member.id());
+        var event = joining ? Participant.Event.DEFEAT_RECAP
+                : granted ? Participant.Event.PERMANENT_RESULT : Participant.Event.UPDATE;
         member.receive().accept(new Participant.Notice(lastDefeat, event));
     }
 
@@ -1855,7 +1857,8 @@ public final class Siege {
             rememberObservers(current, history.defeats + 1, battleId);
             current.defenders.forEach(id -> returnDefeats.put(id, observerOutcomes.get(id).sequence));
             history = history.lost(current, defeatedBosses.size());
-            permanent = permanent.offer(current.wave.number() - 1);
+            permanent = permanent.start(current.wave.number() - 1, history.lastBosses);
+            history = history.extraPoints(permanent.extraPointsSince(0));
             defeatedBosses.clear();
             siegeMembers.forEach(id -> inventoryLosses.merge(id, 1L, Long::sum));
             siegeMembers.clear();
@@ -2002,7 +2005,8 @@ public final class Siege {
     }
 
     public void restorePermanent(PermanentRewards saved) {
-        permanent = saved;
+        permanent = saved.finishIfOnlyPoints();
+        history = history.extraPoints(permanent.extraPointsSince(saved.granted().size()));
     }
 
     public boolean canChoosePermanent(Participant member) {
@@ -2011,14 +2015,15 @@ public final class Siege {
 
     public void permanentAccessChanged(Participant member, List<Participant> online) {
         if (!permanent.open()) return;
-        advancePermanent(0, online, planner.rewardDraw());
-        if (permanent.open()) member.receive().accept(new Participant.Notice(lastDefeat, Participant.Event.PERMANENT));
+        if (!settlePermanent(permanent, 0, online, planner.rewardDraw(), null)) {
+            member.receive().accept(new Participant.Notice(lastDefeat, Participant.Event.PERMANENT));
+        }
     }
 
     public boolean votePermanent(long ballot, int wave, int round, UUID player, int option, int number,
                                  List<Participant> online, IntUnaryOperator draw) {
         if (!permanent.open() || ballot != battleId || lastDefeat == null
-                || wave != lastDefeat.wave.number() || round != 1) return false;
+                || wave != lastDefeat.wave.number() || round != permanent.round()) return false;
         if (online.stream().noneMatch(p -> p.id().equals(player) && canChoosePermanent(p))) return false;
         var voted = permanent.vote(player, option, number);
         if (voted == permanent) return false;
@@ -2031,19 +2036,23 @@ public final class Siege {
         if (permanent.open()) settlePermanent(permanent, ticks, online, draw, null);
     }
 
-    private void settlePermanent(PermanentRewards voted, int ticks, List<Participant> online, IntUnaryOperator draw,
-                                 UUID receivingDefeat) {
+    private boolean settlePermanent(PermanentRewards voted, int ticks, List<Participant> online, IntUnaryOperator draw,
+                                    UUID receivingDefeat) {
         var eligible = online.stream().filter(this::canChoosePermanent).map(Participant::id).collect(Collectors.toSet());
-        if (eligible.isEmpty()) return;
+        if (eligible.isEmpty()) return false;
         boolean changed = voted != permanent;
-        permanent = voted.advance(ticks, eligible, draw);
-        if (permanent.result() == PermanentRewards.Reward.POINTS) history = history.extraPoints();
-        if (changed || !permanent.open() || ticks > 0 && permanent.ticksLeft() % 20 == 0) {
-            var notice = new Participant.Notice(lastDefeat, Participant.Event.PERMANENT);
+        int previous = permanent.granted().size();
+        permanent = voted.advance(ticks, eligible, draw, lastDefeat.wave.number() - 1);
+        boolean granted = permanent.granted().size() > previous;
+        if (granted) history = history.extraPoints(permanent.extraPointsSince(previous));
+        if (changed || granted || ticks > 0 && permanent.ticksLeft() % 20 == 0) {
+            var event = granted ? Participant.Event.PERMANENT_RESULT : Participant.Event.PERMANENT;
+            var notice = new Participant.Notice(lastDefeat, event);
             for (var member : online) {
                 if (!member.id().equals(receivingDefeat)) member.receive().accept(notice);
             }
         }
+        return granted;
     }
 
     public boolean openVote(List<Participant> online) {

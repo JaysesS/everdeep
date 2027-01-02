@@ -1,6 +1,6 @@
 {
   "everdeep.core.reward_pending": "Finish choosing the permanent reward first",
-  "everdeep.permanent.title": "Permanent reward",
+  "everdeep.permanent.title": "Permanent reward · %s of %s",
   "everdeep.permanent.duration": "Shared by the team in this world forever",
   "everdeep.permanent.guaranteed": "Siege complete · +1 research point",
   "everdeep.permanent.result": "Team choice · %s · Research points %s",

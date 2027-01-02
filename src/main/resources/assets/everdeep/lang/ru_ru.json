@@ -1,6 +1,6 @@
 {
   "everdeep.core.reward_pending": "Сначала завершите выбор постоянной награды",
-  "everdeep.permanent.title": "Постоянная награда",
+  "everdeep.permanent.title": "Постоянная награда · %s из %s",
   "everdeep.permanent.duration": "Для всей команды в этом мире навсегда",
   "everdeep.permanent.guaranteed": "За завершённую осаду · +1 очко исследований",
   "everdeep.permanent.result": "Выбор команды · %s · Очков исследований %s",

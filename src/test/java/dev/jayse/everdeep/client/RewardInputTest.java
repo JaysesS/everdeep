@@ -105,6 +105,19 @@ class RewardInputTest {
     }
 
     @Test
+    void nextPermanentRewardStartsWithFreshButtonsAndClickNumbers() {
+        var input = new RewardInput();
+        var first = new Choice(new Vote(4, 21, -1, 0, 1), 60, List.of("POINTS", "CROSSBOW_TURRET"), true, 3);
+        input.receive(first);
+        input.submit(first, 1);
+        input.dismiss();
+        var second = new Choice(new Vote(4, 21, -1, 0, 2), 59, List.of("POINTS", "DISCOUNT"), false, 3);
+        input.receive(second);
+        assertFalse(input.dismissed());
+        assertEquals(new Vote(4, 21, 1, 1, 2), input.submit(second, 1));
+    }
+
+    @Test
     void dismissalAndSubmittedNumbersEndWithTheBallotOrTheConnection() {
         var input = new RewardInput();
         var options = List.of("CORE", "HEART", "DAMAGE");
