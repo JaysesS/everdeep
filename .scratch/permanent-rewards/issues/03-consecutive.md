@@ -38,6 +38,15 @@ Blocked by: 01, 02
 - `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
 - `./gradlew -q build` — проверено 1567, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены маршрут возрождения в Siege и сообщения об итогах в SiegeDisplay. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
+**Исправление после приёмки 40b1c5c.** Воспроизведён пропуск сводки при возрождении с решающим голосом. После пересчёта возродившийся получает весь итог. В обоих случаях проверено точное содержимое чата и строки действий. После 1-й волны кнопки закрываются, после 21-й сразу доступны варианты второго выбора. Сообщение о гарантии не повторяется. Minecraft не запускался.
+
+- `./gradlew -q test --tests '*PermanentRewardTest' --tests '*FirstBossTest' --tests '*RewardInputTest' --tests '*RewardDeliveryTest' --tests '*OrdinaryDeathTest' --tests '*WaitingModeTest' --tests '*OfflineAllyTest'` — 59.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Siege*Test' --tests '*Pause*Test' --tests '*FirstBossTest' --tests '*Income*Test' --tests '*Admission*Test' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*TeamHealthTest' --tests '*InventoryLossTest'` — 357.
+- `./gradlew -q test --tests '*Core*Test' --tests '*Shop*Test' --tests '*Mining*Test' --tests '*Expedition*Test' --tests '*AutoDrill*Test' --tests '*Wave*Test' --tests '*InvasionPortalTest' --tests '*OfflineAllyTest' --tests '*Observer*Test' --tests '*RushTest' --tests '*CountdownTest'` — 441.
+- `./gradlew -q build` — проверено 1568, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 195 ключей переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены путь обновления после возрождения в Siege, сводка и строка действий в SiegeDisplay. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
 ## Comments
 
 Приёмка 4eb8bbf выявила повтор сообщения о гарантии при обычном возрождении после завершения выдачи. Баланс не меняется. Работа над 12.04 отложена до исправления.
+
+Приёмка 40b1c5c выявила пропуск сводки, числа боссов и строки действий при возрождении, которое само решает исход выбора. Зависимая 12.04 на паузе.

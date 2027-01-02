@@ -1450,9 +1450,8 @@ public final class Siege {
     }
 
     private void showDefeat(Participant member, List<Participant> online, boolean joining) {
-        boolean granted = permanent.open() && settlePermanent(permanent, 0, online, planner.rewardDraw(), member.id());
-        var event = joining ? Participant.Event.DEFEAT_RECAP
-                : granted ? Participant.Event.PERMANENT_RESULT : Participant.Event.UPDATE;
+        if (permanent.open()) settlePermanent(permanent, 0, online, planner.rewardDraw(), member.id());
+        var event = joining ? Participant.Event.DEFEAT_RECAP : Participant.Event.UPDATE;
         member.receive().accept(new Participant.Notice(lastDefeat, event));
     }
 

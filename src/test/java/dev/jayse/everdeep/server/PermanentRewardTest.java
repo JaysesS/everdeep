@@ -37,13 +37,14 @@ class PermanentRewardTest {
 
     private final class Player {
         final List<Component> chat = new ArrayList<>();
+        final List<Component> banners = new ArrayList<>();
         final List<Choice> ballots = new ArrayList<>();
         final Participant member;
         boolean spectator;
         Runnable syncMode = () -> {};
 
         Player(int id, Siege.Dimension world) {
-            var display = new SiegeDisplay(c -> {}, chat::add, ballots::add, c -> {});
+            var display = new SiegeDisplay(banners::add, chat::add, ballots::add, c -> {});
             member = new Participant(new UUID(1, id), world, true, false, notice -> {
                 data.beforeRewardNotice(notice, () -> checkpoints.add(data.save(new CompoundTag(), null)));
                 display.deliver(data, notice, this::current, syncMode, () -> {}, () -> {});
@@ -215,22 +216,32 @@ class PermanentRewardTest {
         assertEquals(2, two.choice().round());
     }
 
-    @Test
-    void respawnThatSettlesAChoiceShowsTheResultAndOnlyTheNextButtons() {
-        var siege = lose(20, Set.of(10, 20), Set.of());
+    @ParameterizedTest
+    @ValueSource(ints = {1, 21})
+    void respawnThatSettlesAChoiceShowsTheResultAndOnlyTheNextButtons(int wave) {
+        var siege = wave == 1 ? lose(0) : lose(20, Set.of(10, 20), Set.of());
         assertTrue(vote(one, one.choice().vote(1), n -> fail()));
         one.arrive(true);
         siege.disconnected(two.member, List.of(one.current()));
         one.spectator = false;
         one.ballots.clear();
         one.chat.clear();
+        one.banners.clear();
         siege.respawn(one.current(), List.of(one.current()));
         assertEquals(List.of(CROSSBOW_TURRET), siege.permanent().granted());
         assertEquals(1, one.ballots.size());
-        assertEquals(2, one.choice().round());
-        assertEquals(Component.translatable("everdeep.permanent.result",
-                Component.translatable("block.everdeep.crossbow_turret"), siege.history().researchPoints()), one.chat.getLast());
-        assertFalse(one.chat.contains(Component.translatable("everdeep.permanent.guaranteed")));
+        if (wave == 1) assertEquals(Choice.closed(siege.battleId(), wave), one.choice());
+        else {
+            assertEquals(2, one.choice().round());
+            assertFalse(one.choice().options().contains(CROSSBOW_TURRET.name()));
+            assertEquals(-1, one.choice().selected());
+        }
+        var outcome = SiegeMessages.phase(siege.lastDefeat().orElseThrow(), one.member.id());
+        var progress = Component.translatable("everdeep.boss.progress", wave == 1 ? 0 : 2, siege.history().researchPoints());
+        var result = Component.translatable("everdeep.permanent.result",
+                Component.translatable("block.everdeep.crossbow_turret"), siege.history().researchPoints());
+        assertEquals(List.of(outcome, progress, result), one.chat);
+        assertEquals(List.of(outcome), one.banners);
     }
 
     @Test
