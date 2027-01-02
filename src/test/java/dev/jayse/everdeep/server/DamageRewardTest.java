@@ -25,6 +25,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -172,6 +173,15 @@ class DamageRewardTest {
         assertEquals(0, hit(enemy, armed));
     }
 
+    private CompoundTag shootFromDispenser(BlockPos pos) {
+        var source = new BlockSource(null, pos.west(), null, null);
+        return TrapDamage.dispense(source, false, () -> {
+            var saved = new CompoundTag();
+            TrapDamage.markLaunch(null, pos, source.pos()::equals, saved);
+            return saved;
+        });
+    }
+
     @Test
     void aFireArrowIgnitesTntAfterItsShooterLogsOut() {
         earnDamage(fight());
@@ -186,12 +196,7 @@ class DamageRewardTest {
                 TrapDamage.prime(null, pos, false, null, charge));
         assertEquals(arrowDamage, hit(enemy, TrapDamage.tnt(charge.copy())));
 
-        var dispenser = new BlockSource(null, pos.west(), null, null);
-        var saved = new CompoundTag();
-        TrapDamage.dispense(dispenser, () -> {
-            TrapDamage.markLaunch(null, pos, dispenser.pos()::equals, saved);
-            return true;
-        });
+        var saved = shootFromDispenser(pos);
         var next = new CompoundTag();
         TrapDamage.ignite(null, pos, false, TrapDamage.projectile(() -> null, saved.copy()), () ->
                 TrapDamage.prime(null, pos, false, null, next));
@@ -205,9 +210,11 @@ class DamageRewardTest {
         double boosted = siege.incomingDamage(siege.battleId(), enemy, 4, one, false);
         assertTrue(boosted > 4);
         assertFalse(siege.disconnected(team.getFirst(), List.of(team.getLast())));
-        ProjectileAccess oldCloud = () -> one;
-        assertEquals(boosted, hit(enemy, TrapDamage.projectile(oldCloud, new CompoundTag())), 1e-5);
-        assertEquals(4, hit(enemy, TrapDamage.projectile(() -> new UUID(88, 42), new CompoundTag())));
+        var oldCloud = mock(IEntityExtension.class, withSettings().extraInterfaces(ProjectileAccess.class));
+        when(oldCloud.getPersistentData()).thenReturn(new CompoundTag());
+        when(((ProjectileAccess) oldCloud).everdeep$ownerId()).thenReturn(one, new UUID(88, 42));
+        assertEquals(boosted, hit(enemy, TrapDamage.launchSource(oldCloud)), 1e-5);
+        assertEquals(4, hit(enemy, TrapDamage.launchSource(oldCloud)));
     }
 
     @Test
@@ -215,12 +222,7 @@ class DamageRewardTest {
         earnDamage(fight());
         var enemies = fight();
         var pos = new BlockPos(2, 68, 0);
-        var saved = new CompoundTag();
-        var dispenser = new BlockSource(null, pos.west(), null, null);
-        TrapDamage.dispense(dispenser, () -> {
-            TrapDamage.markLaunch(null, pos, dispenser.pos()::equals, saved);
-            return true;
-        });
+        var saved = shootFromDispenser(pos);
         var playerPotion = TrapDamage.projectile(() -> one, new CompoundTag());
         float boosted = hit(enemies.getFirst(), playerPotion);
         assertTrue(boosted > 4);
@@ -389,6 +391,34 @@ class DamageRewardTest {
     }
 
     @Test
+    void aDispensedTntItemAndAnIgnitedBlockInTheSameCellAreDifferentCharges() {
+        earnDamage(fight());
+        var enemy = fight().getFirst();
+        var pos = new BlockPos(2, 68, 0);
+        var source = new BlockSource(null, pos.west(), null, null);
+        float boosted = hit(enemy, TrapDamage.direct(one, false));
+        assertTrue(boosted > 4);
+        for (boolean item : List.of(false, true)) {
+            for (boolean markedBlock : List.of(false, true)) {
+                for (boolean markedDispenser : List.of(false, true)) {
+                    var charge = TrapDamage.dispense(source, item, () -> {
+                        var saved = new CompoundTag();
+                        TrapDamage.prime(null, pos, markedBlock, null, saved);
+                        TrapDamage.markLaunch(null, pos, sourcePos -> markedDispenser, saved);
+                        return saved;
+                    });
+                    float expected = markedDispenser || !item && markedBlock ? boosted : 4;
+                    assertEquals(expected, hit(enemy, TrapDamage.tnt(charge)));
+                    assertEquals(expected, hit(enemy, TrapDamage.tnt(charge.copy())));
+                }
+            }
+        }
+        var standing = new CompoundTag();
+        TrapDamage.prime(null, pos, true, null, standing);
+        assertEquals(boosted, hit(enemy, TrapDamage.tnt(standing)));
+    }
+
+    @Test
     void onlyTheMarkedDispenserOwnsItsLaunchAndTheProjectileRemembersAfterReload() {
         earnDamage(fight());
         var enemy = fight().getFirst();
@@ -399,8 +429,8 @@ class DamageRewardTest {
         var shot = pos.east();
         var dispenser = new BlockSource(null, pos, null, null);
         var natural = new BlockSource(null, other, null, null);
-        assertThrows(IllegalStateException.class, () -> TrapDamage.dispense(dispenser, () -> {
-            TrapDamage.dispense(natural, () -> {
+        assertThrows(IllegalStateException.class, () -> TrapDamage.dispense(dispenser, false, () -> {
+            TrapDamage.dispense(natural, false, () -> {
                 TrapDamage.markLaunch(null, other.east(), pos::equals, ordinary);
                 return true;
             });

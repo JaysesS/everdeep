@@ -17,13 +17,15 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
 
 public final class TrapDamage {
     private static final String TRAP = "everdeep_trap";
     private static final String IGNITER = "everdeep_igniter";
     private static final String THROWER = "everdeep_thrower";
     private static final ThreadLocal<Chain> CHAIN = new ThreadLocal<>();
-    private static final ThreadLocal<BlockSource> DISPENSER = new ThreadLocal<>();
+    private record Dispense(BlockSource source, boolean tntItem) {}
+    private static final ThreadLocal<Dispense> DISPENSER = new ThreadLocal<>();
 
     public static float contact(Entity target, BlockPos pos, float amount) {
         if (!(target.level() instanceof ServerLevel level) || !target.getTags().contains(WaveAttack.WAVE)
@@ -32,9 +34,9 @@ public final class TrapDamage {
     }
 
     // Vanilla creates both projectiles and primed TNT synchronously inside dispense().
-    public static <T> T dispense(BlockSource source, Supplier<T> action) {
+    public static <T> T dispense(BlockSource source, boolean tntItem, Supplier<T> action) {
         var previous = DISPENSER.get();
-        DISPENSER.set(source);
+        DISPENSER.set(new Dispense(source, tntItem));
         try {
             return action.get();
         } finally {
@@ -95,6 +97,9 @@ public final class TrapDamage {
     }
 
     static void prime(ServerLevel level, BlockPos pos, boolean marked, UUID owner, CompoundTag saved) {
+        // A dispensed charge can occupy the same cell as a separate, unlit TNT block.
+        var dispenser = dispenserAt(level, pos);
+        if (dispenser != null && dispenser.tntItem) marked = false;
         var chain = CHAIN.get();
         if (chain != null && chain.level == level && chain.pos.equals(pos)) {
             marked = chain.marked;
@@ -119,9 +124,14 @@ public final class TrapDamage {
     }
 
     static void markLaunch(ServerLevel level, BlockPos launch, Predicate<BlockPos> marked, CompoundTag saved) {
-        var source = DISPENSER.get();
-        if (source != null && source.level() == level && source.pos().distManhattan(launch) <= 1
-                && marked.test(source.pos())) saved.putBoolean(TRAP, true);
+        var dispenser = dispenserAt(level, launch);
+        if (dispenser != null && marked.test(dispenser.source.pos())) saved.putBoolean(TRAP, true);
+    }
+
+    private static Dispense dispenserAt(ServerLevel level, BlockPos launch) {
+        var dispenser = DISPENSER.get();
+        if (dispenser == null || dispenser.source.level() != level) return null;
+        return dispenser.source.pos().distManhattan(launch) <= 1 ? dispenser : null;
     }
 
     static Attack source(ServerLevel level, Entity target, DamageSource source) {
@@ -131,7 +141,7 @@ public final class TrapDamage {
                 causedByTrap(level, target, source));
     }
 
-    private static Attack launchSource(Entity direct) {
+    static Attack launchSource(IEntityExtension direct) {
         return switch (direct) {
             case ProjectileAccess source -> projectile(source, direct.getPersistentData());
             case PrimedTnt tnt -> tnt(tnt.getPersistentData());
