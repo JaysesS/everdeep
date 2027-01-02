@@ -361,6 +361,8 @@ public final class SiegeData extends SavedData {
             data.siege.restoreWeapon(cell(BlockPos.of(entry.getLong("pos"))), weapon);
         }
         long weaponTick = tag.contains("weaponTick") ? tag.getLong("weaponTick") : -1;
+        // Validate projectile ranges against the technologies of the saved world.
+        if (tag.contains("research")) data.siege.restoreResearch(readResearch(tag.getCompound("research")));
         for (var item : tag.getList("projectiles", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) item;
             long lastTick = entry.getLong("lastTick");
@@ -379,7 +381,6 @@ public final class SiegeData extends SavedData {
         }
         if (tag.contains("permanent")) data.siege.restorePermanent(readPermanent(tag.getCompound("permanent"), history.lastBosses()));
         else if (tag.getBoolean("repairDiscountUnlocked")) data.siege.unlockRepairDiscount();
-        if (tag.contains("research")) data.siege.restoreResearch(readResearch(tag.getCompound("research")));
         if (tag.getBoolean("paused")) data.siege.pauseIfNeeded(List.of());
         return data;
     }

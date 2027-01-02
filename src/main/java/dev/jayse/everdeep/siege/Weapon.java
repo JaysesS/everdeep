@@ -21,9 +21,9 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
             this.speed = speed;
         }
 
-        int range(GearRarity rarity) {
+        int range(GearRarity rarity, boolean longShot) {
             return switch (this) {
-                case TURRET -> 12 + 2 * rarity.ordinal();
+                case TURRET -> 12 + 2 * rarity.ordinal() + (longShot ? 4 : 0);
                 case LAUNCHER -> 10 + rarity.ordinal();
                 case PUSHER -> 0;
             };
@@ -66,7 +66,11 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
     }
 
     public int range() {
-        return kind.range(rarity);
+        return range(false);
+    }
+
+    public int range(boolean longShot) {
+        return kind.range(rarity, longShot);
     }
 
     public double pushDistance() {
@@ -110,15 +114,15 @@ public record Weapon(Kind kind, GearRarity rarity, int ammo, long battle, long r
         return due > readyAt ? new Weapon(kind, rarity, ammo, battle, due) : this;
     }
 
-    Target aim(Cell pos, Set<UUID> enemies, Field field) {
+    Target aim(Cell pos, Set<UUID> enemies, Field field, int range) {
         var start = Point.center(pos);
         Target chosen = null;
         for (var id : enemies) {
             var target = field.target(id);
             if (target == null || !id.equals(target.id())) continue;
-            if (!start.within(target.center(), range())) continue;
+            if (!start.within(target.center(), range)) continue;
             if (chosen != null) {
-                int order = start.compareDistance(target.center(), chosen.center(), range());
+                int order = start.compareDistance(target.center(), chosen.center(), range);
                 if (order > 0 || order == 0 && id.compareTo(chosen.id()) >= 0) continue;
             }
             if (field.obstruction(pos, Projectile.Path.aim(start, target.center())) != null) continue;

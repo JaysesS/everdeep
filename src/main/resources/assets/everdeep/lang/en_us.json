@@ -1,4 +1,5 @@
 {
+  "everdeep.turret.ranges": "Range %s, with Long shot %s · every %s s",
   "everdeep.research.branch.military": "Military",
   "everdeep.research.branch.engineering": "Engineering",
   "everdeep.research.branch.economy": "Economy",

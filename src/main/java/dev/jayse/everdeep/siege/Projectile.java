@@ -247,22 +247,22 @@ public record Projectile(long battle, Cell origin, Weapon.Kind kind, Vector vect
         }
     }
 
-    static Projectile launch(long battle, Cell origin, Weapon weapon, Weapon.Target target, double damage, long tick) {
+    static Projectile launch(long battle, Cell origin, Weapon weapon, Weapon.Target target, int range, double damage, long tick) {
         var start = Point.center(origin);
         var aim = start.distanceSquared(target.center()) == 0 ? new Point(start.x + 1, start.y, start.z) : target.center();
-        return new Projectile(battle, origin, weapon.kind(), start.to(aim), weapon.range(), weapon.ammo(), damage, 0, tick, true);
+        return new Projectile(battle, origin, weapon.kind(), start.to(aim), range, weapon.ammo(), damage, 0, tick, true);
     }
 
     Projectile detached() {
         return leaving ? new Projectile(battle, origin, kind, vector, range, remaining, damage, age, lastTick, false) : this;
     }
 
-    boolean inFlight() {
+    boolean inFlight(boolean longShot) {
         if (kind == Weapon.Kind.PUSHER) return false;
         var length = vector.squared();
         return length.signum() > 0 && length.compareTo(BigDecimal.valueOf(range).pow(2)) <= 0
                 && age >= 0 && (long) age * kind.speed < range
-                && range >= kind.range(GearRarity.COMMON) && range <= kind.range(GearRarity.LEGENDARY)
+                && range >= kind.range(GearRarity.COMMON, longShot) && range <= kind.range(GearRarity.LEGENDARY, longShot)
                 && remaining >= 0 && remaining < Weapon.CAPACITY && damage > 0 && Double.isFinite(damage);
     }
 

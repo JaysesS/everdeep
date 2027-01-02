@@ -970,16 +970,21 @@ public final class Siege {
         }
     }
 
+    public int weaponRange(Weapon weapon) {
+        return weapon.range(research.learned().contains(Research.Technology.LONG_SHOT));
+    }
+
     public boolean fireWeapon(Cell pos, long tick, Weapon.Field field) {
         var weapon = readyWeapon(pos, tick);
         if (weapon == null || weapon.ammo() == 0) return false;
-        var target = weapon.aim(pos, current.enemies(), field);
+        int range = weaponRange(weapon);
+        var target = weapon.aim(pos, current.enemies(), field, range);
         if (target == null) return false;
         var fired = weapon.fired(battleId, tick);
         weapons.put(pos, fired);
         weaponTick = tick;
         double damage = damageToEnemy(target.id(), fired.kind().damage);
-        projectiles.add(Projectile.launch(battleId, pos, fired, target, damage, tick));
+        projectiles.add(Projectile.launch(battleId, pos, fired, target, range, damage, tick));
         return true;
     }
 
@@ -1012,7 +1017,7 @@ public final class Siege {
     public void restoreProjectile(Projectile flight) {
         if (current == null || current.stage != Stage.BATTLE || current.defeatPending() || current.remaining() <= 0
                 || battleId != flight.battle() || !Construction.inside(current.center, flight.origin())
-                || !flight.inFlight()) return;
+                || !flight.inFlight(research.learned().contains(Research.Technology.LONG_SHOT))) return;
         var weapon = weapons.get(flight.origin());
         if (weapon == null || weapon.kind() != flight.kind() || flight.age() != 0) flight = flight.detached();
         if (!projectiles.contains(flight)) projectiles.add(flight);

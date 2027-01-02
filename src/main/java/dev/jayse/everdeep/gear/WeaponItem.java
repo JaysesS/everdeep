@@ -52,10 +52,20 @@ public final class WeaponItem extends GearBlockItem {
     }
 
     public static Component stats(Weapon weapon) {
+        return stats(weapon, weapon.range());
+    }
+
+    public static Component stats(Weapon weapon, int range) {
         if (weapon.kind() == Weapon.Kind.PUSHER) {
             return Component.translatable("everdeep.pusher.stats", weapon.pushDistance(), weapon.interval() / 20.0);
         }
-        return Component.translatable("everdeep.turret.stats", weapon.range(), weapon.interval() / 20.0);
+        return Component.translatable("everdeep.turret.stats", range, weapon.interval() / 20.0);
+    }
+
+    public static Component inventoryStats(Weapon weapon) {
+        if (weapon.kind() != Weapon.Kind.TURRET) return stats(weapon);
+        return Component.translatable("everdeep.turret.ranges", weapon.range(), weapon.range(true),
+                weapon.interval() / 20.0);
     }
 
     public static Component ammo(Weapon weapon) {
@@ -71,7 +81,7 @@ public final class WeaponItem extends GearBlockItem {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var rarity = GearItem.rarity(stack);
         lines.add(GearItem.rarityName(rarity));
-        lines.add(stats(new Weapon(kind, rarity, 0, 0, 0)));
+        lines.add(inventoryStats(new Weapon(kind, rarity, 0, 0, 0)));
         lines.add(Component.translatable(key("use")));
         GearItem.upgradeHint(rarity, lines);
     }

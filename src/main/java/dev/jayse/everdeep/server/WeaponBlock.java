@@ -72,7 +72,7 @@ public class WeaponBlock extends Block {
             siege.weaponAt(cell).ifPresent(gun -> {
                 var details = Component.empty().append(GearItem.rarityName(gun.rarity()));
                 if (kind != Weapon.Kind.PUSHER) details.append(" · ").append(WeaponItem.ammo(gun));
-                defender.sendSystemMessage(details.append(" · ").append(WeaponItem.stats(gun)));
+                defender.sendSystemMessage(details.append(" · ").append(WeaponItem.stats(gun, siege.weaponRange(gun))));
             });
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
