@@ -312,6 +312,7 @@ public final class Siege {
     private final Map<UUID, Integer> lossesBeforeDeath = new HashMap<>();
     private boolean repairDiscountUnlocked;
     private final Set<Integer> defeatedBosses = new HashSet<>();
+    private List<Participant> bossWitnessesDuringVolley;
     private History history = new History(0, 0);
     private Expeditions expeditions = new Expeditions(null, Map.of());
     private long battleId = FIRST_BATTLE;
@@ -1013,6 +1014,21 @@ public final class Siege {
     public boolean advanceProjectiles(long tick, Weapon.Field field) {
         if (!canDeploy(battleId)) return false;
         boolean moved = advanceReloads(tick);
+        if (projectiles.isEmpty()) return moved;
+        // A hit can synchronously kill the boss and other enemies. Checkpoint only after consuming the shots.
+        var witnesses = new ArrayList<Participant>();
+        bossWitnessesDuringVolley = witnesses;
+        try {
+            moved |= moveProjectiles(tick, field);
+        } finally {
+            bossWitnessesDuringVolley = null;
+        }
+        if (!witnesses.isEmpty()) reportBoss(witnesses, false, 0);
+        return moved;
+    }
+
+    private boolean moveProjectiles(long tick, Weapon.Field field) {
+        boolean moved = false;
         var flights = projectiles.listIterator();
         while (flights.hasNext() && current.remaining() > 0) {
             var flight = flights.next();
@@ -1765,7 +1781,8 @@ public final class Siege {
         var rank = current.enemyRanks.getOrDefault(id, legacyRank);
         current = current.payForDeath(id, rank, coinsPerPoint);
         if (rank == Wave.Rank.BOSS && current.wave.hasBoss() && defeatedBosses.add(current.wave.number())) {
-            reportBoss(online, false, 0);
+            if (bossWitnessesDuringVolley == null) reportBoss(online, false, 0);
+            else bossWitnessesDuringVolley.addAll(online);
         }
         if (current.remaining() > 0) online.forEach(member -> member.send(current, false));
         return true;

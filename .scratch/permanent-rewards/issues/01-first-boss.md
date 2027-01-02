@@ -32,3 +32,14 @@ Blocked by: [Волны 03](../../waves/issues/03-schedule.md), [Цикл оса
 - `./gradlew -q build` — проверено 1532, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 186 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены учёт в Siege, History, Wave, SiegeDisplay, SiegePlayers и SiegeData. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
 
 Minecraft не запускался. Сеть и отображение в игре проверяются в 00.27–28. Выдача при поражении относится к 12.02–04, книга к 14.06.
+
+**Исправление после приёмки 5e286d1.** Воспроизведены три расхождения. Снимок содержал уже потраченную стрелу, у камня успевала сохраниться только первая из двух жертв (16 монет из 18), нулевая сводка отсутствовала. Уведомление и запись теперь следуют за завершением обработки летящих снарядов тика. Проверены остаток боеприпасов, отсутствие повторного попадания, враги и заработок после загрузки. Проверены 0 боссов и 0 очков через доставку итога и повторный вход. Два независимых примера приёмки повторены через `java -ea` с JAR и классами Check, CheckZero. Оба прошли.
+
+- `./gradlew -q test --tests '*FirstBossTest'` — 9.
+- `./gradlew -q test --tests '*Golem*Test' --tests '*Income*Test' --tests '*Siege*Test' --tests '*Wave*Test' --tests '*BattleEntitiesTest' --tests '*ReinforcementsTest' --tests '*ResumeReserveTest' --tests '*ClearanceTest' --tests '*Observer*Test' --tests '*OfflineAllyTest' --tests '*Weapon*Test' --tests '*Projectile*Test' --tests '*Launcher*Test' --tests '*Turret*Test'` — 538.
+- `./gradlew -q test --tests '*Reward*Test' --tests '*Pause*Test' --tests '*Admission*Test' --tests '*InventoryLossTest' --tests '*Defeat*Test' --tests '*ResetBaseTest' --tests '*Core*Test' --tests '*TeamHealthTest' --tests '*MiningRecoveryTest' --tests '*Shop*Test'` — 289.
+- `./gradlew -q build` — проверено 1535, ошибок и пропусков нет. Через Python zipfile, json и XML проверены отчёты, классы, метаданные, ресурсы, 69 JSON и по 186 ключа переводов в `build/libs/everdeep-0.1.0.jar`. Через `javap -p -c` проверены завершение залпа и показ сводки в Siege и SiegeDisplay. Проверены `git status --short`, `git diff`, `git diff --cached`, `git diff --check` и статусы карты.
+
+## Comments
+
+Приёмка 5e286d1 обнаружила запись попадания турели в босса до удаления стрелы. Проверить снимок при убийстве одиночным выстрелом и при попадании камня по площади, затем восстановление без повторного урона. Зависимая 12.03 остаётся закрыта для начала работ.

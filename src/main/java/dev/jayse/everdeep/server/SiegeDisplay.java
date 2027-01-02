@@ -76,9 +76,7 @@ record SiegeDisplay(Consumer<Component> actionBar, Consumer<Component> chat, Con
     static void progress(Siege siege, Consumer<Component> chat) {
         var history = siege.history();
         int defeated = siege.view().isPresent() ? siege.defeatedBosses().size() : history.lastBosses();
-        if (defeated > 0 || !history.bossVictories().isEmpty()) {
-            chat.accept(Component.translatable("everdeep.boss.progress", defeated, history.researchPoints()));
-        }
+        chat.accept(Component.translatable("everdeep.boss.progress", defeated, history.researchPoints()));
     }
 
     private static boolean golemWave(Siege.View view) {

@@ -1,11 +1,14 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.siege.Cell;
+import dev.jayse.everdeep.siege.GearRarity;
 import dev.jayse.everdeep.siege.Participant;
+import dev.jayse.everdeep.siege.Projectile;
 import dev.jayse.everdeep.siege.ReturnPoint;
 import dev.jayse.everdeep.siege.Siege;
 import dev.jayse.everdeep.siege.Wave;
 import dev.jayse.everdeep.siege.WaveRewards;
+import dev.jayse.everdeep.siege.Weapon;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -13,6 +16,8 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
 import static dev.jayse.everdeep.siege.Siege.Outcome.*;
@@ -226,6 +231,67 @@ class FirstBossTest {
         data = SiegeData.load(checkpoints.getLast(), ZOMBIES);
         assertFalse(data.recountEnemy(data.siege().battleId(), id, 10));
         assertEquals(Set.of(10), data.siege().defeatedBosses());
+    }
+
+    @Test
+    void teamProgressShowsZerosOnLossAndRejoiningBeforeTheFirstBoss() {
+        start();
+        var display = new SiegeDisplay(c -> {}, chat::add, c -> {}, c -> {});
+        var member = new Participant(team.getFirst().id(), OVERWORLD, true, false, notice ->
+                display.deliver(data, notice, team::getFirst, () -> {}, () -> {}, () -> {}));
+        team.forEach(player -> assertTrue(data.siege().defenderDied(player.id())));
+        assertEquals(DEFEAT, data.siege().finishBattle(List.of(member)));
+        var empty = Component.translatable("everdeep.boss.progress", 0, 0L);
+        assertTrue(chat.contains(empty));
+        chat.clear();
+        reload();
+        data.onJoin(member);
+        assertTrue(chat.contains(empty));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Weapon.Kind.class, names = {"TURRET", "LAUNCHER"})
+    void aBossCheckpointIncludesTheWholeHitAndConsumesItsProjectile(Weapon.Kind kind) {
+        var weapon = new Cell(4, 68, 0);
+        var shooter = team.getFirst();
+        var siege = data.siege();
+        assertTrue(siege.installWeapon(shooter, weapon, kind, GearRarity.COMMON, 0, () -> true));
+        siege.loadWeapon(shooter, weapon, kind, 1);
+        start();
+        var boss = boss();
+        var second = view().enemies().stream().filter(id -> !id.equals(boss)).findFirst().orElseThrow();
+        var hits = new ArrayList<UUID>();
+        var field = new Weapon.Field() {
+            public Weapon.Target target(UUID id) {
+                if (boss.equals(id)) return new Weapon.Target(id, 7.5, 68.5, .5, .6875, .9, .6875);
+                if (second.equals(id)) return new Weapon.Target(id, 8.5, 68.5, .5);
+                return null;
+            }
+
+            public Projectile.Contact obstruction(Cell origin, Projectile.Path path) { return null; }
+            public void fly(Weapon.Kind projectile, Projectile.Path path) {}
+
+            public void hit(Weapon.Shot shot) {
+                for (var enemy : shot.hits()) {
+                    hits.add(enemy.id());
+                    kill(enemy.id());
+                }
+            }
+        };
+        assertTrue(siege.fireWeapon(weapon, 1, field));
+        for (int tick = 2; tick <= 4; tick++) siege.advanceProjectiles(tick, field);
+        var expected = kind == Weapon.Kind.TURRET ? List.of(boss) : List.of(boss, second);
+        assertEquals(expected, hits);
+        assertEquals(1, checkpoints.size());
+        var afterHit = view();
+        data = SiegeData.load(checkpoints.getFirst(), ZOMBIES);
+        assertEquals(Set.of(10), data.siege().defeatedBosses());
+        assertEquals(0, data.siege().weaponAt(weapon).orElseThrow().ammo());
+        assertEquals(afterHit.assets().coins(), view().assets().coins());
+        assertEquals(afterHit.enemies(), view().enemies());
+        assertTrue(data.siege().projectiles().isEmpty());
+        for (int tick = 5; tick < 15; tick++) data.siege().advanceProjectiles(tick, field);
+        assertEquals(expected, hits);
     }
 
     @Test
