@@ -77,6 +77,15 @@ public final class BaseConstruction {
         return chunk.hasData(PLACED) && chunk.getData(PLACED).matches(part, block);
     }
 
+    static boolean marked(ServerLevel level, BlockPos pos) {
+        return level.dimension() == Level.OVERWORLD && level.isLoaded(pos)
+                && marked(level.getChunkAt(pos), SiegeData.cell(pos), key(level.getBlockState(pos)));
+    }
+
+    static boolean marked(FallingBlockEntity entity) {
+        return entity.getPersistentData().contains(FALLING);
+    }
+
     public static boolean allowRemovalCallback(LevelChunk chunk, BlockPos pos) {
         if (!(chunk.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD
                 || !chunk.hasData(PLACED)) return true;

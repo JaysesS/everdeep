@@ -1,6 +1,7 @@
 package dev.jayse.everdeep.server;
 
 import dev.jayse.everdeep.Everdeep;
+import dev.jayse.everdeep.mixin.ProjectileAccess;
 import dev.jayse.everdeep.siege.Cell;
 import dev.jayse.everdeep.siege.GolemCombat;
 import dev.jayse.everdeep.siege.Siege;
@@ -186,6 +187,7 @@ final class WaveAttack {
     static void trackAttack(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         var entity = event.getEntity();
+        if (!event.loadedFromDisk()) TrapDamage.launched(level, entity);
         if (entity instanceof Projectile projectile && !event.loadedFromDisk()
                 && projectile.getOwner() instanceof Mob source && battleOf(source) != Siege.NO_BATTLE) {
             projectile.getPersistentData().putLong(BATTLE, battleOf(source));
@@ -228,20 +230,33 @@ final class WaveAttack {
     }
 
     static void onDamage(LivingIncomingDamageEvent event) {
-        if (event.getEntity().level() instanceof ServerLevel level && SiegePause.active(level.getServer())) {
+        var target = event.getEntity();
+        if (!(target.level() instanceof ServerLevel level)) return;
+        if (SiegePause.active(level.getServer())) {
             event.setCanceled(true);
             return;
         }
-        if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        if (SiegePause.restricted(player)) {
+        var source = event.getSource();
+        var player = source.getEntity() instanceof ServerPlayer owner ? owner : null;
+        if (player != null && SiegePause.restricted(player)) {
             event.setCanceled(true);
             return;
         }
-        var entity = event.getEntity();
-        if (!entity.getTags().contains(WAVE)) return;
-        var data = SiegeData.get(player.server);
-        if (!data.readable()) return;
-        var damage = data.siege().damageToEnemy(entity.getUUID(), event.getAmount());
-        event.setAmount((float) damage);
+        if (!target.getTags().contains(WAVE)) return;
+        UUID attacker = player == null ? null : player.getUUID();
+        // An arrow retains the shooter's UUID even when the shooter has logged out.
+        if (attacker == null && source.getDirectEntity() instanceof Projectile projectile) {
+            attacker = ((ProjectileAccess) projectile).everdeep$ownerId();
+        }
+        // WeaponFire and direct block contact already carry the team bonus.
+        boolean trap = attacker == null && TrapDamage.causedByTrap(level, target, source);
+        if (attacker == null && !trap) return;
+        event.setAmount(incoming(level, target, event.getAmount(), attacker, trap));
+    }
+
+    static float incoming(ServerLevel level, Entity target, float amount, UUID attacker, boolean trap) {
+        var data = SiegeData.get(level.getServer());
+        if (!data.readable()) return amount;
+        return (float) data.siege().incomingDamage(battleOf(target), target.getUUID(), amount, attacker, trap);
     }
 }

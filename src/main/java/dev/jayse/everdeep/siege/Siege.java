@@ -1690,6 +1690,12 @@ public final class Siege {
         return hits;
     }
 
+    public double incomingDamage(long battle, UUID enemy, double damage, UUID attacker, boolean trap) {
+        if (!tracksEnemy(battle, enemy)) return damage;
+        if (!trap && (attacker == null || !current.livingDefender(attacker))) return damage;
+        return damageToEnemy(enemy, damage);
+    }
+
     public double damageToEnemy(UUID enemy, double damage) {
         if (current == null || !current.enemies().contains(enemy)) return damage;
         if (paused) return 0;
