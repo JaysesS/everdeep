@@ -349,10 +349,10 @@ class SiegeSaveTest {
         var player = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         var siege = data.siege();
         var center = siege.view().orElseThrow().center();
-        siege.offerRepair(player, center, ENEMY, false).orElseThrow();
+        siege.offerRepair(player, center, ENEMY).orElseThrow();
         assertEquals(CoreRepair.Result.REPAIRED,
                 siege.repair(DEFENDER, ENEMY, CoreRepair.Payment.COINS, p -> fail(), List.of(player)));
-        siege.offerRepair(player, center, DEFENDER, false).orElseThrow();
+        siege.offerRepair(player, center, DEFENDER).orElseThrow();
         var restored = SiegeData.load(data.save(new CompoundTag(), null), ZOMBIES).siege();
         assertEquals(1000, restored.view().orElseThrow().health());
         assertEquals(2, restored.view().orElseThrow().assets().coins());
@@ -365,7 +365,7 @@ class SiegeSaveTest {
         var member = new Participant(DEFENDER, Siege.Dimension.OVERWORLD, true, false, notice -> {});
         var center = data.siege().view().orElseThrow().center();
         var token = new UUID(3, 4);
-        data.siege().offerRepair(member, center, token, false).orElseThrow();
+        data.siege().offerRepair(member, center, token).orElseThrow();
         data.restoreEnemies(Map.of(Siege.Dimension.NETHER, Set.of(ENEMY)), List.of(member));
         var spent = new ArrayList<CoreRepair.Payment>();
         assertEquals(CoreRepair.Result.REPAIRED, data.siege().repair(DEFENDER, token,

@@ -45,7 +45,7 @@ class ShopTest {
         var view = new Siege.View(core, 1000, wave, 40, Siege.Stage.PREPARATION, Set.of(), Set.of(),
                 0, Map.of(), WaveRewards.NONE, assets);
         var siege = new Siege(ZOMBIES, view);
-        siege.offerRepair(one, core, token, false).orElseThrow();
+        siege.offerRepair(one, core, token).orElseThrow();
         return siege;
     }
 
@@ -75,7 +75,7 @@ class ShopTest {
         var logs = lot(LOG);
         var siege = preparing(2L * logs.price());
         var otherToken = new UUID(2, 2);
-        siege.offerRepair(two, core, otherToken, false).orElseThrow();
+        siege.offerRepair(two, core, otherToken).orElseThrow();
         var otherPack = new Pack();
         assertEquals(CLOSED, siege.buy(two.id(), token, 0, LOG, otherPack, team));
         pack.room = logs.count() - 1;
@@ -91,7 +91,7 @@ class ShopTest {
         assertTrue(pack.received.isEmpty());
         siege.closeRepair(one.id());
         var next = new UUID(2, 3);
-        siege.offerRepair(one, core, next, false).orElseThrow();
+        siege.offerRepair(one, core, next).orElseThrow();
         assertEquals(CLOSED, siege.buy(one.id(), token, 3, LOG, pack, team));
         assertEquals(BOUGHT, siege.buy(one.id(), next, 0, LOG, pack, team));
         assertEquals(List.of(logs), pack.received);
@@ -105,7 +105,7 @@ class ShopTest {
         assertTrue(siege.advance(40, team));
         assertEquals(CLOSED, siege.buy(one.id(), token, 0, STONE, pack, team));
         var battle = new UUID(2, 2);
-        siege.offerRepair(one, core, battle, false).orElseThrow();
+        siege.offerRepair(one, core, battle).orElseThrow();
         assertEquals(CLOSED, siege.buy(one.id(), battle, 0, STONE, pack, team));
         assertTrue(Shop.catalog(siege.view().orElseThrow()).isEmpty());
         assertTrue(pack.received.isEmpty());
@@ -132,7 +132,7 @@ class ShopTest {
     void givingTheLotCannotSpendTheSameCoinsAgain() {
         var siege = preparing(lot(STONE).price());
         var otherToken = new UUID(2, 2);
-        siege.offerRepair(two, core, otherToken, false).orElseThrow();
+        siege.offerRepair(two, core, otherToken).orElseThrow();
         var otherPack = new Pack();
         Pack buyer = new Pack() {
             @Override public void give(Shop.Order order) {

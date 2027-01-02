@@ -107,13 +107,13 @@ class ReadinessTest {
         var respawned = new Participant(miner, Siege.Dimension.OVERWORLD, true, false, away::add);
         assertTrue(siege.openStorage(respawned, center, builder));
         siege.closeStorage(miner);
-        assertTrue(siege.offerRepair(respawned, center, builder, false).isPresent());
+        assertTrue(siege.offerRepair(respawned, center, builder).isPresent());
         siege.closeRepair(miner);
         assertFalse(siege.advance(duration, waiting));
         assertEquals(0, siege.view().orElseThrow().ticksLeft());
         assertFalse(siege.canStayInMine(0));
         assertFalse(siege.openStorage(respawned, center, builder));
-        assertTrue(siege.offerRepair(respawned, center, builder, false).isEmpty());
+        assertTrue(siege.offerRepair(respawned, center, builder).isEmpty());
         assertFalse(siege.ready(miner, 37, true, online));
         assertTrue(siege.advance(1, List.of(respawned, watching)));
         assertEquals(Set.of(miner), siege.view().orElseThrow().defenders());
@@ -143,7 +143,7 @@ class ReadinessTest {
         assertTrue(siege.readyPlayers().isEmpty());
         assertEquals(1, home.getLast().view().ticksLeft());
         assertEquals(home, away);
-        siege.offerRepair(first, center, miner, false).orElseThrow();
+        siege.offerRepair(first, center, miner).orElseThrow();
         assertTrue(siege.ready(builder, 37, true, online));
         if (timerFirst) assertTrue(siege.advance(1, online));
         assertEquals(!timerFirst, siege.ready(miner, 37, true, online));

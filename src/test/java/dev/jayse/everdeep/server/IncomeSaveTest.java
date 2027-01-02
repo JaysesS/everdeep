@@ -97,7 +97,7 @@ class IncomeSaveTest {
 
     private void repair(Siege siege) {
         var token = new UUID(3, 5);
-        siege.offerRepair(one, core, token, false).orElseThrow();
+        siege.offerRepair(one, core, token).orElseThrow();
         assertEquals(CoreRepair.Result.REPAIRED, siege.repair(one.id(), token, CoreRepair.Payment.COINS, p -> fail(), team));
     }
 

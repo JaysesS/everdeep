@@ -768,7 +768,7 @@ class InventoryLossTest {
             data.onJoin(builder);
             assertTrue(siege.resume(ally.id(), siege.battleId(), team));
         } else if (action == Preparation.REPAIR) {
-            assertTrue(siege.offerRepair(ally, siege.view().orElseThrow().center(), new UUID(33, 99), false).isPresent());
+            assertTrue(siege.offerRepair(ally, siege.view().orElseThrow().center(), new UUID(33, 99)).isPresent());
         } else if (action == Preparation.CHANGE_MODE) {
             data.waitingMode.changed(ally, new CompoundTag());
             data.waitingMode.changed(spectator, new CompoundTag());

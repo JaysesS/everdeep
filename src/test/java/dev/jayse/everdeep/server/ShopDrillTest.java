@@ -87,8 +87,8 @@ class ShopDrillTest implements AutoDrill.Ground {
     @Test
     void deliveryUnlocksDustInBothOpenMenusBeforeAnyoneWithdrawsIt() {
         start();
-        var first = siege.offerRepair(one, core, one.id(), false).orElseThrow();
-        var second = siege.offerRepair(two, core, two.id(), false).orElseThrow();
+        var first = siege.offerRepair(one, core, one.id()).orElseThrow();
+        var second = siege.offerRepair(two, core, two.id()).orElseThrow();
         beforeDelivery(siege);
         assertTrue(left.isEmpty());
         assertTrue(siege.runDrill(machine, this, team));

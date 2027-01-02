@@ -191,7 +191,7 @@
 - [x] [13.04 · Назначить приоритет босса отдельной турели](../research/issues/04-targeting.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
 - [x] [13.05 · Подать стрелы из соседней воронки](../research/issues/05-hopper.md) · [№39](../weapons/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [09.01](../weapons/issues/01-turret.md)
 - [x] [13.06 · Сложить усиление стен и здоровья ядра](../research/issues/06-fortify.md) · после [13.01](../research/issues/01-study.md), [11.03](../wave-rewards/issues/03-health.md), [11.04](../wave-rewards/issues/04-walls.md)
-- [ ] [13.07 · Повысить эффективность ремонта в бою](../research/issues/07-field-repair.md) · [№12](../core/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [02.04](../core/issues/04-repair.md)
+- [x] [13.07 · Повысить эффективность ремонта в бою](../research/issues/07-field-repair.md) · [№12](../core/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [02.04](../core/issues/04-repair.md)
 - [ ] [13.08 · Купить увеличенные партии хлеба и стрел](../research/issues/08-supplies.md) · после [13.02](../research/issues/02-branches.md), [10.02](../economy/issues/02-purchase.md)
 - [ ] [13.09 · Вернуться из вылазки к действующему ядру](../research/issues/09-return.md) · [№21](../research/spec.md#testing-decisions) · после [13.02](../research/issues/02-branches.md), [01.01](../worlds/issues/01-expedition.md)
 
@@ -395,6 +395,8 @@
 - [13.05](../research/issues/05-hopper.md) · После «Подачи стрел» соседняя воронка пополняет турель без переполнения и сброса времени до выстрела. Ручная загрузка доступна с самого начала. После приёмки исключён перехват выбрасывателя и сбора предметов снизу.
 
 - [13.06](../research/issues/06-fortify.md) · Технологии и награды складываются от одной базы. После поражения новое ядро имеет 1100 здоровья, а отмеченный камень внутри базы — 33 прочности. Форматы 28–29 получают недостающий эффект один раз.
+
+- [13.07](../research/issues/07-field-repair.md) · «Полевой ремонт» после обеих предпосылок повышает эффективность всех четырёх оплат в бою с 50% до 75%. Цена, скидка и восстановление при подготовке сохраняются.
 
 ### История обсуждений
 

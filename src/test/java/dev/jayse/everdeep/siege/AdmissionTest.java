@@ -63,8 +63,8 @@ class AdmissionTest {
         assertEquals(WAITING, guest.getLast().view().admission(late.id()));
         assertEquals(left.getLast().view(), right.getLast().view());
         assertEquals(left.getLast().view(), guest.getLast().view());
-        assertTrue(siege.offerRepair(one, center, late.id(), false).isPresent());
-        assertTrue(siege.offerRepair(late, center, late.id(), false).isEmpty());
+        assertTrue(siege.offerRepair(one, center, late.id()).isPresent());
+        assertTrue(siege.offerRepair(late, center, late.id()).isEmpty());
         assertFalse(siege.openStorage(late, center, two.id()));
         assertFalse(siege.disconnected(late, List.of(one, two)));
         siege.onJoin(late);

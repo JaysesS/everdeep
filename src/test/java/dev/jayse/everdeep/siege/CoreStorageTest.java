@@ -93,7 +93,7 @@ class CoreStorageTest {
     @Test
     void onlyDefeatEmptiesTheCore() {
         siege.deliver(ORE, 12, online);
-        siege.offerRepair(first, core, a, false);
+        siege.offerRepair(first, core, a);
         siege.repair(first.id(), a, CoreRepair.Payment.COINS, p -> fail(), online);
         siege.advance(60, online);
         var enemies = new ArrayList<UUID>();

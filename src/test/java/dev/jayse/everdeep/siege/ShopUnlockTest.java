@@ -35,7 +35,7 @@ class ShopUnlockTest {
         var view = new Siege.View(core, 1000, wave, 40, Siege.Stage.PREPARATION, Set.of(), Set.of(),
                 0, Map.of(), WaveRewards.NONE, assets);
         var siege = new Siege(ZOMBIES, view);
-        siege.offerRepair(two, core, token, false).orElseThrow();
+        siege.offerRepair(two, core, token).orElseThrow();
         return siege;
     }
 
@@ -187,7 +187,7 @@ class ShopUnlockTest {
         assertEquals(3, next.wave().number());
         assertEquals(Set.of(CROSSBOW, IRON), next.assets().shop());
         assertEquals(Shop.catalog(next), Shop.catalog(left.getLast().view()));
-        var newWindow = siege.offerRepair(two, core, two.id(), false).orElseThrow();
+        var newWindow = siege.offerRepair(two, core, two.id()).orElseThrow();
         assertEquals(BOUGHT, siege.buy(two.id(), newWindow.token(), 0, IRON, inventory, team));
         assertEquals(IRON, given.getFirst().item());
     }

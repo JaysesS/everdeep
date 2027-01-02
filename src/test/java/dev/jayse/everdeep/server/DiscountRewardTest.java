@@ -24,6 +24,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.Siege.Dimension.OVERWORLD;
 import static dev.jayse.everdeep.siege.TestWaves.finishRewards;
+import static dev.jayse.everdeep.siege.TestWaves.study;
+import static dev.jayse.everdeep.siege.Research.Technology.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DiscountRewardTest {
@@ -71,7 +73,7 @@ class DiscountRewardTest {
     }
 
     private Menu open(Participant player) {
-        var offer = siege.offerRepair(player, core, new UUID(3, ++nextToken), false).orElseThrow();
+        var offer = siege.offerRepair(player, core, new UUID(3, ++nextToken)).orElseThrow();
         return Menu.from(offer, view(), Mode.OPEN);
     }
 
@@ -112,6 +114,23 @@ class DiscountRewardTest {
             assertEquals(price, view().repairPrice());
             if (price == 9 || price == 8 || price == 1) payDisplayedPrice();
         }
+    }
+
+    @Test
+    void firstModelFieldRepairsKeepTheVotedPriceAndApplyTheCombatRateAfterReload() {
+        siege = new Siege(planner, view(), 2, new Siege.History(1, 0, 0, 0, Set.of(), 4), Set.of());
+        siege.unlockRepairDiscount();
+        choose(Bonus.DISCOUNT);
+        assertEquals(9, view().repairPrice());
+        for (var tech : List.of(FORTIFICATION, STRONG_SHELL, FIELD_REPAIR)) study(siege, team, tech);
+        start();
+        reload();
+        var menu = open(first);
+        assertEquals(9, menu.terms().coinPrice());
+        assertEquals(75, menu.terms().efficiency());
+        payDisplayedPrice();
+        assertEquals(menu.health() + 75, view().health());
+        assertEquals(menu.coins() - 9, view().assets().coins());
     }
 
     @Test

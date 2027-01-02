@@ -11,8 +11,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.study;
+import static dev.jayse.everdeep.siege.Research.Technology.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CoreRepairTest {
@@ -32,36 +36,54 @@ class CoreRepairTest {
                 Set.of(first.id(), second.id()), Set.of(), 0, Map.of(), WaveRewards.NONE, assets));
     }
 
-    @Test
-    void theFirstModelHasFourIndependentPaymentsAndThreeRates() {
-        var expected = Map.of(Payment.IRON, List.of(100, 50, 75), Payment.GOLD, List.of(200, 100, 150),
-                Payment.DIAMOND, List.of(500, 250, 375), Payment.COINS, List.of(100, 50, 75));
-        expected.forEach((payment, gains) -> {
-            for (int mode = 0; mode < 3; mode++) {
-                var siege = damaged(400, 12, mode == 0 ? Siege.Stage.PREPARATION : Siege.Stage.BATTLE);
-                var quote = siege.offerRepair(first, corner, token, mode == 2).orElseThrow();
-                assertEquals(gains.get(mode), quote.restores(payment));
-                var spent = new ArrayList<Payment>();
-                assertEquals(Result.REPAIRED, siege.repair(first.id(), token, payment, spent::add, online));
-                assertEquals(payment == Payment.COINS ? List.of() : List.of(payment), spent);
-                var view = siege.view().orElseThrow();
-                assertEquals(400 + gains.get(mode), view.health());
-                assertEquals(payment == Payment.COINS ? 2 : 12, view.assets().coins());
-                assertEquals(Set.of("iron"), view.assets().shop());
-                assertEquals(view, left.getLast().view());
-                assertEquals(left.getLast(), right.getLast());
-                assertEquals(Result.CLOSED, siege.repair(first.id(), token, payment, p -> fail(), online));
-                assertEquals(view, siege.view().orElseThrow());
-            }
-        });
+    @ParameterizedTest
+    @CsvSource({"IRON,100,50,75", "GOLD,200,100,150", "DIAMOND,500,250,375", "COINS,100,50,75"})
+    void theFirstModelHasFourIndependentPaymentsAndThreeRates(Payment payment, int full, int battle, int improved) {
+        checkRepair(damaged(400, 12, Siege.Stage.PREPARATION), payment, full);
+        checkRepair(damaged(400, 12, Siege.Stage.BATTLE), payment, battle);
+        checkRepair(afterResearch(false, true), payment, battle);
+        checkRepair(afterResearch(true, true), payment, improved);
+        checkRepair(afterResearch(true, false), payment, full);
+    }
+
+    private Siege afterResearch(boolean fieldRepair, boolean startBattle) {
+        // Strong Shell adds 100 before the comparison at 400 health.
+        var start = damaged(300, 12, Siege.Stage.PREPARATION).view().orElseThrow();
+        var siege = new Siege(ZOMBIES, start, 2, new Siege.History(1, 0, 0, 0, Set.of(), 4), Set.of());
+        study(siege, online, STRONG_SHELL);
+        study(siege, online, FORTIFICATION);
+        if (fieldRepair) study(siege, online, FIELD_REPAIR);
+        if (startBattle) assertTrue(siege.advance(start.ticksLeft(), online));
+        return siege;
+    }
+
+    private void checkRepair(Siege siege, Payment payment, int gain) {
+        var before = siege.view().orElseThrow();
+        assertEquals(400, before.health());
+        var quote = siege.offerRepair(first, corner, token).orElseThrow();
+        var menu = Menu.from(quote, before, Mode.OPEN);
+        assertEquals(10, menu.terms().coinPrice());
+        assertEquals(gain, payment.restores(menu.terms().efficiency()));
+        assertEquals(gain, quote.restores(payment));
+        var spent = new ArrayList<Payment>();
+        assertEquals(Result.REPAIRED, siege.repair(first.id(), token, payment, spent::add, online));
+        assertEquals(payment == Payment.COINS ? List.of() : List.of(payment), spent);
+        var view = siege.view().orElseThrow();
+        assertEquals(400 + gain, view.health());
+        assertEquals(payment == Payment.COINS ? 2 : 12, view.assets().coins());
+        assertEquals(Set.of("iron"), view.assets().shop());
+        assertEquals(view, left.getLast().view());
+        assertEquals(left.getLast(), right.getLast());
+        assertEquals(Result.CLOSED, siege.repair(first.id(), token, payment, p -> fail(), online));
+        assertEquals(view, siege.view().orElseThrow());
     }
 
     @Test
     void twoPlayersOfferGoldForTheLastFiftyOnlyOneIngotIsSpent() {
         var siege = damaged(950, 0, Siege.Stage.PREPARATION);
         var wallets = new HashMap<>(Map.of(first.id(), Payment.GOLD, second.id(), Payment.GOLD));
-        siege.offerRepair(first, core, token, false).orElseThrow();
-        siege.offerRepair(second, corner, otherToken, false).orElseThrow();
+        siege.offerRepair(first, core, token).orElseThrow();
+        siege.offerRepair(second, corner, otherToken).orElseThrow();
         assertEquals(Result.REPAIRED, siege.repair(first.id(), token, Payment.GOLD,
                 payment -> wallets.remove(first.id(), payment), online));
         assertEquals(Result.FULL, siege.repair(second.id(), otherToken, Payment.GOLD,
@@ -74,12 +96,12 @@ class CoreRepairTest {
     @Test
     void aRefusedOrReplayedOrderCannotSpendMaterialsOrCoins() {
         var siege = damaged(400, 9, Siege.Stage.PREPARATION);
-        assertTrue(siege.offerRepair(first, new Cell(-3, 65, 10), token, false).isEmpty());
-        siege.offerRepair(first, core, token, false).orElseThrow();
+        assertTrue(siege.offerRepair(first, new Cell(-3, 65, 10), token).isEmpty());
+        siege.offerRepair(first, core, token).orElseThrow();
         assertEquals(Result.CLOSED, siege.repair(second.id(), token, Payment.IRON, p -> fail(), online));
         assertEquals(Result.INSUFFICIENT, siege.repair(first.id(), token, Payment.COINS, p -> fail(), online));
         assertEquals(Result.CLOSED, siege.repair(first.id(), token, Payment.GOLD, p -> fail(), online));
-        siege.offerRepair(first, core, otherToken, false).orElseThrow();
+        siege.offerRepair(first, core, otherToken).orElseThrow();
         assertEquals(Result.INSUFFICIENT, siege.repair(first.id(), otherToken, Payment.IRON, p -> false, online));
         assertEquals(9, siege.view().orElseThrow().assets().coins());
         assertEquals(400, siege.view().orElseThrow().health());
@@ -88,22 +110,22 @@ class CoreRepairTest {
     @Test
     void switchToBattleAndDefeatOrDeathInvalidateTheOffer() {
         var siege = damaged(400, 10, Siege.Stage.PREPARATION);
-        siege.offerRepair(first, core, token, false).orElseThrow();
+        siege.offerRepair(first, core, token).orElseThrow();
         siege.advance(10, online);
         assertEquals(Result.CLOSED, siege.repair(first.id(), token, Payment.GOLD, p -> fail(), online));
-        siege.offerRepair(first, corner, otherToken, false).orElseThrow();
+        siege.offerRepair(first, corner, otherToken).orElseThrow();
         siege.defenderDied(first.id());
         assertEquals(Result.CLOSED, siege.repair(first.id(), otherToken, Payment.COINS, p -> fail(), online));
-        assertTrue(siege.offerRepair(first, core, token, false).isEmpty());
-        assertTrue(damaged(0, 10, Siege.Stage.BATTLE).offerRepair(second, corner, token, false).isEmpty());
-        assertTrue(damaged(400, 10, Siege.Stage.REWARD).offerRepair(first, core, token, false).isEmpty());
+        assertTrue(siege.offerRepair(first, core, token).isEmpty());
+        assertTrue(damaged(0, 10, Siege.Stage.BATTLE).offerRepair(second, corner, token).isEmpty());
+        assertTrue(damaged(400, 10, Siege.Stage.REWARD).offerRepair(first, core, token).isEmpty());
     }
 
     @Test
     void refreshingTheOtherOpenMenuShowsTheBalanceWithoutOpeningADismissedMenu() {
         var siege = damaged(400, 10, Siege.Stage.PREPARATION);
-        var offer = siege.offerRepair(first, core, token, false).orElseThrow();
-        siege.offerRepair(second, core, otherToken, false).orElseThrow();
+        var offer = siege.offerRepair(first, core, token).orElseThrow();
+        siege.offerRepair(second, core, otherToken).orElseThrow();
         siege.repair(second.id(), otherToken, Payment.COINS, p -> fail(), online);
         var change = Menu.refresh(offer, left.getLast().view());
         assertEquals(Mode.UPDATE, change.mode());
@@ -126,7 +148,7 @@ class CoreRepairTest {
             var siege = new Siege(ZOMBIES, new Siege.View(core, health, Wave.announce(2, 2, core, ZOMBIES), 0, Siege.Stage.BATTLE,
                     Set.of(first.id(), second.id()), Set.of(), 1, Map.of(enemy, CoreAttack.NEVER_HIT),
                     rewards, new BaseAssets(10, Set.of(), Map.of())));
-            siege.offerRepair(first, core, token, false).orElseThrow();
+            siege.offerRepair(first, core, token).orElseThrow();
             assertFalse(siege.strikeCore(20, List.of(attack), online).isEmpty());
             boolean lost = health == CoreAttack.DAMAGE;
             assertEquals(lost ? Result.CLOSED : Result.REPAIRED,
@@ -142,15 +164,15 @@ class CoreRepairTest {
     @Test
     void holdingUseAcrossTwoCorePartsCannotReplaceAnOutstandingConfirmation() {
         var siege = damaged(400, 10, Siege.Stage.PREPARATION);
-        var opened = siege.offerRepair(first, core, token, false).orElseThrow();
-        siege.offerRepair(first, corner, otherToken, false);
+        var opened = siege.offerRepair(first, core, token).orElseThrow();
+        siege.offerRepair(first, corner, otherToken);
         assertEquals(opened, siege.repairOffer(first.id()).orElseThrow());
         var spent = new ArrayList<Payment>();
         assertEquals(Result.REPAIRED, siege.repair(first.id(), token, Payment.IRON, spent::add, online));
         assertEquals(Result.CLOSED, siege.repair(first.id(), otherToken, Payment.IRON, spent::add, online));
         assertEquals(List.of(Payment.IRON), spent);
         assertEquals(500, siege.view().orElseThrow().health());
-        assertEquals(otherToken, siege.offerRepair(first, corner, otherToken, false).orElseThrow().token());
+        assertEquals(otherToken, siege.offerRepair(first, corner, otherToken).orElseThrow().token());
     }
 
     @Test
@@ -172,8 +194,8 @@ class CoreRepairTest {
         var siege = new Siege(ZOMBIES, new Siege.View(core, base.health(), base.wave(), 10, base.stage(), Set.of(),
                 Set.of(), 0, Map.of(), rewards, base.assets().withCoins(price)));
         siege.unlockRepairDiscount();
-        var one = siege.offerRepair(first, core, token, false).orElseThrow();
-        var two = siege.offerRepair(second, corner, otherToken, false).orElseThrow();
+        var one = siege.offerRepair(first, core, token).orElseThrow();
+        var two = siege.offerRepair(second, corner, otherToken).orElseThrow();
         var before = siege.view().orElseThrow();
         for (var order : List.of(one, two)) {
             var menu = Menu.from(order, before, Mode.OPEN);

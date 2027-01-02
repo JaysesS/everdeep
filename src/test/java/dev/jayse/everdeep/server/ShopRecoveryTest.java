@@ -49,7 +49,7 @@ class ShopRecoveryTest {
         var view = new Siege.View(core, 400, wave, 40, Siege.Stage.PREPARATION, Set.of(), Set.of(),
                 0, Map.of(), WaveRewards.NONE, assets);
         var siege = new Siege(ZOMBIES, view);
-        siege.offerRepair(one, core, token, false).orElseThrow();
+        siege.offerRepair(one, core, token).orElseThrow();
         return new SiegeData(siege);
     }
 
@@ -123,7 +123,7 @@ class ShopRecoveryTest {
         var old = new Buy(token, 0, STONE.item());
         assertEquals(Shop.Result.CLOSED, CoreRepairs.buy(data, one.id(), old, core::equals, delivery, team).result());
         var siege = data.siege();
-        var fresh = siege.offerRepair(one, core, one.id(), false).orElseThrow();
+        var fresh = siege.offerRepair(one, core, one.id()).orElseThrow();
         room = 63;
         assertEquals(0, recover(one, before));
         assertEquals(Shop.Result.NO_SPACE, siege.buy(one.id(), fresh.token(), 0, STONE.item(), delivery, team));
@@ -185,7 +185,7 @@ class ShopRecoveryTest {
         next.putInt("defeats", 1);
         data = SiegeData.load(next, ZOMBIES);
         assertEquals(0, recover(one, player));
-        data.siege().offerRepair(one, core, token, false).orElseThrow();
+        data.siege().offerRepair(one, core, token).orElseThrow();
         buy(0, STONE);
         assertEquals(2, items.size());
         assertEquals(0, recover(one, player));

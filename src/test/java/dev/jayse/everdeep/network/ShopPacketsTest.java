@@ -48,7 +48,7 @@ class ShopPacketsTest {
         var wave = Wave.announce(1, 1, core, ZOMBIES);
         var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
         var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var offer = siege.offerRepair(player, core, token, false).orElseThrow();
+        var offer = siege.offerRepair(player, core, token).orElseThrow();
         var view = siege.view().orElseThrow();
         var menu = roundTrip(Menu.CODEC, Menu.from(offer, view, Mode.OPEN));
         assertEquals(Shop.catalog(view), menu.terms().goods());
@@ -59,7 +59,7 @@ class ShopPacketsTest {
         assertTrue(siege.advance(wave.preparationTicks(), List.of(player)));
         var battle = siege.view().orElseThrow();
         assertEquals(Mode.CLOSE, roundTrip(Menu.CODEC, Menu.refresh(offer, battle)).mode());
-        var repair = siege.offerRepair(player, core, new UUID(2, 2), false).orElseThrow();
+        var repair = siege.offerRepair(player, core, new UUID(2, 2)).orElseThrow();
         var fighting = roundTrip(Menu.CODEC, Menu.from(repair, battle, Mode.OPEN));
         assertTrue(fighting.terms().goods().isEmpty());
         assertEquals(repair.efficiency(), fighting.terms().efficiency());
@@ -88,7 +88,7 @@ class ShopPacketsTest {
         var wave = Wave.announce(1, 1, core, ZOMBIES);
         var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
         var player = new Participant(new UUID(1, 1), Siege.Dimension.OVERWORLD, true, false, n -> {});
-        var offer = siege.offerRepair(player, core, token, false).orElseThrow();
+        var offer = siege.offerRepair(player, core, token).orElseThrow();
         var team = List.of(player);
         for (var id : List.of("minecraft:crossbow", "minecraft:iron_ingot", "minecraft:copper_ingot", "minecraft:redstone")) {
             assertTrue(siege.producedBy(player.id(), id, team));
@@ -113,14 +113,14 @@ class ShopPacketsTest {
                 Siege.Stage.PREPARATION, Set.of(), Set.of(), 0, Map.of(), rewards, assets);
         var siege = new Siege(ZOMBIES, start);
         siege.unlockRepairDiscount();
-        var offer = siege.offerRepair(player, core, token, false).orElseThrow();
+        var offer = siege.offerRepair(player, core, token).orElseThrow();
         var shown = roundTrip(Menu.CODEC, Menu.from(offer, start, Mode.OPEN));
         assertEquals(start.repairPrice(), shown.terms().coinPrice());
         assertEquals(balance, shown.coins());
         assertTrue(siege.advance(start.ticksLeft(), List.of(player)));
         var battle = siege.view().orElseThrow();
         assertEquals(Mode.CLOSE, roundTrip(Menu.CODEC, Menu.refresh(offer, battle)).mode());
-        var next = siege.offerRepair(player, core, new UUID(2, 2), false).orElseThrow();
+        var next = siege.offerRepair(player, core, new UUID(2, 2)).orElseThrow();
         var update = roundTrip(Menu.CODEC, Menu.refresh(next, battle));
         assertEquals(Mode.UPDATE, update.mode());
         assertEquals(shown.terms().coinPrice(), update.terms().coinPrice());

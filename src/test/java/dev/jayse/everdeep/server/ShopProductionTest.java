@@ -30,8 +30,8 @@ class ShopProductionTest {
         var wave = Wave.announce(1, 2, core, ZOMBIES);
         var siege = new Siege(ZOMBIES, Siege.View.preparation(core, 1000, wave));
         var data = new SiegeData(siege);
-        var mine = siege.offerRepair(one, core, one.id(), false).orElseThrow();
-        var theirs = siege.offerRepair(two, core, two.id(), false).orElseThrow();
+        var mine = siege.offerRepair(one, core, one.id()).orElseThrow();
+        var theirs = siege.offerRepair(two, core, two.id()).orElseThrow();
         var initial = Menu.from(theirs, siege.view().orElseThrow(), Mode.OPEN);
         ShopProduction.record(data, one.id(), "minecraft:raw_iron", () -> team);
         assertFalse(data.isDirty());

@@ -42,14 +42,14 @@ class ShopServerTest {
         var view = new Siege.View(core, 1000, wave, 40, Siege.Stage.PREPARATION, Set.of(), Set.of(),
                 0, Map.of(), WaveRewards.NONE, assets);
         var data = new SiegeData(new Siege(ZOMBIES, view));
-        data.siege().offerRepair(one, corner, token, false).orElseThrow();
+        data.siege().offerRepair(one, corner, token).orElseThrow();
         return data;
     }
 
     @Test
     void firstModelChecksTheClickedPartAndSavesOnlyTheCompletePurchase() {
         var data = open();
-        var watching = data.siege().offerRepair(two, core, two.id(), false).orElseThrow();
+        var watching = data.siege().offerRepair(two, core, two.id()).orElseThrow();
         var full = new Buy(token, 0, "minecraft:cobblestone");
         var buy = new Buy(token, 1, "minecraft:arrow");
         assertEquals(new Receipt(token, 0, NO_SPACE, 12),

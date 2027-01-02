@@ -99,7 +99,7 @@ class IncomeTest {
         var enemy = new UUID(2, 1);
         assertTrue(siege.deploy(group -> enemy));
         var token = new UUID(3, 5);
-        siege.offerRepair(one, core, token, false).orElseThrow();
+        siege.offerRepair(one, core, token).orElseThrow();
         assertEquals(CoreRepair.Result.REPAIRED, siege.repair(one.id(), token, CoreRepair.Payment.IRON,
                 payment -> siege.enemyDied(enemy, team), team));
         assertFalse(siege.enemyDied(enemy, team));

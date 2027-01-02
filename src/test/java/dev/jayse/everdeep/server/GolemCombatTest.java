@@ -72,7 +72,7 @@ class GolemCombatTest {
         quiet(siege, 1, warn);
         siege.advanceGolem(boss, warn, () -> List.of(new Target(first, 1, 0, 0, true, true, false, false))).orElseThrow();
         var token = new UUID(4, 2);
-        siege.offerRepair(players.getLast(), core, token, false).orElseThrow();
+        siege.offerRepair(players.getLast(), core, token).orElseThrow();
         assertEquals(CoreRepair.Result.REPAIRED, siege.repair(second, token, CoreRepair.Payment.COINS,
                 payment -> fail(), players));
         var view = siege.view().orElseThrow();
@@ -101,8 +101,8 @@ class GolemCombatTest {
         var players = List.of(warned, ally);
         var token = new UUID(4, 1);
         var other = new UUID(4, 2);
-        siege.offerRepair(warned, core, token, false).orElseThrow();
-        if (simultaneous) siege.offerRepair(ally, core, other, false).orElseThrow();
+        siege.offerRepair(warned, core, token).orElseThrow();
+        if (simultaneous) siege.offerRepair(ally, core, other).orElseThrow();
         int warn = GolemCombat.PERIOD - GolemCombat.WARNING;
         quiet(siege, 1, warn);
         var before = siege.golem().orElseThrow();
@@ -140,7 +140,7 @@ class GolemCombatTest {
         assertEquals(List.of(GolemSignal.warning(view)), alerts);
         var ally = team.getLast();
         var token = new UUID(4, 2);
-        siege.offerRepair(ally, core, token, false).orElseThrow();
+        siege.offerRepair(ally, core, token).orElseThrow();
         assertEquals(CoreRepair.Result.REPAIRED, siege.repair(second, token, CoreRepair.Payment.IRON,
                 payment -> true, List.of(warned, ally)));
         assertEquals(1, bars.size());

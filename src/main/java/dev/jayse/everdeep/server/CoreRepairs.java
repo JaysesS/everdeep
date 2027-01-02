@@ -59,8 +59,7 @@ public final class CoreRepairs {
     }
 
     private static void show(ServerPlayer player, Siege siege, Cell part) {
-        // Research unlocks the higher combat rate in 13.07.
-        var offer = siege.offerRepair(SiegePlayers.member(player), part, UUID.randomUUID(), false);
+        var offer = siege.offerRepair(SiegePlayers.member(player), part, UUID.randomUUID());
         if (offer.isEmpty()) {
             message(player, Result.CLOSED);
             return;

@@ -294,7 +294,7 @@ class ObserverTest {
         assertEquals(1, restoredHearts.health());
         assertFalse(view.watchOnly(second));
         assertFalse(siege.openStorage(builder, core, first));
-        assertTrue(siege.offerRepair(builder, core, first, false).isEmpty());
+        assertTrue(siege.offerRepair(builder, core, first).isEmpty());
         assertFalse(siege.defenderDied(builder));
         assertEquals(Siege.Outcome.UNDECIDED, siege.finishBattle(team));
         assertEquals(860, view.health());

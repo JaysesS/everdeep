@@ -48,8 +48,8 @@ class ShopContentionTest {
         var view = new Siege.View(core, 400, wave, 1, Siege.Stage.PREPARATION, Set.of(), Set.of(),
                 0, Map.of(), WaveRewards.NONE, assets);
         var siege = new Siege(ZOMBIES, view);
-        siege.offerRepair(one, core, tokenA, false).orElseThrow();
-        siege.offerRepair(two, core, tokenB, false).orElseThrow();
+        siege.offerRepair(one, core, tokenA).orElseThrow();
+        siege.offerRepair(two, core, tokenB).orElseThrow();
         return new SiegeData(siege);
     }
 
@@ -118,7 +118,7 @@ class ShopContentionTest {
         process();
         assertEquals(List.of(new Receipt(tokenA, 0, Shop.Result.CLOSED, 10)), receipts);
         assertEquals(List.of(CoreRepair.Result.CLOSED), repairs);
-        var combat = data.siege().offerRepair(two, core, two.id(), false).orElseThrow();
+        var combat = data.siege().offerRepair(two, core, two.id()).orElseThrow();
         data.repairs.queue(one.id(), stone);
         data.repairs.queue(two.id(), new Pay(combat.token(), repair.option()));
         process();
@@ -138,7 +138,7 @@ class ShopContentionTest {
         assertEquals(List.of(one.id()), received);
         assertEquals(List.of(new Receipt(tokenA, 0, Shop.Result.BOUGHT, 0),
                 new Receipt(tokenA, 0, Shop.Result.CLOSED, 0)), receipts);
-        var fresh = data.siege().offerRepair(one, core, one.id(), false).orElseThrow();
+        var fresh = data.siege().offerRepair(one, core, one.id()).orElseThrow();
         data.repairs.queue(one.id(), close);
         data.repairs.queue(one.id(), new Pay(tokenA, repair.option()));
         process();
@@ -187,7 +187,7 @@ class ShopContentionTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void anotherUseInTheSameTickOpensAFreshWindowAfterQueuedClose(boolean buying) {
-        Runnable open = () -> data.siege().offerRepair(one, core, one.id(), false).orElseThrow();
+        Runnable open = () -> data.siege().offerRepair(one, core, one.id()).orElseThrow();
         data.repairs.open(data, one.id(), () -> fail("holding use cannot replace a live menu"));
         if (buying) data.repairs.queue(one.id(), stone);
         data.repairs.queue(one.id(), new Pay(tokenA, Pay.CANCEL));
@@ -201,7 +201,7 @@ class ShopContentionTest {
     @Test
     void anotherUseAfterSubmittingRepairAlsoOpensANewMenu() {
         data.repairs.queue(two.id(), repair);
-        data.repairs.open(data, two.id(), () -> data.siege().offerRepair(two, core, two.id(), false).orElseThrow());
+        data.repairs.open(data, two.id(), () -> data.siege().offerRepair(two, core, two.id()).orElseThrow());
         process();
         checkShared(500);
         assertEquals(two.id(), data.siege().repairOffer(two.id()).orElseThrow().token());

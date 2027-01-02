@@ -25,6 +25,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static dev.jayse.everdeep.siege.TestWaves.ZOMBIES;
+import static dev.jayse.everdeep.siege.TestWaves.study;
+import static dev.jayse.everdeep.siege.Research.Technology.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShopRepairSaveTest {
@@ -76,7 +78,7 @@ class ShopRepairSaveTest {
         var view = new Siege.View(core, 400, wave, 40, Siege.Stage.PREPARATION, Set.of(), Set.of(),
                 0, Map.of(), WaveRewards.NONE, assets);
         var siege = new Siege(ZOMBIES, view);
-        for (var member : team) siege.offerRepair(member, core, member.id(), false).orElseThrow();
+        for (var member : team) siege.offerRepair(member, core, member.id()).orElseThrow();
         return new SiegeData(siege);
     }
 
@@ -115,6 +117,40 @@ class ShopRepairSaveTest {
     }
 
     @Test
+    void firstModelAfterRestartOneIngotCoversTheLastSeventyAboveBaseHealth() {
+        var wave = Wave.announce(2, 2, core, ZOMBIES);
+        var bonus = WaveRewards.Bonus.CORE;
+        var view = new Siege.View(core, 1030, wave, 40, Siege.Stage.PREPARATION, Set.of(), Set.of(),
+                0, Map.of(), new WaveRewards(Map.of(bonus, 1), bonus, Map.of()), BaseAssets.EMPTY);
+        var siege = new Siege(ZOMBIES, view, 2, new Siege.History(1, 0, 0, 0, Set.of(), 4), Set.of());
+        for (var tech : List.of(STRONG_SHELL, FORTIFICATION, FIELD_REPAIR)) study(siege, team, tech);
+        var old = new UUID(3, 5);
+        assertEquals(100, siege.offerRepair(one, core, old).orElseThrow().efficiency());
+        assertTrue(siege.advance(40, team));
+        var data = SiegeData.load(new SiegeData(siege).save(new CompoundTag(), null), ZOMBIES);
+        assertEquals(1130, data.siege().view().orElseThrow().health());
+        first.inventory.add(IRON);
+        second.inventory.add(IRON);
+        data.repairs.queue(one.id(), new Pay(old, Payment.IRON.ordinal()));
+        for (var member : team) {
+            assertEquals(75, data.siege().offerRepair(member, core, member.id()).orElseThrow().efficiency());
+            data.repairs.queue(member.id(), new Pay(member.id(), Payment.IRON.ordinal()));
+        }
+        var replies = new ArrayList<Result>();
+        data.repairs.process(data, team, id -> {
+            var sack = id.equals(one.id()) ? first : second;
+            var inventory = new ShopDelivery(sack.player, sack, () -> savedWorld = data.save(new CompoundTag(), null));
+            return new CoreRepairs.Customer(core::equals, inventory, receipt -> fail(), replies::add);
+        });
+        assertEquals(List.of(Result.CLOSED, Result.REPAIRED, Result.FULL), replies);
+        assertTrue(first.inventory.isEmpty());
+        assertEquals(List.of(IRON), second.inventory);
+        var loaded = SiegeData.load(savedWorld, ZOMBIES).siege().view().orElseThrow();
+        assertEquals(1200, loaded.maxHealth());
+        assertEquals(1200, loaded.health());
+    }
+
+    @Test
     void aMaterialRepairCannotConsumeTheNextPurchaseBeforeDelivery() {
         var data = start();
         first.inventory.add(IRON);
@@ -122,7 +158,7 @@ class ShopRepairSaveTest {
         data.repairs.process(data, team, id -> new CoreRepairs.Customer(core::equals,
                 new ShopDelivery(first.player, first, () -> {}), receipt -> fail(), result -> {}));
         var token = new UUID(3, 5);
-        data.siege().offerRepair(one, core, token, false).orElseThrow();
+        data.siege().offerRepair(one, core, token).orElseThrow();
         var delivery = new ShopDelivery(first.player, first, () -> {
             savedWorld = data.save(new CompoundTag(), null);
             throw new Interrupted();
@@ -146,7 +182,7 @@ class ShopRepairSaveTest {
         var data = new SiegeData(siege);
         for (int i = 0; i < 3; i++) {
             var token = new UUID(6, i);
-            siege.offerRepair(one, core, token, false).orElseThrow();
+            siege.offerRepair(one, core, token).orElseThrow();
             data.repairs.queue(one.id(), new Buy(token, 0, IRON.item()));
             if (i < 2) data.repairs.queue(one.id(), new Pay(token, Payment.IRON.ordinal()));
             data.repairs.process(data, team, id -> new CoreRepairs.Customer(core::equals,
@@ -199,7 +235,7 @@ class ShopRepairSaveTest {
         data.repairs.queue(one.id(), new Pay(one.id(), Payment.IRON.ordinal()));
         processUntilBread(data);
         var token = new UUID(6, 8);
-        data.siege().offerRepair(one, core, token, false).orElseThrow();
+        data.siege().offerRepair(one, core, token).orElseThrow();
         data.repairs.queue(one.id(), new Buy(token, 0, IRON.item()));
         data.repairs.queue(one.id(), new Buy(token, 1, IRON.item()));
         data.repairs.queue(one.id(), new Pay(token, Payment.IRON.ordinal()));
@@ -256,7 +292,7 @@ class ShopRepairSaveTest {
             if (data.siege().repairOffer(one.id()).isEmpty()) {
                 token = new UUID(7, step);
                 number = 0;
-                data.siege().offerRepair(one, core, token, false).orElseThrow();
+                data.siege().offerRepair(one, core, token).orElseThrow();
             }
             if (save == step + 1) sack.save();
         }

@@ -1100,14 +1100,15 @@ public final class Siege {
         };
     }
 
-    public Optional<Offer> offerRepair(Participant player, Cell part, UUID token, boolean fieldRepair) {
+    public Optional<Offer> offerRepair(Participant player, Cell part, UUID token) {
         if (!canUseCore(player, part) || current.stage == Stage.REWARD) return Optional.empty();
         admit(player);
         var pending = repairs.get(player.id());
         if (pending != null && pending.battle() == battleId && pending.stage() == current.stage) {
             return Optional.of(pending);
         }
-        int efficiency = current.stage == Stage.PREPARATION ? 100 : fieldRepair ? 75 : 50;
+        int efficiency = current.stage == Stage.PREPARATION ? 100
+                : current.learned.contains(Technology.FIELD_REPAIR) ? 75 : 50;
         var offer = new Offer(token, part, battleId, current.stage, efficiency, 0);
         repairs.put(player.id(), offer);
         return Optional.of(offer);

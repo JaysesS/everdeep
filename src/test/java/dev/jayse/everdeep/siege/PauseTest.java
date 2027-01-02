@@ -115,11 +115,11 @@ class PauseTest {
         siege.deliver("minecraft:raw_iron", 34, online);
         var exit = new Cell(0, 61, 0);
         siege.restoreExpeditions(new Expeditions(exit, Map.of(two, core)));
-        siege.offerRepair(first, core, enemy, false).orElseThrow();
+        siege.offerRepair(first, core, enemy).orElseThrow();
         siege.openStorage(first, core, enemy);
         var before = siege.view().orElseThrow();
         assertTrue(siege.pauseIfNeeded(List.of()));
-        assertTrue(siege.offerRepair(first, core, newcomer, false).isEmpty());
+        assertTrue(siege.offerRepair(first, core, newcomer).isEmpty());
         assertEquals(CoreRepair.Result.CLOSED, siege.repair(one, enemy, CoreRepair.Payment.GOLD, p -> fail(), online));
         assertFalse(siege.openStorage(first, core, newcomer));
         assertEquals(0, siege.withdraw(one, enemy, 0, "minecraft:raw_iron", n -> fail(), online));
